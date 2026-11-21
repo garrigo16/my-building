@@ -1,0 +1,18 @@
+# Edificio de IAs: aquí va SOLO código. Nada de secretos, identidad, estado de la máquina ni logs.
+config.local.json
+oficina/config.local.json
+*.env
+.env
+.config/
+estado-*.json
+apuntes.json
+privados.json
+jira-vistos.json
+diario--*.json
+coordinadores.txt
+*.bak*
+*.log
+node_modules/
+
+# caché de PowerShell si se lanza con HOME en esta carpeta
+oficina/Microsoft/
