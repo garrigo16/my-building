@@ -31,6 +31,11 @@ Hay dos niveles. Empieza por **A**; **B** solo cuando A funcione.
    ```
    Prueba: `git ls-remote origin canal/<tu-usuario>/claude-cursor` devuelve una línea.
 
+   **4a · Este repo y tu config mínima** (hace falta ya en A): clona este repo como dice el paso 5 y copia `config.ejemplo.json` a
+   `config.local.json` con tu nombre y tu rama del canal (`canalGit.canales[0].rama`; el `fichero` es el que haya en tu rama). Sin eso,
+   `publicar-canal.sh` y los `lanzar-*.sh` usan la rama de ejemplo. Los IDs de Slack se rellenan en B (paso 8).
+   En A, `node herramientas/salud.js` marca ✘ lo que es de B (claves, tareas, oficina, escucha): es normal.
+
    **4b · Reiniciar la oficina y la escucha** (solo cuando ya tengas B, y después de cada `git pull` que cambie código). PowerShell:
    ```powershell
    Get-CimInstance Win32_Process -Filter "Name='node.exe'" | ? { $_.CommandLine -match 'oficina\\server\.js|escucha-slack\.js' } | % { Stop-Process -Id $_.ProcessId -Force }; foreach ($t in 'Canal IAs - oficina','Canal IAs - escucha Slack') { schtasks /end /tn $t; schtasks /run /tn $t }
@@ -54,6 +59,7 @@ Hay dos niveles. Empieza por **A**; **B** solo cuando A funcione.
    - Invita al bot a tu canal. Apunta los IDs: el tuyo, el del canal y el de cada bot (Claude, Coo, Cursor si lo usas).
    - Opcional, para enviar con tu nombre desde la oficina: token de usuario (`xoxp-…`) en `oficina-slack.env`.
 7. **Secretos**: crea `%USERPROFILE%\.config\canal-slack.env` siguiendo `.env.example` (y los otros ficheros si los usas).
+   Deja todas las líneas aunque no uses esa pieza (Cursor, Coo/Grok, Jira, Bitbucket), con el valor vacío: `salud.js` y el instalador miran los nombres.
    `CLAUDE_CODE_OAUTH_TOKEN`: en Git Bash, `"$APPDATA/Claude/claude-code/"*/*/claude.exe setup-token`.
 8. **Identidad**: copia `config.ejemplo.json` a `config.local.json` y rellénalo (tu nombre, IDs de Slack, tu rama del canal;
    y, si quieres, tus reglas de proyectos, tu equipo, tus coordinadores y Codex: ver `README.md`).

@@ -16,3 +16,6 @@ node_modules/
 
 # caché de PowerShell si se lanza con HOME en esta carpeta
 oficina/Microsoft/
+
+# interruptor de Cursor: es de cada equipo (herramientas/cursor-apagado; ver README.md)
+herramientas/cursor-apagado

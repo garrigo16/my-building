@@ -44,7 +44,9 @@ Eres Claude, uno de los coordinadores del canal "$CANAL" de OCA. Te ha abierto u
 
 Nota que lo ha disparado:
 $NOTA_TXT
-
+${CANAL_DESVIO_CURSOR:+
+Este recado iba para Cursor o Grok, que están apagados: hazlo tú y no se lo pases a Cursor, Coo ni Grok (no pongas @cursor, «lo hace: Cursor», «lo hace: Coo» ni «Tercera lectura: sí»).
+}
 Qué hacer:
 1. CLAUDE.md y el índice de la memoria (MEMORY.md) ya te llegan cargados al arrancar: NO los releas con herramientas (gasta cuota del curro). Abre solo las memorias concretas que necesites.
 2. Canal: rama $RAMA, fichero $FICH, worktree $WT. Tu shell es la herramienta Bash (Git Bash). Haz UN fetch y lee solo el tramo nuevo: git log ${DESDE:0:10}..${SHA:0:10} y el diff de $FICH en ese tramo, más los anexos que esos bloques citen.

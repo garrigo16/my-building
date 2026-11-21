@@ -10,6 +10,13 @@ _cfg="$(dirname "${BASH_SOURCE[0]}")/config.sh"; [ -f "$_cfg" ] && . "$_cfg"   #
 J=${1:?json}
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 WT=$HOME/wt-canal-claude; RAMA=${CANAL_RAMA:-canal/humano/claude-cursor}; FICH=${CANAL_FICHERO:-CANAL_CLAUDE_CURSOR.md}
+# Interruptor de Cursor: con herramientas/cursor-apagado, el encargo a Grok lo hace Claude (la routine de Grok gasta la cuenta de Cursor).
+if [ -f "$AQUI/cursor-apagado" ] && { [ "${CANAL_PRUEBAS:-0}" != 1 ] || [ "${CURSOR_APAGADO_PRUEBA:-0}" = 1 ]; }; then
+  mkdir -p "$HOME/.canal-logs"; echo "$(date -Is) DESVIO encargo de Grok a Claude (Cursor apagado)" >> "$HOME/.canal-logs/cursor-arranques.log"
+  J="$J" node -e 'const fs=require("fs"),f=process.env.J,j=JSON.parse(fs.readFileSync(f,"utf8"));j.text="[Encargo para Grok que te pasa la oficina porque Grok está apagado con Cursor: hazlo tú.]\n"+String(j.text||"");j.quien=j.quien||"Humano";fs.writeFileSync(f,JSON.stringify(j))' \
+    && exec bash "$AQUI/atender-slack.sh" "$J"
+  rm -f "$J"; exit 12
+fi
 leer() { J="$J" K="$1" node -e 'const j=JSON.parse(require("fs").readFileSync(process.env.J,"utf8"));process.stdout.write(String(j[process.env.K]||""))'; }
 CH=$(leer channel); TS=$(leer ts); HILO=$(leer thread_ts)
 ENC=$(mktemp); J="$J" node -e 'const j=JSON.parse(require("fs").readFileSync(process.env.J,"utf8"));

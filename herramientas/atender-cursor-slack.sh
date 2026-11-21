@@ -10,6 +10,13 @@ CFG="$HOME/.config/canal-slack.env"; set -a; . <(tr -d '\r' < "$CFG"); set +a
 leer() { J="$J" K="$1" node -e 'const j=JSON.parse(require("fs").readFileSync(process.env.J,"utf8"));process.stdout.write(String(j[process.env.K]||""))'; }
 CH=$(leer channel); TS=$(leer ts); HILO=$(leer thread_ts); QUIEN=$(leer quien)
 RAWTXT=$(leer text)   # v157: para saber si Humano escribió también a Coo
+# Interruptor de Cursor: con herramientas/cursor-apagado no se llama a la API de Cursor; el encargo pasa a Claude (atender-slack.sh).
+if [ -f "$AQUI/cursor-apagado" ] && { [ "${CANAL_PRUEBAS:-0}" != 1 ] || [ "${CURSOR_APAGADO_PRUEBA:-0}" = 1 ]; }; then
+  echo "$(date -Is) DESVIO hilo $HILO a Claude (Cursor apagado)" >> "$HOME/.canal-logs/cursor-arranques.log"
+  J="$J" node -e 'const fs=require("fs"),f=process.env.J,j=JSON.parse(fs.readFileSync(f,"utf8"));j.text="[Encargo para Cursor que te pasa la oficina porque Cursor está apagado: hazlo tú y no se lo pases a Cursor.]\n"+String(j.text||"");fs.writeFileSync(f,JSON.stringify(j))' \
+    && exec bash "$AQUI/atender-slack.sh" "$J"
+  echo "$(date -Is) no pude pasar el encargo a Claude (hilo $HILO)"; rm -f "$J"; exit 12
+fi
 rm -f "$J"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
 responder() { printf '%s' "$1" > "$TMP/r.txt"; bash "$AQUI/responder-slack.sh" "$CH" "$HILO" "$TMP/r.txt" || true; }

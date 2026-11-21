@@ -85,7 +85,7 @@ Hecho sobre todos los ficheros del repo, antes del primer commit.
 
 ## Pruebas
 
-`node oficina/tests/todo.js` → **66 bien, 0 mal** (28 ficheros) (≈ 3 min). Con un `config.local.json` puesto da lo mismo: las
+`node oficina/tests/todo.js` → **77 bien, 0 mal** (30 ficheros) (≈ 5 min). Con un `config.local.json` puesto da lo mismo: las
 pruebas no leen la config del equipo.
 
 Las pruebas con casos completos de la oficina (varios cientos) **no están aquí**: se hicieron con conversaciones de trabajo y
@@ -113,6 +113,12 @@ La carpeta del repo se detecta sola: puede estar donde quieras.
 **Modo demo**, para mirar la oficina sin instalar nada y sin tocar las tareas del equipo:
 `OFICINA_DEMO=1 OFICINA_PORT=4399 node oficina/server.js` (sin tokens pinta vacío y avisa de que falta el de Slack).
 En demo no arranca ni para la escucha, no usa las tareas programadas y los estrenos van sin el relanzador de reserva.
+`salud.js` mira el puerto de `OFICINA_PORT` (por defecto 4317).
+
+**Interruptor de Cursor**: crea el fichero vacío `herramientas/cursor-apagado` y nada llama a la API de Cursor ni a los webhooks de
+las rutinas de Coo y Grok (`lanzar-cursor.sh`, `atender-cursor-slack.sh`, `avisar-coo.sh`, `lanzar-grok.sh`, `atender-grok.sh`): ese
+trabajo pasa a Claude. Se reactiva borrando el fichero. Es de cada equipo (está en `.gitignore`). No frena lo que arranca fuera de
+tu equipo: los horarios propios de las rutinas o mencionar a Cursor/Coo a mano en Slack. Prueba: `oficina/pruebas/cursor-apagado.js`.
 
 ## TODO (lo que queda y hay que saber)
 

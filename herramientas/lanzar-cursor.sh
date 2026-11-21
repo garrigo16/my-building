@@ -12,6 +12,16 @@ esac
 # Cursor 478 (hueco 1): la nota entra en el prompt, así que pasa el mismo filtro que la de Slack.
 bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/validar-nota.sh" "$NOTA" || exit 2
 
+# Interruptor de Cursor: con herramientas/cursor-apagado no se llama a la API de Cursor y el recado pasa a Claude.
+# Se enciende creando ese fichero (vacío vale) y se apaga borrándolo. Es de cada equipo: no va en git.
+AQUI_C="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [ -f "$AQUI_C/cursor-apagado" ] && { [ "${CANAL_PRUEBAS:-0}" != 1 ] || [ "${CURSOR_APAGADO_PRUEBA:-0}" = 1 ]; }; then
+  mkdir -p "$HOME/.canal-logs"; echo "$(date -Is) DESVIO canal $CANAL ${SHA:0:10} a Claude (Cursor apagado)" >> "$HOME/.canal-logs/cursor-arranques.log"
+  # si la nota ya va para Claude, publicar-canal.sh o el vigía ya lo abren: no se abre otro
+  if grep -qiE '^para:.*claude' "$NOTA"; then echo "Cursor apagado: la nota ya va a Claude"; exit 0; fi
+  CANAL_DESVIO_CURSOR=1 exec bash "$AQUI_C/lanzar-claude.sh" "$CANAL" "$NOTA" "$SHA" "$DESDE"
+fi
+
 bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/freno.sh" cursor || {
   echo "$(date -Is) FRENO: no lanzo a Cursor para $CANAL ${SHA:0:10}" >> "$HOME/.canal-logs/freno.log"; exit 12; }
 

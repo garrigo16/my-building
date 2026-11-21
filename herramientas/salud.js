@@ -2,6 +2,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os"), { execFileSync } = require("child_process");
 const HOME = os.homedir(), LOGS = path.join(HOME, ".canal-logs"), CFG = path.join(HOME, ".config"), REPO = path.join(__dirname, "..");
+const PUERTO = +process.env.OFICINA_PORT || 4317;   // el mismo que oficina/server.js
 let mal = 0, avisos = 0;
 const bien = (t) => console.log("  ✔ " + t);
 const ojo = (t, que) => { avisos++; console.log("  ⚠ " + t + (que ? "\n      → " + que : "")); };
@@ -38,9 +39,10 @@ const cola = (f, n = 50) => { try { return fs.readFileSync(f, "utf8").split(/\r?
   const hay = nombres("canal-slack.env");
   const deben = ["SLACK_WEBHOOK_CANAL", "SLACK_CURSOR_ID", "CURSOR_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "SLACK_HUMANO_ID", "GROK_WEBHOOK_URL", "GROK_WEBHOOK_KEY",
     "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN", "JIRA_EMAIL", "JIRA_API_TOKEN", "BITBUCKET_EMAIL", "BITBUCKET_API_TOKEN"];
-  if (!hay) fallo("no está ~/.config/canal-slack.env", "cópialo del otro equipo (USB o gestor; nunca por GitHub ni Slack)");
-  else { const faltan = deben.filter((k) => !hay.includes(k)); faltan.length ? fallo("faltan en canal-slack.env: " + faltan.join(", "), "copia esas líneas del otro equipo (CLAUDE_CODE_OAUTH_TOKEN: el de este equipo)") : bien(`canal-slack.env completo (${deben.length} claves)`); }
-  for (const f of ["oficina-slack.env", "mulesoft.env", "oficina-calendario.env"]) fs.existsSync(path.join(CFG, f)) ? bien(f) : ojo(`falta ~/.config/${f}`, "cópialo del otro equipo");
+  if (!fs.existsSync(path.join(REPO, "config.local.json"))) fallo("no está config.local.json (tu nombre, tus IDs de Slack y tu rama del canal)", "copia config.ejemplo.json a config.local.json y rellénalo (SETUP.md, paso 8); después: node herramientas/config.js");
+  if (!hay) fallo("no está ~/.config/canal-slack.env (nivel B)", "créalo siguiendo .env.example (SETUP.md, paso 7); si ya lo tienes en tu otro equipo, cópialo de allí (USB o gestor; nunca por GitHub ni Slack)");
+  else { const faltan = deben.filter((k) => !hay.includes(k)); faltan.length ? fallo("faltan en canal-slack.env: " + faltan.join(", "), "añade esas líneas (.env.example); aunque no uses esa pieza, deja la línea con el valor vacío. CLAUDE_CODE_OAUTH_TOKEN es el de este equipo") : bien(`canal-slack.env completo (${deben.length} claves)`); }
+  for (const f of ["oficina-slack.env", "mulesoft.env", "oficina-calendario.env"]) fs.existsSync(path.join(CFG, f)) ? bien(f) : ojo(`no está ~/.config/${f} (opcional)`, "solo si usas esa pieza: ver .env.example");
 
   console.log("Piezas");
   const oficinaViva = () => { try { const p = +fs.readFileSync(path.join(LOGS, "oficina.pid"), "utf8").trim(); if (!p) return false; try { process.kill(p, 0); return true; } catch (e) { return e.code === "EPERM"; } } catch (e) { return false; } };
@@ -58,13 +60,13 @@ const cola = (f, n = 50) => { try { return fs.readFileSync(f, "utf8").split(/\r?
   }
   // oficina
   try {
-    const r = await fetch("http://127.0.0.1:4317/api/estado", { signal: AbortSignal.timeout(10e3) }); const j = await r.json();
+    const r = await fetch(`http://127.0.0.1:${PUERTO}/api/estado`, { signal: AbortSignal.timeout(10e3) }); const j = await r.json();
     if (!j.listo) ojo("la oficina responde pero aún no tiene datos (tarda unos segundos al arrancar)");
     else {
       let ar = ""; try { ar = (fs.readFileSync(path.join(LOGS, "oficina-envios.log"), "utf8").match(/arranque: lista en [\d.]+ s/g) || []).pop() || ""; } catch (e) {}
       const sg = +((ar.match(/[\d.]+/) || [])[0] || 0);
       if (sg > 30) ojo(`la oficina tardó ${sg} s en arrancar la última vez (lento: ¿el equipo muy cargado, o sin red?)`); else if (sg) bien(`la oficina tardó ${sg} s en arrancar la última vez`);
-      const errs = Object.entries(j.errores || {}); errs.length ? ojo("oficina con avisos: " + errs.map(([k, v]) => `${k}: ${String(v).slice(0, 80)}`).join(" · ")) : bien(`oficina en http://127.0.0.1:4317: ${j.hilos.length} temas, sin errores`);
+      const errs = Object.entries(j.errores || {}); errs.length ? ojo("oficina con avisos: " + errs.map(([k, v]) => `${k}: ${String(v).slice(0, 80)}`).join(" · ")) : bien(`oficina en http://127.0.0.1:${PUERTO}: ${j.hilos.length} temas, sin errores`);
       if (j.turno && j.turno.equipo && j.turno.mio === false) bien("oficina en solo lectura (sin turno), como debe");
       const re = j.rendimiento;
       if (re && re.cpu != null) {
@@ -77,7 +79,7 @@ const cola = (f, n = 50) => { try { return fs.readFileSync(f, "utf8").split(/\r?
         if (fu.length) ojo("la oficina leyó con retraso en los últimos 5 min: " + fu.map(([k, x]) => `${k}, hasta ${(x.max / 1000).toFixed(1)} s` + (x.sueltas ? ` (${x.sueltas} ${x.sueltas === 1 ? "vez" : "veces"} siguió sin esperarlo)` : "")).join(" · ") + " (no frena la página: sigue con lo último leído)");
       }
     }
-  } catch (e) { fallo("la oficina no responde en http://127.0.0.1:4317", "reinicia la tarea «Canal IAs - oficina» (SETUP.md, paso 4b)"); }
+  } catch (e) { fallo(`la oficina no responde en http://127.0.0.1:${PUERTO}`, "reinicia la tarea «Canal IAs - oficina» (SETUP.md, paso 4b)"); }
   // escucha
   const esc = cola(path.join(LOGS, "escucha-slack.log"), 400);
   const ult = (re) => { const l = [...esc].reverse().find((x) => re.test(x)); return l ? Date.parse(l.split(" ")[0]) : 0; };
@@ -126,7 +128,8 @@ const cola = (f, n = 50) => { try { return fs.readFileSync(f, "utf8").split(/\r?
   const ocaRepo = process.env.CANAL_REPO || path.join(HOME, "Documents", "Oca Global Repository", "oca-salesforce");
   fs.existsSync(ocaRepo) ? bien("repo de OCA en su sitio") : fallo("no está el repo de OCA en Documents\\Oca Global Repository\\oca-salesforce", "SETUP.md, paso 3");
   // el worktree del segundo canal solo se pide si la config tiene segundo canal
-  for (const wt of require("./config.js").config().canalGit.canales.map((c) => c.worktree)) {
+  const CONF = require("./config.js").config();   // sin config.local.json el segundo canal es solo el de ejemplo: no se pide
+  for (const wt of (CONF.origen.fichero ? CONF.canalGit.canales : CONF.canalGit.canales.slice(0, 1)).map((c) => c.worktree)) {
     if (!fs.existsSync(path.join(HOME, wt))) { fallo(`falta el worktree ~/${wt}`, "SETUP.md, paso 4"); continue; }
     // v258: con cambios a medias, publicar-canal.sh no deja publicar a ninguna IA en ese canal
     const st = sh("git", ["-C", path.join(HOME, wt), "status", "--porcelain", "--untracked-files=no"]);
@@ -138,7 +141,7 @@ const cola = (f, n = 50) => { try { return fs.readFileSync(f, "utf8").split(/\r?
   try {
     const D = require(path.join(REPO, "oficina", "diario.js")), ds = D.enCarpeta(path.join(HOME, ".oficina"));
     console.log("Errores del día (diario de cada equipo)");
-    if (!ds.length) console.log("  · aún no hay diario: lo escribe la oficina desde la v563 (reiníciala tras el git pull)");
+    if (!ds.length) console.log("  · aún no hay diario: lo escribe la oficina cuando está en marcha");
     for (const x of ds) for (const l of D.resumen(D.lee(x.ruta, x.equipo))) console.log(l.startsWith("  ") ? "  " + l : "  · " + l);
   } catch (e) {}
 

@@ -17,6 +17,12 @@ case "$CANAL" in
   *) echo "canal desconocido: $CANAL" >&2; exit 2 ;;
 esac
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Interruptor de Cursor: con herramientas/cursor-apagado no se llama a la routine de Grok (gasta la cuenta de Cursor): la tercera lectura la hace Claude.
+if [ -f "$AQUI/cursor-apagado" ] && { [ "${CANAL_PRUEBAS:-0}" != 1 ] || [ "${CURSOR_APAGADO_PRUEBA:-0}" = 1 ]; }; then
+  mkdir -p "$HOME/.canal-logs"; echo "$(date -Is) DESVIO tercera lectura $CANAL ${SHA:0:10} a Claude (Grok apagado con Cursor)" >> "$HOME/.canal-logs/cursor-arranques.log"
+  if grep -qiE '^para:.*claude' "$NOTA"; then echo "Cursor apagado: la nota ya va a Claude"; exit 0; fi
+  CANAL_DESVIO_CURSOR=1 exec bash "$AQUI/lanzar-claude.sh" "$CANAL" "$NOTA" "$SHA" "$DESDE"
+fi
 CFG="$HOME/.config/canal-slack.env"
 [ -f "$CFG" ] && { set -a; . <(tr -d '\r' < "$CFG"); set +a; }   # sin CR: el Bloc de notas guarda CRLF
 if [ -z "${GROK_WEBHOOK_URL:-}" ] || [ -z "${GROK_WEBHOOK_KEY:-}" ]; then

@@ -15,6 +15,9 @@ apuntes de otro. En el código la persona se llama siempre «Humano»: vuestro n
 
 Empezad por A. Pasad a B cuando A os funcione un par de días.
 
+Para A ya hace falta este repo (punto 2) y un `config.local.json` con vuestro nombre y vuestra rama del canal (`SETUP.md`, paso 4a):
+sin él los scripts publican en la rama de ejemplo. Tokens y Slack, solo en B.
+
 - **Dani**: tu rama será `canal/dani/claude-cursor` (hay que crearla).
 - **Miquel**: ya tienes `canal/miquel/claude-codex-cursor`. Para que Codex se despierte solo cuando un bloque del canal le pide
   algo, pon `"codex": { "activo": true }` en tu `config.local.json` (`herramientas/lanzar-codex.sh`). Está sin estrenar con un
@@ -53,7 +56,8 @@ Después guíame paso a paso por SETUP.md. Reglas:
    toca con una rama mejora/… y una PR (CONTRIBUIR.md).
 5. No escribas en la rama del canal de otra persona, ni en Slack, ni en ningún org de Salesforce.
 6. Al acabar cada nivel, pasa: node herramientas/config.js, node herramientas/salud.js y (nivel B) node oficina/tests/todo.js.
-   Enséñame el resultado y dime, en llano, qué falta.
+   Enséñame el resultado y dime, en llano, qué falta. En el nivel A es normal que salud.js marque ✘ lo que es de B
+   (claves, tareas programadas, oficina y escucha): no lo arregles todavía.
 7. Si algo de la guía no cuadra con lo que ves en el equipo, para y dímelo: apúntalo, que es justo lo que hay que mejorar.
 ```
 
@@ -65,6 +69,8 @@ Lo que tendréis que hacer vosotros a mano (la IA os dirá cuándo): crear la ap
 - **A**: pedid a vuestra IA que publique un bloque de prueba en vuestro canal y que otra lo lea
   (`git log origin/canal/<usuario>/… -1` cambia).
 - **B**: `node herramientas/salud.js` sin ✘; http://127.0.0.1:4317 abre; escribís «@Claude hola» en vuestro canal y contesta en el hilo.
+- **Solo mirar la oficina, sin instalar nada ni tokens** (Git Bash): `OFICINA_DEMO=1 OFICINA_PORT=4399 node oficina/server.js` y abrid
+  http://127.0.0.1:4399. Sale vacía y avisa de que falta el token de Slack: es lo esperado.
 
 ## 5. Proponer mejoras (ramas y PR)
 
@@ -104,6 +110,11 @@ Vuestra oficina mira sola el repo compartido cada 3 minutos y os lo cuenta en un
 - Subir `config.local.json`, `*.env` o cualquier cosa de `~/.oficina` y `~/.canal-logs`.
 - Dejar que una IA escriba a una persona desde un bot, o que toque un org sin vuestro OK.
 
+**Cursor gasta cuota de la cuenta del equipo** (también las rutinas de Coo y Grok). Para pararlo en vuestro equipo sin tocar claves:
+cread el fichero vacío `herramientas/cursor-apagado`. Mientras exista, nada llama a Cursor, Coo ni Grok y ese trabajo lo hace Claude.
+Se reactiva borrándolo. No se sube a git. No frena lo que lancéis a mano en Slack ni los horarios propios de las rutinas.
+
 ## 8. Qué sabemos que cojea
 
-Está en el `README.md` («TODO»). Lo principal: el lanzador de Codex y el prompt de Coo están sin estrenar,.
+Está en el `README.md` («TODO»). Lo principal: el lanzador de Codex y el prompt de Coo están sin estrenar, y nada de esto se ha probado todavía
+contra un Slack de verdad fuera del equipo de Juanjo: lo estrenáis vosotros.
