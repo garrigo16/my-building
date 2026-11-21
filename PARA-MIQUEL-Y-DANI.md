@@ -18,7 +18,7 @@ Empezad por A. Pasad a B cuando A os funcione un par de días.
 Para A ya hace falta este repo (punto 2) y un `config.local.json` con vuestro nombre y vuestra rama del canal (`SETUP.md`, paso 4a):
 sin él los scripts publican en la rama de ejemplo. Tokens y Slack, solo en B.
 
-- **Dani**: tu rama será `canal/dani/claude-cursor` (hay que crearla).
+- **Dani**: ya tienes `canal/dcorteso/claude-cursor`.
 - **Miquel**: ya tienes `canal/miquel/claude-codex-cursor`. Para que Codex se despierte solo cuando un bloque del canal le pide
   algo, pon `"codex": { "activo": true }` en tu `config.local.json` (`herramientas/lanzar-codex.sh`). Está sin estrenar con un
   Codex de verdad: eres el primero en probarlo.
