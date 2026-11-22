@@ -65,9 +65,11 @@ Lo que tendréis que hacer vosotros a mano (la IA os dirá cuándo): crear la ap
 `%USERPROFILE%\.config\canal-slack.env`, y dar los «ok».
 
 ## 4. Prueba de humo
-
-- **A**: pedid a vuestra IA que publique un bloque de prueba en vuestro canal y que otra lo lea
-  (`git log origin/canal/<usuario>/… -1` cambia).
+- **A**: pedid a vuestra IA que publique un bloque de prueba en vuestro canal y que otra lo lea. Se ve en el worktree del canal
+  (`git -C ~/wt-canal-claude fetch origin && git -C ~/wt-canal-claude log origin/canal/<usuario>/… -1`): ahí `origin` es `oca-salesforce`;
+  en la carpeta de este repo `origin` es vuestro repo privado, no el canal. A mano y sin Slack:
+  `bash herramientas/publicar-canal.sh principal bloque.md "prueba [skip ci]"`, con un `bloque.md` que empiece por `<!-- para: Claude | id: prueba -->`.
+  Si dice «NO publicado: hay commits que no has leído», es lo esperado cuando otro ha escrito antes: leedlos y relanzad el mismo comando.
 - **B**: `node herramientas/salud.js` sin ✘; http://127.0.0.1:4317 abre; escribís «@Claude hola» en vuestro canal y contesta en el hilo.
 - **Solo mirar la oficina, sin instalar nada ni tokens** (Git Bash): `OFICINA_DEMO=1 OFICINA_PORT=4399 node oficina/server.js` y abrid
   http://127.0.0.1:4399. Sale vacía y avisa de que falta el token de Slack: es lo esperado.

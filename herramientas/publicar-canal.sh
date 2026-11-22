@@ -70,7 +70,8 @@ for intento in $(seq 1 "$MAX"); do
   git commit -q -m "$MSG
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" -- "$FICH" "${ANEXOS[@]}"
-  if git push -q origin "HEAD:refs/heads/$RAMA" 2>/dev/null; then
+  PUSHERR=""
+  if PUSHERR=$(git push -q origin "HEAD:refs/heads/$RAMA" 2>&1); then
     # Cursor 478 (hueco 5): si el fetch de verificación falla tras un push bueno, NO se reaplica.
     for v in 1 2 3; do
       timeout 90 git -c gc.auto=0 fetch -q origin "+refs/heads/$RAMA:refs/remotes/origin/$RAMA" && break
@@ -107,6 +108,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" -- "$FICH" "${ANEXOS[@]
       exit 0
     fi
   fi
+  # el motivo del rechazo (hook del servidor, permisos, rama protegida) se enseña: antes se tiraba a /dev/null
+  [ -z "$PUSHERR" ] || echo "git push dijo: $(printf %s "$PUSHERR" | tr -d '\015' | head -5)" >&2
   traer
   NUEVOS=$(git log --format='  %h %cd %s' --date=format:%H:%M "$VISTO..origin/$RAMA" || true)
   # Si entró algo de otra IA, se PARA: la norma es leerlo antes de publicar (no reaplicar a ciegas).

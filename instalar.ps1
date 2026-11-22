@@ -1,4 +1,4 @@
-# instalar.ps1 - deja un equipo listo para atender Slack y ver la oficina (Edificio de IAs).
+﻿# instalar.ps1 - deja un equipo listo para atender Slack y ver la oficina (Edificio de IAs).
 # Uso (PowerShell, en la carpeta de este repo):   .\instalar.ps1 -Equipo casa
 # Hace: comprueba lo necesario, guarda el nombre del equipo y crea las tareas programadas
 param([Parameter(Mandatory=$true)][string]$Equipo)
@@ -11,7 +11,10 @@ Write-Host "1) Comprobaciones"
 $falta = @()
 $node = (Get-Command node -ErrorAction SilentlyContinue).Source; if (-not $node) { $falta += 'Node.js (nodejs.org, LTS)' }
 if (-not (Get-Command git -ErrorAction SilentlyContinue)) { $falta += 'Git for Windows' }
-if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Git\bin\bash.exe") -and -not (Test-Path "$env:ProgramFiles\Git\bin\bash.exe")) { $falta += 'Git Bash' }
+# Git puede estar en otra unidad o carpeta: tambien se mira junto al git del PATH (sube desde cmd\git.exe o mingw64\bin\git.exe hasta la carpeta que tenga bin\bash.exe)
+$gitExe = (Get-Command git -ErrorAction SilentlyContinue).Source
+$bashJunto = ''; if ($gitExe) { $d = Split-Path $gitExe; for ($k = 0; $k -lt 3 -and $d -and -not $bashJunto; $k++) { $d = Split-Path $d; if ($d -and (Test-Path (Join-Path $d 'bin\bash.exe'))) { $bashJunto = Join-Path $d 'bin\bash.exe' } } }
+if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Git\bin\bash.exe") -and -not (Test-Path "$env:ProgramFiles\Git\bin\bash.exe") -and -not ($bashJunto -and (Test-Path $bashJunto))) { $falta += 'Git Bash' }
 if (-not (Get-Command sf -ErrorAction SilentlyContinue)) { $falta += 'Salesforce CLI (sf) con login a QA, UAT y PRODOCA' }
 if (-not (Get-ChildItem "$env:APPDATA\Claude\claude-code\*\*\claude.exe" -ErrorAction SilentlyContinue)) { $falta += 'Claude (app de escritorio, pestaña Code abierta al menos una vez)' }
 if (-not (Test-Path (Join-Path $cfg 'canal-slack.env'))) { $falta += '~/.config/canal-slack.env (ver .env.example)' }
