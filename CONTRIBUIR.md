@@ -33,6 +33,11 @@ grep -rIEin --exclude-dir=.git '@[o]ca|@[g]mail|C:\\Users\\[a-z]{3,}' . | grep -
 
 Los tres tienen que salir vacíos. Añade tu nombre y los de tu equipo a la búsqueda antes de subir.
 
+## Qué pasa con tu PR después
+
+Si se acepta, entra en la beta tal cual. Para llevarla también a la oficina de origen se revisa aparte: se copian solo los ficheros
+de código y pruebas de tu PR, sin config, datos ni logs. Por eso conviene que sea pequeña, de un solo tema y con su prueba.
+
 ## Con tu IA (prompt listo para pegar)
 
 Abre tu IA en la carpeta del repo y pega esto, cambiando la primera línea:

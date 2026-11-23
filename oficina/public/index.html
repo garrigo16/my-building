@@ -5378,15 +5378,15 @@ const horaMarca=v=>v&&typeof v==="object"?(+v.t||0):(+v||0);
 const cajaMarca=v=>v&&typeof v==="object"?(v.caja||""):"";
 function cajaDeTema(k){
   const hs=((typeof J!=="undefined"&&J&&J.hilos)||[]).filter(h=>claveNota(h)===k);
-  for(const c of ["toca","esperando"]) if(hs.some(h=>h.caja===c)) return c;
+  for(const c of ["toca","esperando"]) if(hs.some(h=>(h.cajaReal||h.caja)===c)) return c;
   return (hs[0]&&hs[0].caja)||""; }
 function vivoTrasMarca(h,marca){
-  if(!marca||!["toca","esperando"].includes(h.caja)) return false;
+  if(!marca||!["toca","esperando"].includes(h.cajaReal||h.caja)) return false;   // cajaReal = la de antes de pausarlo (el servidor da caja "pausa")
   const ts=[...(h.msgs||[]).map(m=>m.t||0),(h.esperaA&&h.esperaA.t)||0,(h.pideOk&&h.pideOk.t)||0];
   return Math.max(0,...ts)>marca+60e3; }
 function apuntaOculto(j,h,k,por,marca){
   j.__ocultos=j.__ocultos||[]; if(!vivoTrasMarca(h,marca)) return;
-  const o={k,ts:h.ts,tema:h.tema||h.titulo||k,caja:h.caja,cajaPor:h.cajaPor||"",por}, prev=j.__ocultos.find(x=>x.k===k);
+  const o={k,ts:h.ts,tema:h.tema||h.titulo||k,caja:h.cajaReal||h.caja,cajaPor:h.cajaReal?"":(h.cajaPor||""),por}, prev=j.__ocultos.find(x=>x.k===k);
   if(!prev) j.__ocultos.push(o); else if(prev.caja!=="toca"&&o.caja==="toca") Object.assign(prev,o); }
 function lineaOcultos(j,caja){
   const xs=((j&&j.__ocultos)||[]).filter(o=>o.caja===caja); if(!xs.length) return "";
@@ -5406,7 +5406,7 @@ function aplicaCierresBase(j){
     h.estado="cerrado"; h.caja="cerrado"; h.esperaA=null; h.enMarcha=[]; h.espera=[]; h.participan=[]; h.opciones=[]; h.nadieHace=false; h.pideOk=null; h.juntado=true; });
   if(Array.isArray(j.deTi)) j.deTi=j.deTi.filter(d=>{ const h=d.hilo&&j.hilos.find(x=>x.ts===d.hilo); return !(h&&h.juntado); });
   j.hilos=j.hilos.filter(h=>{ const k=claveNota(h), q=Q[k]; if(!q) return true;
-    const c0=cajaMarca(q); if(c0&&!["toca","esperando"].includes(c0)&&["toca","esperando"].includes(h.caja)) return true;
+    const c0=cajaMarca(q); if(c0&&!["toca","esperando"].includes(c0)&&["toca","esperando"].includes(h.cajaReal||h.caja)) return true;
     apuntaOculto(j,h,k,"quitado",horaMarca(q)); return false; });
   j.hilos.forEach(h=>{ const t=C[claveNota(h)]; if(!t) return;
     const ult=Math.max(0,...(h.msgs||[]).map(m=>m.t||0));

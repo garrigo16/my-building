@@ -118,7 +118,10 @@ const cola = (f, n = 50) => { try { return fs.readFileSync(f, "utf8").split(/\r?
   // v202: ¿el último Claude que se lanzó pudo entrar? (token caducado = ningún Claude arranca)
   try {
     const au = require(path.join(REPO, "oficina", "server.js")).authClaude();
-    au ? fallo(`el último Claude (${au.f}) no pudo entrar: token no válido`, "claude setup-token y cámbialo en ~/.config/canal-slack.env (CLAUDE_CODE_OAUTH_TOKEN)") : bien("el último Claude lanzado entró bien (token válido)");
+    const hayLanzado = (() => { try { return fs.readdirSync(LOGS).some((f) => /^(slack-\d{8}-\d{6}\.log|claude-\d{8}-\d{6}-\w+\.log)$/.test(f) && Date.now() - fs.statSync(path.join(LOGS, f)).mtimeMs < 24 * 3600e3); } catch (e) { return false; } })();
+    au ? fallo(`el último Claude (${au.f}) no pudo entrar: token no válido`, "claude setup-token y cámbialo en ~/.config/canal-slack.env (CLAUDE_CODE_OAUTH_TOKEN)")
+      : hayLanzado ? bien("el último Claude lanzado entró bien (token válido)")
+      : ojo("token de Claude sin comprobar: no se ha lanzado ningún Claude en las últimas 24 h", "se comprueba solo al lanzar el primero (nivel B)");
   } catch (e) { ojo("no he podido comprobar el token de Claude: " + e.message.slice(0, 80)); }
   const cli =(() => { try { const b = path.join(process.env.APPDATA || "", "Claude", "claude-code"); return fs.readdirSync(b).flatMap((v) => fs.readdirSync(path.join(b, v)).map((h) => path.join(b, v, h, "claude.exe"))).filter((f) => fs.existsSync(f)).pop(); } catch (e) { return null; } })();
   cli ? bien("CLI de Claude Code encontrado") : fallo("no encuentro el CLI de Claude Code", "abre la app de Claude y la pestaña Code una vez");
