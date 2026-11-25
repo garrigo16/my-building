@@ -37,7 +37,23 @@ function oficina(hms, hilos, o = {}) {
 }
 const tema = (a, h) => a.hilos.find((x) => x.ts === h.ts) || (() => { throw new Error("no sale el hilo " + h.ts); })();
 
+// Las pruebas de la página abren Edge/Chrome headless. Con HOME y USERPROFILE en una carpeta nueva (como en el clon limpio de la
+// suite), el PRIMER arranque del navegador prepara esa carpeta y no llega a abrir el puerto de depuración; los siguientes, sí.
+// Se arranca una vez antes, sin esperar nada de él, para que ninguna prueba dependa de ser la primera.
+async function calientaNavegador() {
+  const os = require("os"), { spawn, spawnSync } = require("child_process");
+  const navs = ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome", "/usr/bin/chromium"];
+  const nav = navs.find((f) => fs.existsSync(f)); if (!nav) return;
+  const perfil = fs.mkdtempSync(path.join(os.tmpdir(), "nav-calienta-"));
+  const pr = spawn(nav, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + perfil, "--no-first-run", "--no-default-browser-check", "about:blank"], { stdio: "ignore", windowsHide: true });
+  pr.on("error", () => {});
+  for (let i = 0; i < 100 && !fs.existsSync(path.join(perfil, "DevToolsActivePort")); i++) await new Promise((r) => setTimeout(r, 200));
+  if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { stdio: "ignore" }); else { try { pr.kill("SIGKILL"); } catch (e) {} }
+  for (let i = 0; i < 12; i++) { await new Promise((r) => setTimeout(r, 250)); try { fs.rmSync(perfil, { recursive: true, force: true }); break; } catch (e) {} }
+}
+
 (async () => {
+  await calientaNavegador().catch(() => {});
   const NO_CASOS = new Set(["correr.js", "datos.js", "en-vivo.js"]);
   const ficheros = fs.readdirSync(__dirname).filter((f) => f.endsWith(".js") && !NO_CASOS.has(f)).sort();
   for (const f of ficheros) {

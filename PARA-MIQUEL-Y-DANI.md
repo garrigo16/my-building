@@ -112,9 +112,25 @@ Vuestra oficina mira sola el repo compartido cada 3 minutos y os lo cuenta en un
 - Subir `config.local.json`, `*.env` o cualquier cosa de `~/.oficina` y `~/.canal-logs`.
 - Dejar que una IA escriba a una persona desde un bot, o que toque un org sin vuestro OK.
 
-**Cursor gasta cuota de la cuenta del equipo** (también las rutinas de Coo y Grok). Para pararlo en vuestro equipo sin tocar claves:
-cread el fichero vacío `herramientas/cursor-apagado`. Mientras exista, nada llama a Cursor, Coo ni Grok y ese trabajo lo hace Claude.
-Se reactiva borrándolo. No se sube a git. No frena lo que lancéis a mano en Slack ni los horarios propios de las rutinas.
+**Cursor gasta cuota de la cuenta del equipo.** Para pararlo en vuestro equipo sin tocar claves: cread el fichero vacío
+`herramientas/cursor-apagado`. Mientras exista, nada llama a Cursor y ese trabajo lo hace Claude (la oficina dice «Claude (por
+Cursor)»). Si tenéis cuenta personal de Cursor, `CURSOR_API_KEY_PERSONAL` en `~/.config/canal-slack.env` hace que Cursor vaya con
+esa clave aunque exista el fichero. **Coo y Grok** (Grok Bot) van aparte: su interruptor es `herramientas/grok-apagado`. Los dos
+ficheros se reactivan borrándolos y no se suben a git.
+
+## Novedades de la puesta al día del 25/11
+
+- **El Refugio**: el edificio en 3D, con salas de distintos tipos y caras, personajes que solo hacen lo que dice el estado, exterior,
+  ascensor y escaleras. Zoom suave con la rueda o pellizcando, tecla F para pantalla completa y «📋 Pizarra ＋» para el kanban y
+  «＋ Nuevo tema». En ⚙ Ajustes, «Diseño del Refugio»: Nuevo o Clásico (el dibujo de antes).
+- **Móvil**: la oficina se instala como app (PWA), botón ↻ «Actualizar la app», en horizontal la respuesta queda a la vista con el
+  teclado, ATRÁS cierra el tema en vez de salir y tres vistas del móvil (A, B, C) a elegir en Ajustes. Para usarla desde el móvil
+  por Tailscale, ver el comentario de `leeMovil` en `oficina/server.js` (fichero `~/.config/oficina-movil.json`).
+- **App de PC**: `Oficina (app).cmd` compila y abre una ventana propia (`oficina/app-pc`); `Oficina (ventana).cmd` la abre en Edge
+  en modo app.
+- **Arreglos**: lo que quitas de «Te toca» no vuelve por un aviso que solo agradece; un encargo en marcha a una IA
+  (`[lo hace: Charla — …]`) ya no es «te toca»; seguridad en PROD sin botón de sí; enlaces solo https/http/slack; textos de Slack
+  escapados; la oficina no se bloquea leyendo del disco; un estreno automático no corta a una IA que está trabajando.
 
 ## 8. Qué sabemos que cojea
 

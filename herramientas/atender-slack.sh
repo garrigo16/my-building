@@ -11,6 +11,8 @@ SOLO_PR=$(leer solo_pr)
 SOLO_PRIV=$(leer solo_priv)   # v135: ídem para contestar por privado: solo responder-privado.sh
 DESDE_OFICINA=$(leer oficina); ESCRITURA_OFI=$(leer escritura)   # v142: marca explícita de la oficina (ver más abajo)
 OK_REENV=$(leer ok_reenviado)   # v155: la escucha reenvía a Claude tu OK a una pregunta de Coo cuyo trabajo hace Claude
+# v589: quién lo escribió de verdad (ID de Slack) y, si Coo reenvía un OK, el mensaje real que la escucha ha comprobado
+AUTOR_ID=$(leer autor_id); APP_ID=$(leer app_id); OK_HEREDADO_J=$(leer ok_heredado); OK_REF=$(leer ok_ref); OK_ALCANCE_J=$(leer ok_alcance); OK_REF_FALLIDA=$(leer ok_ref_fallida)
 MIRADA=0; [ "$(leer mirada)" = "true" ] && [ "$(leer oficina)" = "true" ] && [ "$QUIEN" != "Humano" ] && MIRADA=1
 NORMAL_TXT=""; [ "$MIRADA" = 1 ] && NORMAL_TXT=$(leer normal)
 CON_COO=0; leer text | grep -qiE "<@${SLACK_COO_ID:-UCOO0000001}>|(^|[^[:alnum:]_])@coo([^[:alnum:]_]|\$)" && CON_COO=1
@@ -46,6 +48,30 @@ if [ "$QUIEN" = "Humano" ] && [ "$OK_INICIO" = 1 ] \
    && grep -qiE 'cont(e|é)sta(le)?|resp(o|ó)nde(le)?|d(i|í)le (a|que)|por privado|por dm|escr(i|í)bele' "$TXTF"; then OK_PRIV=1; fi
 [ "$OK_TODO" = 1 ] && [ "$SOLO_PR" != "true" ] && OK_PRIV=1   # v153
 if [ "$OK_REENV" = "true" ] && [ "$QUIEN" = "Humano" ]; then ES_OK=1; OK_TODO=1; OK_PR=1; OK_PRIV=1; fi
+# v589 (informe 23/11, punto 1): la decisión final, en regla-ok.js. Si no se puede decidir, sin escritura.
+HUMANO_ID=$({ tr -d '\r' < "$HOME/.config/canal-slack.env"; } 2>/dev/null | sed -n 's/^SLACK_HUMANO_ID=//p' | tail -1 | tr -d "\"' ")
+OK_ANTES=$ES_OK
+# v589c: un OK sin entorno solo vale si responde a la última pregunta de una IA que nombra uno, no productivo. Si no se lee, sin escritura.
+OK_PREGUNTA=""; OK_PREGUNTA_FALLO=""
+if [ "$ES_OK" = 1 ] && [ "$QUIEN" = "Humano" ]; then
+  PREG=$(OK_CANAL="$CH" OK_HILO="$HILO" OK_TS="$TS" OK_HUMANO="$HUMANO_ID" node "$AQUI/regla-ok.js" --pregunta < "$TXTF" 2>/dev/null) || PREG=""
+  case "$PREG" in *"|"*) OK_PREGUNTA=${PREG%%|*}; OK_PREGUNTA_FALLO=${PREG#*|} ;; *) OK_PREGUNTA_FALLO="no se ha podido leer el hilo" ;; esac
+fi
+DEC=$(OK_PREGUNTA="$OK_PREGUNTA" OK_PREGUNTA_FALLO="$OK_PREGUNTA_FALLO" OK_QUIEN="$QUIEN" OK_AUTOR="$AUTOR_ID" OK_HUMANO="$HUMANO_ID" OK_APP="$APP_ID" OK_OFICINA="$DESDE_OFICINA" OK_BASE="$ES_OK" \
+  OK_HEREDADO="$OK_HEREDADO_J" OK_REF="$OK_REF" OK_ALCANCE="$OK_ALCANCE_J" OK_REF_FALLIDA="$OK_REF_FALLIDA" \
+  node "$AQUI/regla-ok.js" --decide < "$TXTF" 2>/dev/null) || DEC=""
+[ -n "$DEC" ] || DEC="0||$OK_ANTES|no he podido comprobar el OK"
+IFS='|' read -r OK_FINAL OK_ALCANCE OK_PIDE OK_CAUSA OK_SIN_ENTORNO <<< "$DEC"
+# v618: un encargo de SOLO LECTURA (solo-lectura.js) no pide ningún OK de escritura: sin el aviso «¿Das el OK aquí?» al acabar.
+# No abre nada (OK_FINAL, la escritura, sigue saliendo solo de regla-ok.js). Si no se puede decidir, como antes.
+OK_LECTURA=$(node "$AQUI/solo-lectura.js" < "$TXTF" 2>/dev/null) || OK_LECTURA=0
+[ "$OK_LECTURA" = 1 ] && [ "$OK_FINAL" != 1 ] && OK_PIDE=0
+OK_HER=0
+if [ "$OK_FINAL" = 1 ] && [ "$QUIEN" = "Humano" ]; then ES_OK=1
+elif [ "$OK_FINAL" = 1 ]; then OK_HER=1
+else ES_OK=0; [ "$OK_ANTES" = 1 ] && [ "$DESDE_OFICINA" != "true" ] && [ "$OK_SIN_ENTORNO" != 1 ] && { OK_TODO=0; OK_PR=0; OK_PRIV=0; }; fi   # v589c: sin entorno no se abre el org, pero la PR y el privado no tocan ninguno
+# sin ID verificado, tampoco valen la PR ni el privado
+if [ "$QUIEN" = "Humano" ] && [ "$DESDE_OFICINA" != "true" ] && { [ -z "$AUTOR_ID" ] || [ "$AUTOR_ID" != "$HUMANO_ID" ] || [ -n "$APP_ID" ]; }; then OK_TODO=0; OK_PR=0; OK_PRIV=0; fi
 INSTR_PRIV="Privados de Slack: si en este hilo se trajo la respuesta de alguien por privado («💬 X contestó por privado»), puedes contestarle en ese mismo privado con bash $AQUI/responder-privado.sh $HILO <fichero_texto> (prueba antes con --prueba). Sale con la cuenta de Humano y deja copia en el hilo. SOLO con el OK de Humano en su mensaje para ESA respuesta; si no lo hay, propón el texto y pídeselo. Tono de Humano: cercano, corto, sin firmas."
 INSTR_PR="PRs en Bitbucket: bash $AQUI/abrir-pr.sh <rama-origen> <rama-destino> \"<LÍNEA | TICKET | Descripción>\" <descripcion.md> (prueba antes con --prueba). Título SIEMPRE con el formato de OCA: «LÍNEA | TICKET | Descripción», p. ej. «INDUSTRIA | BDXN-401 | …», «TRANSVERSAL | PRJB-1296 | …», «CERTIFICACION | CERTA-226 | …» (líneas: TRANSVERSAL, INDUSTRIA, CERTIFICACION, INTERNACIONAL, FORMACION, DTT; la línea es la del negocio del cambio, no siempre la del prefijo del ticket); descripción corta en español, sin repetir el ticket al final. SOLO abre la PR: nunca la apruebes, mergees ni declines. Úsala solo en un turno con el OK de Humano para ESA PR; si no lo hay, prepara título y descripción y pídeselo en una línea. Si falta el token, dile a Humano exactamente qué falta."
 
@@ -95,7 +121,7 @@ for i in $(seq 1 360); do
   [ "$i" = 360 ] && { echo "$(date -Is) hilo $HILO sin hueco tras 60 min: lanzo igualmente" >> "$HOME/.canal-logs/sesiones-slack.log"; break; }
   sleep 10
 done
-trap 'quita_hueco; quita_cerrojo' EXIT
+trap 'quita_hueco; quita_cerrojo; [ -n "${SF_GUARDA:-}" ] && rm -rf "$SF_GUARDA"' EXIT
 
 CLI=${CLAUDE_CLI:-$(ls -d $HOME/AppData/Roaming/Claude/claude-code/*/*/claude.exe 2>/dev/null | sort -V | tail -1)}
 CFG="$HOME/.config/canal-slack.env"
@@ -131,14 +157,20 @@ try { const j = JSON.parse(require("fs").readFileSync(process.env.F, "utf8")); c
 } catch (e) {}' 2>/dev/null)
 REGLA_CANAL="REGLA: lo TÉCNICO entre IAs (análisis, cifras, veredictos, encargos a Coo o a Cursor) va por el CANAL GIT, no por Slack: LEIDO=<sha> NOTA=<nota> bash $AQUI/publicar-canal.sh principal|<segundo-canal> <bloque.md> \"[skip ci] Canal: ...\" (formato de la nota en la cabecera de $AQUI/nota-slack.sh; para: Cursor/Claude/Coo y @cursor si toca a Cursor; en la cabecera del bloque, al final, «| estado: lo hace: <IA> — <qué>», «| estado: te toca: <pregunta a Humano>» o «| estado: hecho», y en el título la etiqueta del tema entre corchetes). La publicación despierta sola a quien va dirigida y deja una línea en el hilo de timbre de Slack. NO menciones a Coo ni a Cursor en Slack para hablar de trabajo. En Slack, a HUMANO solo le llega: (a) una decisión que solo puede tomar él, y ANTES cruzada con Coo y Cursor en el canal (si no la habéis hablado los tres, no es decisión suya todavía); (b) un OK de escritura; (c) el resultado final de lo que pidió, en 3 líneas como máximo. Nada de estados intermedios, acuses ni preguntas que podáis resolver entre vosotros. Si Humano te pregunta algo directamente, contéstale en el hilo, corto."
 SIN_SLACK=(); REGLA_IA=""   # v250: lo propio de un mensaje de una IA, aparte de la regla fija del canal
-if [ "$QUIEN" != "Humano" ]; then
+# v618 (24/11, «usuario congelado en PROD»): Coo encargó a Claude una LECTURA en PROD que pidió Humano; Claude la dejó en el canal
+# git, el hilo no recibió nada y Humano no la vio. Un encargo de SOLO LECTURA de una IA (solo-lectura.js) se entrega en
+# ESTE hilo en el mismo turno, con responder-slack.sh (la vía de siempre del resultado para Humano); el resto de Slack sigue cerrado.
+if [ "$QUIEN" != "Humano" ] && [ "$OK_LECTURA" = 1 ]; then
+  SIN_SLACK=( "Bash(*chat.postMessage*)" "PowerShell(*slack.com*)" )
+  REGLA_IA=" ESTE MENSAJE ES DE $QUIEN, UNA IA, y es un encargo de SOLO LECTURA: no hay nada que aprobar ni ningún OK que pedir (no pidas OK de escritura ni escribas en ningún org). Haz la lectura, deja el detalle en el canal git con NOTA= (para: Coo) y ENTREGA el resultado en este hilo en el mismo turno, en 3 líneas como máximo: escríbelo en el fichero de respuesta y mándalo con responder-slack.sh. Si de la lectura sale un cambio que proponer, dilo en una línea al final como propuesta; si es de seguridad en PROD (descongelar, desbloquear, contraseñas, activar o desactivar usuarios, permisos, tokens, sesiones, MFA), que Humano lo escriba él con una frase explícita."
+elif [ "$QUIEN" != "Humano" ]; then
   SIN_SLACK=( "Bash(*responder-slack.sh*)" "Bash(*chat.postMessage*)" "PowerShell(*slack.com*)" )
   REGLA_IA=" ESTE MENSAJE ES DE $QUIEN, UNA IA: no puedes escribir en Slack (está bloqueado). Haz el trabajo y publica el resultado en el canal git con NOTA= (para: Coo, y @cursor si Cursor tiene que revisar). Si de verdad hace falta una decisión de Humano, pon @humano en la nota y el timbre se la hará llegar. Al terminar, escribe exactamente NADA en el fichero de respuesta."
 fi
 # v491: en la mirada no se trabaja ni se publica (la regla de arriba es para la segunda fase, si la hay)
 REGLA_IA_SIGUE=$REGLA_IA; [ "$MIRADA" = 1 ] && REGLA_IA=""
 FORMATO_J=$(tr -d '\r' < "$AQUI/formato-para-humano.txt" 2>/dev/null)
-REGLA_OK="OK DE HUMANO (manda sobre todo lo anterior): para pedirle un OK pregunta solo «¿Doy el OK a X?». Cualquier «ok / vale / adelante / dale / sí» suyo vale: NUNCA le pidas una frase concreta («contesta “ok perfil”»). Cuando un mensaje suyo es su OK, haz YA todo lo que propusiste (escribir en el org, abrir la PR, contestar por privado…) y contesta con el resultado; no vuelvas a preguntar lo mismo. Si aun así te falta un permiso, dilo en una línea, sin repetir la propuesta."
+REGLA_OK="OK DE HUMANO (manda sobre todo lo anterior): para pedirle un OK pregunta solo «¿Doy el OK a X?»; si X toca un org, nombra en esa pregunta exactamente UN entorno (QA o UAT; PROD lo tiene que escribir él), o su ok no abrirá escritura. Cualquier «ok / vale / adelante / dale / sí» suyo vale: NUNCA le pidas una frase concreta («contesta “ok perfil”»). Cuando un mensaje suyo es su OK, haz YA todo lo que propusiste (escribir en el org, abrir la PR, contestar por privado…) y contesta con el resultado; no vuelvas a preguntar lo mismo. Si aun así te falta un permiso, dilo en una línea, sin repetir la propuesta."
 REGLA_UNA=""
 if [ "$QUIEN" = "Humano" ] && [ "$CON_COO" = 1 ] && [ "$ES_OK" = 0 ]; then
   REGLA_UNA="UNA SOLA RESPUESTA: Humano ha escrito a varias IAs a la vez y Coo va entre ellas. NO le contestes en Slack: haz tu parte y déjasela a Coo en el canal git (bloque con NOTA y «para: Coo»); escribe exactamente NADA en el fichero de respuesta. Coo le da a Humano UNA respuesta que junta la de todos."
@@ -221,7 +253,7 @@ rm -f "$TXTF"
 cd "$REPO"
 export CANAL_SOY_CLAUDE_HEADLESS=1
 ESCRITURA=0
-if [ "$QUIEN" = "Humano" ] && [ "$ES_OK" = 1 ]; then ESCRITURA=1; fi
+if { [ "$QUIEN" = "Humano" ] && [ "$ES_OK" = 1 ]; } || [ "$OK_HER" = 1 ]; then ESCRITURA=1; fi
 NO_ESCRIBIR=( "PowerShell(sf project deploy*)" "PowerShell(sf deploy*)" "PowerShell(sf data create*)" "PowerShell(sf data update*)"
   "PowerShell(sf data delete*)" "PowerShell(sf data upsert*)" "PowerShell(sf data import*)" "PowerShell(sf data bulk*)"
   "PowerShell(sf apex run*)" "PowerShell(sf org assign*)" "PowerShell(sf package install*)" "PowerShell(sf force*)"
@@ -231,7 +263,43 @@ NO_ESCRIBIR=( "PowerShell(sf project deploy*)" "PowerShell(sf deploy*)" "PowerSh
   "PowerShell(*sf apex run*)" "PowerShell(*sf org assign*)" "PowerShell(*sf package install*)" "PowerShell(*sf force*)"
   "Bash(*powershell*)" "Bash(*pwsh*)" "Bash(*cmd.exe*)" "Bash(cmd *)" "Bash(*sf.cmd*)" "Bash(*sf.exe*)" "Bash(*sfdx*)"
   "Bash(*salesforce.com*)" "Bash(*force.com*)" )
-[ "$ESCRITURA" = 1 ] && NO_ESCRIBIR=()
+# v589: con OK se abren solo los comandos sf del alcance. PROD nunca por deducción: solo si Humano lo nombra. Sin un único entorno,
+# el org por defecto no existe, para que un comando sin --target-org falle en vez de ir a donde apunte el equipo.
+if [ "$ESCRITURA" = 1 ]; then
+  NO_ESCRIBIR=( "PowerShell(*sfdx*)" "PowerShell(*Invoke-RestMethod*)" "PowerShell(*Invoke-WebRequest*)" "PowerShell(*SF_TARGET_ORG*)"
+    "PowerShell(*sf config set*)" "PowerShell(*sf alias set*)" "Bash(*powershell*)" "Bash(*pwsh*)" "Bash(*cmd.exe*)" "Bash(cmd *)"
+    "Bash(*sf.cmd*)" "Bash(*sf.exe*)" "Bash(*sfdx*)" "Bash(*salesforce.com*)" "Bash(*force.com*)" )
+  for ENT in PROD prod QA qa UAT uat; do
+    case ",$OK_ALCANCE," in *",$(printf '%s' "$ENT" | tr 'a-z' 'A-Z'),"*) continue ;; esac
+    for V in "sf project deploy" "sf deploy" "sf data create" "sf data update" "sf data delete" "sf data upsert" "sf data import" "sf data bulk" "sf apex run" "sf org assign" "sf package install" "sf force"; do
+      NO_ESCRIBIR+=( "PowerShell(*$V* $ENT*)" "PowerShell(*$V*=$ENT*)" "PowerShell(*$V*\"$ENT*)" "PowerShell(*$V*'$ENT*)" )
+    done
+  done
+  case "$OK_ALCANCE" in PROD) export SF_TARGET_ORG=PRODOCA ;; QA) export SF_TARGET_ORG=QA ;; UAT) export SF_TARGET_ORG=UAT ;; *) export SF_TARGET_ORG=SIN-ORG-INDICA-TARGET-ORG ;; esac
+  printf '\nAlcance de este OK: %s. Las escrituras en cualquier otro org siguen bloqueadas%s. Si lo aprobado necesita otro entorno, dilo en el hilo y no lo intentes.\n' \
+    "$OK_ALCANCE" "" >> "$PROMPTF"
+fi
+# v589b: las reglas de arriba solo comparan texto y no pueden fijar el entorno. El `sf` de este Claude es guardia-sf.js (lista de
+# permitidos sobre el comando ya resuelto). Si no se puede montar, ni lecturas: sin guardia no se llega a ningún org.
+SF_GUARDA=$(mktemp -d "${TMPDIR:-/tmp}/oficina-sf-XXXXXX" 2>/dev/null) || SF_GUARDA=""
+prepara_guarda() { [ -n "$SF_GUARDA" ] && node "$AQUI/guardia-sf.js" --preparar "$SF_GUARDA" "$1" "$OK_ALCANCE" 2>/dev/null; }
+# en la mirada no se escribe nunca; la segunda fase vuelve a preparar con el permiso real del turno
+if prepara_guarda "$([ "$MIRADA" = 1 ] && echo 0 || echo "$ESCRITURA")"; then
+  export PATH="$SF_GUARDA:$PATH"
+  [ "$ESCRITURA" = 1 ] && printf '
+Escrituras con sf: siempre con --target-org <alias> separado (PRODOCA, QA o UAT, solo el de este OK). Cualquier otra forma, el usuario o sfdx se bloquea; si te bloquea, no busques otro camino: dilo en el hilo.
+' >> "$PROMPTF"
+else
+  NO_ESCRIBIR+=( "PowerShell(sf *)" "PowerShell(*sf *)" "PowerShell(*sf.cmd*)" )
+  printf '
+Hoy no hay acceso a orgs en este turno (no se ha podido montar la guardia de sf). Dilo en el hilo si lo necesitas.
+' >> "$PROMPTF"
+fi
+# y sin atajos al sf instalado ni a la carpeta de la guardia
+NO_ESCRIBIR+=( "Bash(*sf/client*)" "Bash(*sf\client*)" "PowerShell(*sf/client*)" "PowerShell(*sf\client*)" "Bash(*Programas/sf*)" "PowerShell(*Programas/sf*)" "PowerShell(*Programas\sf*)"
+  "Bash(*oficina-sf-*)" "PowerShell(*oficina-sf-*)" "Bash(*alcance.json*)" "PowerShell(*alcance.json*)" "Bash(*guardia-sf*)" "PowerShell(*guardia-sf*)"
+  "PowerShell(*sf.cmd*)" "PowerShell(*sf.exe*)" "Bash(*@salesforce*)" "PowerShell(*@salesforce*)" "PowerShell(*salesforce.com*)" "PowerShell(*force.com*)" )
+[ "$OK_SIN_ENTORNO" = 1 ] && printf '\nSIN ESCRITURA EN ORGS: %s. No escribas en ningún org ni lo deduzcas. Si lo que aprobó era un cambio en un org, díselo en el hilo en una línea y pregúntale en qué entorno. Una PR o un privado sí puedes hacerlos.\n' "$OK_CAUSA" >> "$PROMPTF"
 # abrir-pr.sh solo con el OK de Humano para una PR (OK_PR, arriba)
 [ "$OK_PR" = 1 ] || NO_ESCRIBIR+=( "Bash(*abrir-pr.sh*)" "PowerShell(*abrir-pr.sh*)" )
 # responder-privado.sh solo con el OK de Humano para contestar (OK_PRIV); --prueba siempre bloqueado sin OK también (es igual de simple)
@@ -285,6 +353,7 @@ if [ "$MIRADA" = 1 ]; then
       [ -n "$REGLA_IA_SIGUE" ] && printf '%s\n' "${REGLA_IA_SIGUE# }"
       printf 'Contesta igual que antes, en el fichero %s (o NADA si sigue igual).\n' "$RESPF"
     } > "$PROMPTF"
+    prepara_guarda "$ESCRITURA" || { [ -n "$SF_GUARDA" ] && rm -f "$SF_GUARDA/alcance.json"; }   # v589b: sin alcance, la guardia lo corta todo
     echo "$(date -Is) hilo $HILO modelo=$MODELO tope=$TOPE_USD (tras la mirada)" >> "$HOME/.canal-logs/sesiones-slack.log"
     llama_claude
     RC=$?
@@ -302,6 +371,27 @@ if grep -qi 'Exceeded USD budget' "$LOGF" 2>/dev/null; then
   fi
 fi
 
+# v589: si se pedía un cambio y acaba sin respuesta, se dice en el hilo, con la causa. Una charla que acaba en NADA sigue callada.
+ES_NADA=0; [ -s "$RESPF" ] && [ "$(tr -d '[:space:]' < "$RESPF")" = "NADA" ] && ES_NADA=1
+# v624 (24/11, «estoy hasta los cojones de claude no ha podido comprobar»): el «¿Das el OK aquí?» solo si hacía falta escribir y no se
+# pudo: este mensaje era un OK que no ha valido (OK_PIDE, regla-ok.js) o la guardia de sf ha cortado de verdad una escritura en este
+# turno (escrituras-cortadas.txt). Que el encargo diga «OK» o «PROD», o que Claude acabe en NADA porque Coo da la respuesta, no.
+CORTADA=""; [ -n "${SF_GUARDA:-}" ] && CORTADA=$(tail -n 1 "$SF_GUARDA/escrituras-cortadas.txt" 2>/dev/null | tr -d '\r')
+[ -n "$CORTADA" ] && [ "$ESCRITURA" != 1 ] && { OK_PIDE=1; [ -n "$OK_CAUSA" ] || OK_CAUSA="la guardia de sf lo ha cortado: $CORTADA"; }
+if [ "$MIRADA" = 0 ] && [ "$OK_PIDE" = 1 ] && { [ "$ES_NADA" = 1 ] || [ "$QUIEN" != "Humano" ]; }; then
+  AV=$(mktemp)
+  if [ "$ESCRITURA" = 1 ]; then
+    printf '⚠️ He terminado sin dejar el resultado en este hilo (OK para %s). Si hubo cambios estarán en el canal git; si no ves nada, no está hecho: dímelo.' "${OK_ALCANCE:-entorno sin nombrar}" > "$AV"
+  else
+    printf '⚠️ No he hecho el cambio: he trabajado sin permiso de escritura porque %s. ¿Das el OK aquí, diciendo en qué entorno?' "${OK_CAUSA:-no hay un OK de Humano para esto}" > "$AV"
+  fi
+  bash "$AQUI/responder-slack.sh" "$CH" "$HILO" "$AV" >/dev/null 2>&1 || true; rm -f "$AV"
+fi
+# v618: una lectura encargada por una IA que acaba sin entregar nada en el hilo se dice (no se pide ningún OK)
+if [ "$MIRADA" = 0 ] && [ "$QUIEN" != "Humano" ] && [ "$OK_LECTURA" = 1 ] && { [ "$ES_NADA" = 1 ] || [ ! -s "$RESPF" ]; }; then
+  AV=$(mktemp); printf '⚠️ He terminado la lectura sin dejar el resultado en este hilo: si está, estará en el canal git. Es solo lectura: no hace falta ningún OK.' > "$AV"
+  bash "$AQUI/responder-slack.sh" "$CH" "$HILO" "$AV" >/dev/null 2>&1 || true; rm -f "$AV"
+fi
 if [ -s "$RESPF" ] && [ "$(tr -d '[:space:]' < "$RESPF")" = "NADA" ]; then
   echo "$(date -Is) hilo $HILO terminó: NADA" >> "$HOME/.canal-logs/sesiones-slack.log"; exit 0; fi
 

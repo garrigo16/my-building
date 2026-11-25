@@ -34,6 +34,9 @@ const AQUI = __dirname;
 const BASH = require("./git-bash.js").gitBash() || "bash";
 const OPEN_URL = process.env.CANAL_PRUEBAS === "1" && process.env.SLACK_OPEN_URL
   ? process.env.SLACK_OPEN_URL : "https://slack.com/api/apps.connections.open";
+// Tema retenido (~/.canal-logs/retenidos.txt, «<ts del hilo> — <motivo>»): lo que escriba una IA o una app no despierta a nadie.
+// Un mensaje escrito a mano por Humano sí: es una orden humana. Sin dependencias: esta escucha se copia y arranca sola.
+const retenido = (hilo) => { try { return fs.readFileSync(path.join(LOGS, "retenidos.txt"), "utf8").replace(/^﻿/, "").split(/\r?\n/).some((l) => { const m = l.trim().match(/^(\d{9,}\.\d{6})\s+[—-]\s+\S/); return !!m && m[1] === hilo; }); } catch (e) { return false; } };
 const vistos = new Set();
 const activos = new Map();
 const cursorNativo = new Map();
@@ -119,9 +122,12 @@ async function conectar() {
     const COO = c.SLACK_COO_ID || "UCOO0000001", CURSOR = c.SLACK_CURSOR_ID || "UCURSOR0001";
     const IAS = { [COO]: "Coo", [CURSOR]: "Cursor" };
     const txt = e.text || "";
+    // v592: Humano escribe a mano (por su ID, sin app ni bot): guardián y vigía siguen despiertos 90 min. Solo la hora, nunca el texto.
+    try { const A = require("./humano-activo.js"); if (A.esMensajeHumano(e, c.SLACK_HUMANO_ID)) A.marca(LOGS, parseFloat(e.ts) * 1000); } catch (x) {}
     if (e.type === "message") { log(`evento message de ${e.user || e.bot_id} (${e.subtype || "normal"}) en ${e.channel}`); toqueOficina({}); }   // v506
     const hilo = e.thread_ts || e.ts;
     if (e.user === CURSOR) cursorNativo.set(hilo, Date.now());
+    if (!(e.user === c.SLACK_HUMANO_ID && !e.app_id) && retenido(hilo)) { log(`tema retenido ${hilo}: el mensaje de ${e.user || e.bot_id} no despierta a nadie`); return; }   // v591
     const txtM = txt.replace(/[*_]*Enviado usando[*_]*\s*<@U[A-Z0-9]+>/gi, "");
     const meNombra = txtM.includes(`<@${YO}>`);
     const nombraCursor = txtM.includes(`<@${CURSOR}>`);
@@ -184,6 +190,12 @@ async function conectar() {
       quien = IAS[e.user]; script = "atender-slack.sh";
     }
     if (!script) { if (e.type === "app_mention") log(`mención de ${e.user} ignorada (no es Humano, Coo ni Cursor)`); return; }
+    // v589: Coo reenvía un OK con el enlace al mensaje de Humano: se comprueba en Slack antes de lanzar. Si falla, va sin escritura.
+    if (quien === "Coo" && script === "atender-slack.sh" && /archives\/[A-Z0-9]+\/p\d{16}/.test(txtM)) {
+      okReenviadoPorCoo(c, e, txtM).then((x) => lanzar(e, script, quien, txt, x))
+        .catch((x) => { log(`no he podido comprobar el OK reenviado: ${x.message}`); lanzar(e, script, quien, txt, { ok_ref_fallida: "no he podido leer el hilo" }); });
+      return;
+    }
     lanzar(e, script, quien, txt);
   };
   // (v155: el lanzamiento, en una función para poder usarlo también desde el OK pasado a Claude)
@@ -201,7 +213,7 @@ async function conectar() {
       log(`ya hay un ${script} trabajando en el hilo ${hilo}: el mensaje de Humano espera su turno`);
     }
     const f = path.join(os.tmpdir(), `slack-mencion-${Date.now()}-${script.slice(8, 14)}.json`);
-    fs.writeFileSync(f, JSON.stringify({ text: txt, channel: e.channel, ts: e.ts, thread_ts: e.thread_ts || e.ts, quien, ...(extra || {}) }));
+    fs.writeFileSync(f, JSON.stringify({ text: txt, channel: e.channel, ts: e.ts, thread_ts: e.thread_ts || e.ts, quien, autor_id: e.user || "", app_id: e.app_id || "", ...(extra || {}) }));
     log(`mensaje de ${quien} en ${e.channel} (${e.ts}) para ${script}: lo atiendo`);
     const p = spawn(BASH, [path.join(AQUI, script), f], { detached: true, stdio: "ignore", windowsHide: true });
     toqueOficina({ hilo, ia: IA_DE_SCRIPT[script], lanzador: true });
@@ -236,6 +248,15 @@ async function okParaClaudeEnHilo(c, e) {
   if (!(etq || (sinEtq && /\b(ok|okey)\b/i.test(t) && /\?/.test(t) && /\bclaude\b/i.test(t)))) return null;
   const quien = ant.user === YO ? "Claude" : ant.user === CUR ? "Cursor" : (ant.user === COO || ant.app_id) ? "Coo" : "una IA";
   return { quien, texto: t.replace(/<@[A-Z0-9]+>/g, "@").replace(/\s+/g, " ").slice(0, 400) };
+}
+
+// v589: lee SOLO este hilo; la regla (mensaje real, de Humano, de este tema y alcance) está en regla-ok.js
+async function okReenviadoPorCoo(c, e, texto) {
+  if (!c.SLACK_BOT_TOKEN) return { ok_ref_fallida: "no puedo leer el hilo" };
+  const r = await fetch("https://slack.com/api/conversations.replies?" + new URLSearchParams({ channel: e.channel, ts: e.thread_ts || e.ts, limit: "200" }), { headers: { Authorization: "Bearer " + c.SLACK_BOT_TOKEN } });
+  const j = await r.json(); if (!j.ok) throw new Error(j.error);
+  const v = require(path.join(AQUI, "regla-ok.js")).okHeredado({ encargo: texto, canal: e.channel, ts: e.ts, mensajes: j.messages || [], humanoId: c.SLACK_HUMANO_ID });
+  return v.verificado ? { ok_heredado: true, ok_ref: v.ref, ok_alcance: v.alcance.join(",") } : { ok_ref_fallida: v.causa };
 }
 
 process.on("uncaughtException", (e) => log(`excepción: ${e.stack || e}`));

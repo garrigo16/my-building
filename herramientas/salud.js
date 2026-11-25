@@ -128,8 +128,18 @@ const cola = (f, n = 50) => { try { return fs.readFileSync(f, "utf8").split(/\r?
   // v276: el Git Bash con el que la escucha y la oficina lanzan a las IAs (las dos rutas que acepta el instalador)
   const gb = require("./git-bash.js").gitBash({ home: HOME });   // v356: la misma búsqueda que la escucha y la oficina
   gb ? bien(`Git Bash para lanzar a las IAs: ${gb}`) : ojo("no encuentro Git Bash (ni en %LOCALAPPDATA%\\Programs\\Git, ni en %ProgramFiles%\\Git, ni junto al git del PATH): la escucha usará el «bash» del PATH, que suele ser el de WSL", "instala Git for Windows (o pon CANAL_BASH con la ruta de bash.exe)");
+  // con qué cuenta trabaja cada IA en ESTE equipo (Cursor: Team, personal o apagado → Claude; Grok Bot: encendido o apagado)
+  {
+    const env = (() => { try { return fs.readFileSync(path.join(CFG, "canal-slack.env"), "utf8"); } catch (e) { return ""; } })();
+    const personal = /^\s*CURSOR_API_KEY_PERSONAL=\s*\S/m.test(env), apagado = fs.existsSync(path.join(__dirname, "cursor-apagado"));
+    personal ? bien("Cursor: con tu cuenta personal (CURSOR_API_KEY_PERSONAL)")
+      : apagado ? bien("Cursor: apagado en este equipo; su trabajo lo hace Claude. Para usar tu cuenta personal: CURSOR_API_KEY_PERSONAL en ~/.config/canal-slack.env")
+      : bien("Cursor: con la cuenta del equipo (CURSOR_API_KEY)");
+    fs.existsSync(path.join(__dirname, "grok-apagado")) ? bien("Grok Bot (Coo y Grok): apagado (herramientas/grok-apagado); su trabajo lo hace Claude")
+      : bien("Grok Bot (Coo y Grok): encendido");
+  }
   const ocaRepo = process.env.CANAL_REPO || path.join(HOME, "Documents", "Oca Global Repository", "oca-salesforce");
-  fs.existsSync(ocaRepo) ? bien("repo de OCA en su sitio") : fallo("no está el repo de OCA en Documents\\Oca Global Repository\\oca-salesforce", "SETUP.md, paso 3");
+  fs.existsSync(ocaRepo) ? bien("repo de OCA en su sitio") : fallo("no está el repo de OCA en Documents\Oca Global Repository\oca-salesforce", "SETUP.md, paso 3");
   // el worktree del segundo canal solo se pide si la config tiene segundo canal
   const CONF = require("./config.js").config();   // sin config.local.json el segundo canal es solo el de ejemplo: no se pide
   for (const wt of (CONF.origen.fichero ? CONF.canalGit.canales : CONF.canalGit.canales.slice(0, 1)).map((c) => c.worktree)) {

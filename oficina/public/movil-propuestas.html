@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#121110">
+<title>Vistas del móvil</title>
+<!-- v625: comparar las tres vistas del móvil de la oficina (movil-vistas.js) y elegir la de ESTE dispositivo. Cada enlace va a la
+     oficina con ?movil=a|b|c|clasico: index.html lo guarda en este dispositivo (localStorage «oficina-movil») y quita el parámetro.
+     La de por defecto para todos los móviles es MOVIL_POR_DEFECTO en index.html. -->
+<style>
+:root{--bg:#f4f2ee;--panel:#fff;--panel-2:#faf8f4;--ink:#1c1a17;--ink-2:#45413a;--muted:#6f6a61;--line:#e8e3da;--acento:#c2410c;--acento-bg:#fff1e6;color-scheme:light}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#121110;--panel:#1b1a18;--panel-2:#232120;--ink:#ede9e2;--ink-2:#cdc7bd;--muted:#a19a8f;--line:#2f2c28;--acento:#fb923c;--acento-bg:rgba(251,146,60,.12);color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#121110;--panel:#1b1a18;--panel-2:#232120;--ink:#ede9e2;--ink-2:#cdc7bd;--muted:#a19a8f;--line:#2f2c28;--acento:#fb923c;--acento-bg:rgba(251,146,60,.12);color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,-apple-system,sans-serif}
+main{max-width:640px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 20px) 16px calc(env(safe-area-inset-bottom,0px) + 32px)}
+h1{margin:0 0 4px;font-size:22px;letter-spacing:-.01em}
+.sub{margin:0 0 18px;color:var(--muted);font-size:14.5px}
+.ahora{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;margin:0 0 16px;padding:10px 14px;border:1px solid var(--line);border-radius:12px;background:var(--panel);font-size:14.5px}
+.ahora b{color:var(--acento)}
+ul{list-style:none;margin:0;padding:0;display:grid;gap:10px}
+a.op{display:flex;gap:14px;align-items:center;min-height:72px;padding:12px 14px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:inherit;text-decoration:none}
+a.op:active{background:var(--panel-2)}
+a.op[aria-current="true"]{border-color:var(--acento);background:var(--acento-bg)}
+.letra{flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;background:var(--acento);color:#fff;font-weight:800;font-size:19px}
+:root[data-theme="dark"] .letra{color:#1c1a17}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .letra{color:#1c1a17}}
+.letra.cla{background:var(--panel-2);color:var(--ink);border:1px solid var(--line)}
+.txt{flex:1;min-width:0}
+.txt b{display:block;font-size:16px}
+.txt small{display:block;color:var(--ink-2);font-size:14px}
+.ir{flex:none;color:var(--muted);font-size:22px}
+.pie{margin:18px 2px 0;color:var(--muted);font-size:13.5px}
+.pie a{color:var(--acento)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Vistas del móvil</h1>
+  <p class="sub">Toca una para probarla en este dispositivo. Se queda elegida aquí (no cambia el PC ni otros móviles). Dentro, «Lo demás» deja cambiar de vista.</p>
+  <p class="ahora" id="ahora">En este dispositivo: <b id="ahora-v">—</b></p>
+  <ul>
+    <li><a class="op" href="/?movil=a" data-v="a"><span class="letra">A</span><span class="txt"><b>Burbuja</b><small>Solo el edificio y una burbuja «N te tocan». Lo demás tras ≡.</small></span><span class="ir">›</span></a></li>
+    <li><a class="op" href="/?movil=b" data-v="b"><span class="letra">B</span><span class="txt"><b>Cinta</b><small>Tarjetas «te toca» arriba; tocar una lleva a su sala y asoma un resumen.</small></span><span class="ir">›</span></a></li>
+    <li><a class="op" href="/?movil=c" data-v="c"><span class="letra">C</span><span class="txt"><b>Faros</b><small>Un faro numerado por tema; el hilo se abre en la mitad de abajo con el edificio a la vista.</small></span><span class="ir">›</span></a></li>
+    <li><a class="op" href="/?movil=clasico" data-v="clasico"><span class="letra cla">≡</span><span class="txt"><b>Clásica</b><small>La oficina de siempre (con ↻ Actualizar y el horizontal mejorado).</small></span><span class="ir">›</span></a></li>
+  </ul>
+  <p class="pie">Responder, dar OK y fijar funcionan igual en las cuatro: es el mismo panel del tema. <a href="/?movil=defecto">Volver a la de por defecto</a></p>
+</main>
+<script>
+(function(){
+  try{ const t=localStorage.getItem("oficina-tema"); if(t==="light"||t==="dark") document.documentElement.dataset.theme=t; }catch(e){}
+  let v=""; try{ v=localStorage.getItem("oficina-movil")||""; }catch(e){}
+  const N={a:"A · Burbuja",b:"B · Cinta",c:"C · Faros",clasico:"Clásica"};
+  document.getElementById("ahora-v").textContent=v&&N[v]?N[v]:"la de por defecto";
+  document.querySelectorAll("a.op").forEach(a=>{ if(a.dataset.v===v) a.setAttribute("aria-current","true"); });
+})();
+</script>
+</body>
+</html>

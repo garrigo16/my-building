@@ -2,7 +2,53 @@
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<script>/* v625: el móvil APAISADO (Humano, 25/11: «en horizontal el teclado tapa el chat, la cabecera del tema ocupa media pantalla y el
+   edificio queda cortado»). html.apaisado = teléfono girado (por la orientación de la PANTALLA, no de la ventana: con el teclado
+   abierto en vertical la ventana queda más ancha que alta y no es apaisado) y lado corto ≤ 520 px. En el PC no se pone nunca.
+   --vv-alto / --vv-arriba: lo que se ve de verdad (visualViewport; con teclado, lo que queda encima) y html.teclado mientras se
+   escribe con el teclado en pantalla. interactive-widget=resizes-content hace que en Android el teclado encoja la página. */
+(function(){
+  const r=document.documentElement, vv=window.visualViewport, alto={};
+  const tumbado=()=>{ const o=screen.orientation&&screen.orientation.type; return o?o.indexOf("landscape")===0:matchMedia("(orientation: landscape)").matches; };
+  const esApaisado=()=>tumbado()&&Math.min(screen.width,screen.height)<=520&&(matchMedia("(pointer: coarse)").matches||Math.max(screen.width,screen.height)<1024);
+  function mira(){
+    const ap=esApaisado(); if(r.classList.contains("apaisado")!==ap){ r.classList.toggle("apaisado",ap); try{ dispatchEvent(new Event("oficina-apaisado")); }catch(e){} }
+    const h=vv?vv.height:innerHeight, k=ap?"h":"v"; alto[k]=Math.max(alto[k]||0,h);
+    if(vv){ r.style.setProperty("--vv-alto",Math.round(vv.height)+"px"); r.style.setProperty("--vv-arriba",Math.round(vv.offsetTop)+"px"); }
+    const a=document.activeElement, escribe=!!(a&&a.matches&&a.matches("textarea,input:not([type]),input[type=text],input[type=search]"));
+    r.classList.toggle("teclado",escribe&&h<alto[k]-90);
+  }
+  window.oficinaPantalla={ mira, apaisado:()=>r.classList.contains("apaisado") };
+  mira(); addEventListener("resize",mira); addEventListener("orientationchange",()=>setTimeout(mira,60));
+  if(screen.orientation&&screen.orientation.addEventListener) screen.orientation.addEventListener("change",()=>setTimeout(mira,60));
+  if(vv){ vv.addEventListener("resize",mira); vv.addEventListener("scroll",mira); }
+  addEventListener("focusin",()=>setTimeout(mira,350)); addEventListener("focusout",()=>setTimeout(mira,120));
+})();
+/* v625: la VISTA DEL MÓVIL (Humano, 24-25/11: «quiero mi edificio de IAs, no mirar texto»). Tres propuestas (movil-vistas.js):
+   «a» Burbuja, «b» Cinta, «c» Faros; «clasico» = la oficina de siempre. Cada dispositivo puede elegir la suya con /?movil=a|b|c|clasico
+   (se guarda en ese dispositivo; /movil-propuestas las enlaza; /?movil=defecto vuelve a la de por defecto). Sin elección guardada, un
+   MÓVIL usa MOVIL_POR_DEFECTO y el PC, siempre la clásica. ▶ CUANDO HUMANO ELIJA: cambiar solo MOVIL_POR_DEFECTO. */
+const MOVIL_POR_DEFECTO="clasico";
+(function(){
+  const r=document.documentElement, MODOS=["a","b","c","clasico"], CLAVE="oficina-movil";
+  const lee=()=>{ try{ return localStorage.getItem(CLAVE)||""; }catch(e){ return ""; } };
+  const pon=v=>{ try{ if(v) localStorage.setItem(CLAVE,v); else localStorage.removeItem(CLAVE); }catch(e){} };
+  try{ const u=new URL(location.href), p=(u.searchParams.get("movil")||"").toLowerCase();
+    if(p&&(MODOS.includes(p)||p==="defecto")){ pon(p==="defecto"?"":p); u.searchParams.delete("movil"); history.replaceState(history.state,"",u.pathname+(u.search||"")+u.hash); } }catch(e){}
+  const esMovil=matchMedia("(pointer: coarse)").matches||Math.min(screen.width,screen.height)<=520;
+  const g=lee(), modo=MODOS.includes(g)?g:esMovil&&MODOS.includes(MOVIL_POR_DEFECTO)?MOVIL_POR_DEFECTO:"clasico";
+  if(modo!=="clasico") r.classList.add("mv","mv-"+modo);
+  window.oficinaMovil={ modo, elegido:g, porDefecto:MOVIL_POR_DEFECTO, esMovil, elige:v=>{ pon(MODOS.includes(v)?v:""); location.replace(location.pathname); } };
+})();</script>
+<style>/* v625: con una vista del móvil, nada de la portada mientras se abre el Refugio (movil-vistas.js lo pone a pantalla completa) */
+html.mv body{background:#0e0d0c}
+html.mv body>header,html.mv body>footer,html.mv #movil-nav,html.mv main>*:not(#det-torre),html.mv .saltar{display:none!important}
+</style>
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#fb923c">
+<link rel="apple-touch-icon" href="/icono-192.png">
+<meta name="mobile-web-app-capable" content="yes">
 <title>Oficina de las IAs</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23fb923c'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle'%3E%F0%9F%8F%A2%3C/text%3E%3C/svg%3E">
 <style>
@@ -1064,6 +1110,8 @@ header h1{font-size:17px}
 #temas .tl-quien{font-size:var(--t-s);font-weight:600}
 #temas .tl-quien.tu{color:var(--acento)}
 #temas .tl-tema{position:relative}
+/* v581: un estado largo («Claude y Cursor y Coo trabajando») se parte en dos líneas en vez de montarse sobre el tema */
+#temas .tl-fila>span:first-child{min-width:0}#temas .tl-fila>span:first-child .chip{white-space:normal;align-items:flex-start;max-width:100%}
 #temas .pin{position:absolute;left:-20px;top:50%;transform:translateY(-50%);opacity:0}
 #temas .tl-fila:hover .pin,#temas .pin.on,#temas .pin:focus-visible{opacity:.8}
 details.cerrados-det{margin-top:var(--s3);border-top:1px solid var(--line);padding-top:var(--s2)}
@@ -1534,6 +1582,37 @@ body.informe-on{overflow:hidden}
   html body .saltar{min-height:44px;display:flex;align-items:center}
 }
 </style>
+<style id="v625-apaisado">
+/* v625: el móvil APAISADO (html.apaisado lo pone el guion del principio; en el PC nunca). La pantalla mide ~375-412 px de alto:
+   - la cabecera de la oficina no se queda pegada arriba (se va al bajar);
+   - el tema abierto: cabecera en UNA línea (título cortado, 📌 Fijar y ↗ Slack como iconos) y dos columnas: la conversación a la
+     izquierda y lo de responder a la derecha, siempre a la vista. El panel mide lo que se ve de verdad (--vv-alto: con el teclado,
+     lo que queda encima). Escribiendo con el teclado (html.teclado), fuera la cabecera y la gestión: conversación | caja de texto;
+   - el Refugio: la caja cabe entera en la pantalla y se ve el edificio de arriba abajo (refugio-vivo.js). */
+html.apaisado body header{position:static;padding:4px 12px;gap:4px 8px}
+html.apaisado body header .icono{width:36px;height:36px}
+html.apaisado body #panel{width:100%;top:var(--vv-arriba,0px);bottom:auto;height:var(--vv-alto,100%);display:grid;grid-template-columns:minmax(0,1fr) minmax(290px,42%);grid-template-rows:auto auto auto minmax(0,1fr)}
+html.apaisado body #panel>.p-cab{grid-column:1/-1;grid-row:1;display:flex;flex-wrap:nowrap;align-items:center;gap:6px;min-height:48px;padding:4px 6px 4px 14px}
+html.apaisado body #panel .p-cab h3{flex:1 1 auto;flex-basis:auto;order:0;min-width:0;margin:0;font-size:15px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.apaisado body #panel .p-cab>*:not(h3){flex:none}
+html.apaisado body #panel #p-fijar,html.apaisado body #panel #p-slack{width:44px;min-width:44px;height:40px;min-height:40px;padding:0!important;font-size:0!important;line-height:0;display:inline-grid;place-items:center}
+html.apaisado body #panel #p-fijar::before{content:"📌";font-size:17px;line-height:1}
+html.apaisado body #panel #p-fijar:not(.sec)::before{filter:grayscale(1);opacity:.75}
+html.apaisado body #panel #p-slack::before{content:"↗";font-size:19px;font-weight:700;line-height:1}
+html.apaisado body #panel .p-cab .cerrar{width:44px;height:44px}
+html.apaisado body #panel>#p-otros{grid-column:1;grid-row:2;min-width:0}
+html.apaisado body #panel>#p-mas{grid-column:1;grid-row:3;min-width:0}
+html.apaisado body #panel>#p-mas>summary{min-height:40px;padding-top:6px;padding-bottom:6px}
+html.apaisado body #panel>.p-msgs{grid-column:1;grid-row:4;min-height:0;overflow:auto;overscroll-behavior:contain}
+html.apaisado body #panel>.p-resp{grid-column:2;grid-row:2/-1;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;position:static;display:flex;flex-direction:column;gap:8px;border-top:0;border-left:1px solid var(--line);box-shadow:none;padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
+html.apaisado body #panel .p-resp textarea{min-height:72px;font-size:16px}
+html.apaisado.teclado body #panel{grid-template-columns:minmax(0,1fr) minmax(300px,52%);grid-template-rows:minmax(0,1fr)}
+html.apaisado.teclado body #panel>:is(.p-cab,#p-otros,#p-mas){display:none}
+html.apaisado.teclado body #panel>.p-msgs{grid-row:1}
+html.apaisado.teclado body #panel>.p-resp{grid-row:1;padding-top:6px}
+html.apaisado.teclado body #panel .p-resp>:is(#p-bots,#p-plantillas){display:none}
+html.apaisado.teclado body #panel .p-resp textarea{flex:1 1 auto;min-height:56px}
+</style>
 </head>
 <body>
 <a class="saltar" href="#deti">Saltar a lo que te toca</a>
@@ -1541,11 +1620,13 @@ body.informe-on{overflow:hidden}
   <div class="marca"><span class="logo" aria-hidden="true">🏢</span><div><h1>Oficina de las IAs</h1><span class="sub" id="p-act">cargando…</span></div></div>
   <div class="cab-der">
     <span class="pill" id="p-esc"></span>
+    <span class="pill" id="p-vigilancia"></span>
     <span class="pill" id="p-freno"></span>
     <button class="pill tiempo-chip" id="tiempo-chip" type="button" title="El tiempo (pulsa para ver el detalle)" hidden></button>
     <button class="icono" id="aviso-btn" type="button" title="Avisos: apagados" aria-label="Activar avisos" aria-pressed="false">🔕</button>
     <button class="icono" id="atajos-btn" type="button" title="Atajos de teclado (?)" aria-label="Atajos de teclado" onclick="ayuda(true)">?</button>
     <button class="icono" id="tema-btn" type="button" title="Cambiar modo claro / oscuro" aria-label="Cambiar modo claro / oscuro">◐</button>
+    <button class="icono" id="act-btn" type="button" title="Actualizar la app" aria-label="Actualizar la app" aria-haspopup="dialog">↻</button>
   </div>
   <span class="err" id="errs"></span>
 </header>
@@ -1647,20 +1728,29 @@ body.informe-on{overflow:hidden}
   </div>
 </aside>
 <script>
+// v592: solo un POST justo después de un clic o una tecla de verdad dice a la oficina que Humano está aquí (los temporizadores, no)
+(()=>{ let gestoT=0; const nota=e=>{ if(e.isTrusted) gestoT=Date.now(); };
+  for(const t of ["pointerdown","keydown"]) document.addEventListener(t,nota,true);
+  const f=window.fetch.bind(window);
+  window.fetch=(u,o)=>{ if(o&&o.method==="POST"&&Date.now()-gestoT<5000) o={...o,headers:{...(o.headers||{}),"X-Oficina-Gesto":"1"}}; return f(u,o); };
+})();
 // v162 (diseño): estados sin emoji; el color lo pone un punto (.chip::before), igual en toda la oficina
 const EST={humano:"Te toca",parado:"Parado",frenado:"Frenado",marcha:"En marcha",espera_ia:"Esperando a otra IA",espera_otro:"Esperando a otros",pausa:"Acaba de contestar",cerrado:"Cerrado",olvidado:"Olvidado"};
 const delegadoA=h=>(h&&h.delegado&&h.estado!=="cerrado"&&h.delegado.quien)||"";
 const kEst=h=>delegadoA(h)?"delegado":h.estado;
+const quitaCoord=m=>String(m||"").replace(/lo lleva\s+coord-[\w-]+/i,"Delegado").replace(/coord-salesforce/g,"el coordinador");   // v579c: el motivo de un delegado en listas, tarjetas, sala y buscador no nombra al coordinador
 function marcaDelegados(j){ if(!j||!Array.isArray(j.hilos)) return j;
   const llano=s=>String(s||"").toLowerCase().replace(/[^\p{L}\p{N}]+/gu," ").trim();
-  j.hilos.forEach(h=>{ const q=delegadoA(h); if(!q||h.delegado.auto) return;   /* v460: lo pasado solo ya trae su frase del servidor (v562) */ const n=String(h.delegado.nota||"").trim(), a=llano(n), b=llano(h.titulo), c=llano(h.tema);
+  j.hilos.forEach(h=>{ const q=delegadoA(h); if(!q) return;
+    h.cajaPor=quitaCoord(h.cajaPor);   /* la caja «esperando»/«trabajando» también dice por qué */
+    if(h.delegado.auto){ h.motivo=quitaCoord(h.motivo); return; }   /* v460: lo pasado solo ya trae su frase del servidor (v562) */ const n=String(h.delegado.nota||"").trim(), a=llano(n), b=llano(h.titulo), c=llano(h.tema);
     const repite=!a||a===b||a===c||(a.length>8&&(b.includes(a)||a.includes(b)||c.includes(a)));
-    h.motivo=`⚙️ Lo lleva ${q}${repite?"":` (${n})`}: no te toca a ti desde aquí`; });
+    h.motivo=quitaCoord(`⚙️ Lo lleva ${q}${repite?"":` (${n})`}: no te toca a ti desde aquí`); });
   if(Array.isArray(j.deTi)) j.deTi=j.deTi.filter(d=>{ const h=d.hilo&&j.hilos.find(x=>x.ts===d.hilo); return !delegadoA(h); });
   return j; }
-function estDe(h){ if(!h) return ""; if(h.delegado&&h.delegado.quien&&h.estado!=="cerrado") return "Lo lleva "+h.delegado.quien;
-  if(h.radar) return "📡 En el radar"; if(h.caducado) return "⌛ Caducado"; if(h.nadieHace) return "Nadie lo está haciendo";
-  if(h.estado==="espera_otro"&&h.esperaA&&(h.esperaA.proceso||h.esperaA.quien)) return h.esperaA.proceso?"Esperando a un proceso":"Esperando a "+h.esperaA.quien;
+function estDe(h){ if(!h) return ""; if(h.delegado&&h.delegado.quien&&h.estado!=="cerrado") return "Delegado";   /* v579c: sin el nombre del coordinador (el panel 🧭 sí lo dice) */   /* v458 (sin ayudantes: las pruebas sacan esta función suelta) */
+  if(h.radar) return "📡 En el radar"; if(h.caducado) return "⌛ Caducado"; if(h.dueno&&h.dueno.etiqueta) return h.dueno.etiqueta; if(h.nadieHace) return "Nadie lo está haciendo";   // v422: radar y caducado; v585: lo que fija el servidor (DUENOS)
+  if(h.estado==="espera_otro"&&h.esperaA&&(h.esperaA.proceso||h.esperaA.quien)) return h.esperaA.proceso?"Esperando a un proceso":"Esperando a "+h.esperaA.quien;   // (v561: sin a quién, abajo: quién lo tiene)   // v399 (v402: procesos)
   if(h.estado==="marcha"){ const tm=[...new Set([...(h.trabajan||[]).map(x=>x&&x.ia),...(h.enMarcha||[]).map(x=>x&&(x.quien||x))].filter(x=>typeof x==="string"&&x))]; if(tm.length) return tm.join(" y ")+" trabajando"; }
   if(["pausa","espera_ia","espera_otro"].includes(h.estado)){ const I3=["Coo","Claude","Cursor"];
     const tr=[...new Set((h.trabajan||[]).map(x=>x&&x.ia).filter(Boolean))]; if(tr.length) return tr.join(" y ")+" trabajando";
@@ -1668,9 +1758,9 @@ function estDe(h){ if(!h) return ""; if(h.delegado&&h.delegado.quien&&h.estado!=
     const es=(h.espera||[]).filter(x=>I3.includes(x)); if(es.length) return "Le toca a "+es.join(" y ");
     const m=String(h.motivo||"").match(/ahora le toca a (Coo|Claude|Cursor)\b|^⚙️\s*(Coo|Claude|Cursor)\b/); if(m) return "Le toca a "+(m[1]||m[2]);
     if(h.estado==="espera_ia"&&!(h.enMarcha||[]).length) return "Nadie lo lleva";
-    return "Nada pendiente"; }
+    return "Te toca revisarlo"; }   // v585 (pedido 21): un tema abierto nunca dice «Nada pendiente»
   return EST[h.estado]; }
-function estCl(h){ if(h&&h.delegado&&h.delegado.quien&&h.estado!=="cerrado") return "e-delegado"; if(h&&h.radar) return "e-radar"; if(h&&h.caducado) return "e-olvidado e-caducado"; return h&&(h.nadieHace||(h.estado==="espera_ia"&&!(h.espera||[]).length&&!(h.enMarcha||[]).length))?"e-nadie":`e-${h&&h.estado}`; }
+function estCl(h){ if(h&&h.delegado&&h.delegado.quien&&h.estado!=="cerrado") return "e-delegado"; if(h&&h.radar) return "e-radar"; if(h&&h.caducado) return "e-olvidado e-caducado"; if(h&&h.dueno&&h.dueno.tipo==="humano") return "e-humano"; return h&&(h.nadieHace||(h.estado==="espera_ia"&&!(h.espera||[]).length&&!(h.enMarcha||[]).length))?"e-nadie":`e-${h&&h.estado}`; }
 function ahoraDe(h){
   if(!h) return "";
   const tr=(h.trabajan||[]).filter(x=>x&&x.ia);
@@ -1679,6 +1769,7 @@ function ahoraDe(h){
   if(delegadoA(h)) return "";
   if(h.radar) return "";
   { const a=avisoGrokEn(h); if(a) return esc(textoAviso(a.b,a.t)); }
+  if(h.dueno&&h.dueno.texto) return (h.dueno.tipo==="humano"?"🙋 ":"⏳ ")+esc(h.dueno.texto);   // v585: la causa, en vez de «Nadie trabajando»
   if(h.estado==="humano") return "🙋 Nadie trabajando en esto ahora: te toca a ti";
   const esp=(h.espera||[]).filter(x=>IAS.includes(x)), desde=(h.ult&&h.ult.t)||h.desde;
   return `⏸ Nadie trabajando desde las ${hhmm(desde)}${esp.length?`; esperaba a <b>${esc(esp.join(" y "))}</b>`:""}${(h.despertar||[]).length?" "+botonesDespertar(h):""}`;
@@ -1691,6 +1782,8 @@ document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closes
 const COLOR={Coo:"#7c3aed",Claude:"#d97706",Cursor:"#0f766e"};
 const PELO={Coo:"#3b2a1a",Claude:"#7a3e12",Cursor:"#1f2937"};
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+// v612: un enlace solo se pinta si es https:, http: o slack: (lo demás —javascript:, data:, vbscript:, file:, //x— queda sin enlace). Devuelve "" o la URL ya escapada.
+const urlSegura=u=>{ if(typeof u!=="string") return ""; const t=u.trim(); return /^(https?|slack):\/\/\S*$/i.test(t)?esc(t):""; };
 const hace=t=>{if(!t)return"—";const m=Math.round((Date.now()-t)/60000);if(m<1)return"<1 min";if(m<60)return m+" min";const h=Math.floor(m/60);if(h>=48)return Math.floor(h/24)+" días";if(h>=24)return"1 día";if(h>=3)return h+" h";return h+" h"+(m%60?" "+(m%60)+" min":"")};
 // v440: un solo formateador (toLocaleTimeString con opciones crea uno nuevo en cada llamada: era el 37 % de cada repintado)
 const FMT_HORA=new Intl.DateTimeFormat("es-ES",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Madrid"});
@@ -1759,12 +1852,12 @@ function dibujoVestibulo(m){
 function moni(m,enCafe){
   const c=COLOR[m.ia]||"#64748b";
   const etiqueta={trabaja:"trabajando",libre:"en el café",pensando:"pensando",frenado:"frenado",caido:"caído","?":"sin datos"}[m.estado]||m.estado;
-  const tarea=m.url?`<a href="${esc(m.url)}" target="_blank" rel="noopener">${esc(m.tarea)}</a>`:esc(m.tarea);
+  const tarea=urlSegura(m.url)?`<a href="${urlSegura(m.url)}" target="_blank" rel="noopener">${esc(m.tarea)}</a>`:esc(m.tarea);
   const cuando=m.desde?`desde ${hora(m.desde)} · ${hace(m.desde)}`:m.ult?`último mensaje hace ${hace(m.ult)}`:"";
-  return `<div class="puesto ${m.estado}" title="${esc(m.rol)}">
+  return `<div class="puesto ${esc(m.estado)}" title="${esc(m.rol)}">
     <div class="bocadillo"><div class="t">${tarea}</div>${cuando?`<div class="d">${esc(cuando)}</div>`:""}</div>
     ${dibujoVestibulo(m)}
-    <div class="placa"><i></i><b style="color:${c}">${esc(m.nombre)}</b><span class="st">${etiqueta}</span></div>
+    <div class="placa"><i></i><b style="color:${c}">${esc(m.nombre)}</b><span class="st">${esc(etiqueta)}</span></div>
     <div class="rol">${esc(m.rol)}</div></div>`;
 }
 function pintaOficina(monis){
@@ -1875,7 +1968,7 @@ function despacho(h,extra){
       ${activo?"":`<rect width="300" height="196" fill="#1a1410" opacity="${h.estado==="cerrado"?.5:.22}"/>`}
     </svg>
     <div class="placa-puerta"><span class="nom">${esc(h.titulo)}</span></div>
-    <div class="estado-puerta"><span class="chip ${estCl(h)}">${estDe(h)}</span><span class="t">${esc(extra||hace(h.desde))}</span></div>
+    <div class="estado-puerta"><span class="chip ${estCl(h)}">${esc(estDe(h))}</span><span class="t">${esc(extra||hace(h.desde))}</span></div>
   </div>`;
 }
 function medidor(et,valor,max,txt,clase){
@@ -2201,7 +2294,8 @@ function pintaTorreBase(j){
     medidor("⚙️ Salas trabajando",enMarchaN,Math.max(1,abiertos.length+(gitCur.length?1:0)),String(enMarchaN),"")+
     medidor("🙋 Te esperan",teEsperan,5,String(teEsperan),teEsperan?"alerta":"")+
     medidor("🛑 Paradas / frenadas",parados,Math.max(1,abiertos.length),String(parados),parados?"mal":"");
-  const cont=document.getElementById("torre");
+  // v593c: con el diseño Nuevo el corte se calcula fuera del documento (solo se lee su geometría): sin nodos, sin estilo, sin repintado
+  const cont=(window.refugioVivo&&window.refugioVivo.fuera())||document.getElementById("torre");
   cont.className="cielo "+fr;
   // conservar la posición de la cabina para que se anime al cambiar de nivel
   const prev=cont.querySelector(".cabina"), prevT=prev?prev.style.transform:null;
@@ -2214,7 +2308,7 @@ function pintaTorreBase(j){
     if(de&&a&&de.key!==a.key) viajes.push({ia,de,a});
   }
   window.__locPrev=JSON.parse(JSON.stringify(ahoraLoc));
-  if(viajes.length&&!viajando) siguienteViaje();
+  if(!cont.isConnected) viajes.length=0; else if(viajes.length&&!viajando) siguienteViaje();
   document.getElementById("of-res").textContent=`${abiertos.length} salas abiertas en ${niveles.filter(p=>p.p!=="Canal git").length} niveles · ${j.hilos.length-abiertos.length} cerradas u olvidadas`;
 }
 
@@ -2226,15 +2320,16 @@ function abrirBase(ts){
   let ot=document.getElementById("p-otros");
   if(!ot){ ot=document.createElement("div"); ot.id="p-otros"; ot.style.cssText="padding:8px 18px;border-bottom:1px solid var(--line);display:flex;gap:6px;flex-wrap:wrap;font-size:12px;background:#faf6ee"; document.querySelector(".p-cab").after(ot); }
   const mismos=J.hilos.filter(x=>x.tema&&x.tema===h.tema);
-  ot.innerHTML=mismos.length>1?`<b style="width:100%">${esc(h.tema)} · ${mismos.length} conversaciones</b>`+mismos.map(x=>`<button class="btn ${x.ts===ts?"sec":""}" data-abrir="${esc(x.ts)}">${esc(x.titulo.slice(0,42))} · ${estDe(x)}</button>`).join("")
+  ot.innerHTML=mismos.length>1?`<b style="width:100%">${esc(h.tema)} · ${mismos.length} conversaciones</b>`+mismos.map(x=>`<button class="btn ${x.ts===ts?"sec":""}" data-abrir="${esc(x.ts)}">${esc(x.titulo.slice(0,42))} · ${esc(estDe(x))}</button>`).join("")
     :h.tema&&h.tema!==h.titulo?`<b style="width:100%">Tema: ${esc(h.tema)}</b>`:"";
   ot.style.display=ot.innerHTML?"flex":"none";
-  document.getElementById("p-slack").href=h.url;
+  { const ps=document.getElementById("p-slack"), u=urlSegura(h.url)&&h.url.trim(); if(u) ps.setAttribute("href",u); else ps.removeAttribute("href"); }
   pintaPanelMsgs(h);
-  const ops=[...(h.opciones||[])];
-  if(h.estado==="humano"&&h.cruzado.length<2) ops.push("Cruzadlo antes entre los tres y traedme solo la decisión.");
+  const ops=[...(h.opciones||[])].filter(o=>!segProd(h.ult&&h.ult.texto)||/^no\b/i.test(o));   // v618: con seguridad en PROD, solo «No»
+  if(h.estado==="humano"&&h.cruzado.length<2&&!h.grokCaducada&&!segProd(h.ult&&h.ult.texto)) ops.push("Cruzadlo antes entre los tres y traedme solo la decisión.");
   document.getElementById("p-bots").innerHTML=h.ahora&&h.estado==="humano"?botonesDecision(h.ahora):h.pideOk&&h.estado==="humano"?botonesOK(h.pideOk)
     :h.estado==="humano"&&riesgoDe(h)==="grok"?botonesGrok(h):ops.map(o=>`<button class="btn" data-o="${esc(o)}">${esc(o.length>30?o.slice(0,29)+"…":o)}</button>`).join("");
+  if(h.grokCaducada&&h.estado==="humano") document.getElementById("p-bots").insertAdjacentHTML("afterbegin",`<div class="dec-j"><div class="dec-t">${TXT_CADUCADA}</div></div>`);   // v586
   document.getElementById("p-bots").insertAdjacentHTML("beforeend",botonEEE(h)+bloqueJuntar(h)+enlacesJuntados(h));   // v453, v454
   const ta=document.getElementById("p-txt");
   if(ta.dataset.hilo!==ts){ta.value="";ta.dataset.hilo=ts;
@@ -2276,10 +2371,13 @@ function pintaPanelMsgsBase(h){
   const box=document.getElementById("p-msgs");
   const teToca=h.estado==="humano";
   const rt=quePasaYToca(h,teToca);
+  if(delegadoA(h)&&rt.pasa) rt.pasa=String(rt.pasa).replace(/Lo lleva\s+coord-[\w-]+/,"Delegado").replace(/coord-salesforce/g,"el coordinador");   // v579b: la ficha de un delegado no nombra al coordinador (las listas, sí)
   const resumen=`<div class="resumen-hilo ${teToca?"toca":""}">
-    <div class="rh-est"><span class="chip ${estCl(h)}">${estDe(h)}</span> <span class="rh-t">desde hace ${hace(h.desde)}</span></div>${ahoraDe(h)?`<div class="rh-ahora">${ahoraDe(h)}</div>`:""}
+    <div class="rh-est"><span class="chip ${estCl(h)}">${esc(estDe(h))}</span> <span class="rh-t">desde hace ${hace(h.desde)}</span></div>${ahoraDe(h)?`<div class="rh-ahora">${ahoraDe(h)}</div>`:""}
     ${(h.despertar||[]).length?`<div class="rh-desp"><span>${h.nadieHace?"Ninguna IA está con ello ni se la ha despertado después de lo último.":"Nadie ha despertado a "+esc(h.despertar.join(" y "))+" después de lo último."}</span> ${botonesDespertar(h)}</div>`:""}
     ${rt.pasa?`<div class="rh-que"><b>Qué pasa:</b> ${esc(String(rt.pasa).replace(/[.\s]+$/,""))}.</div>`:""}
+    ${h.grokCaducada?`<div class="rh-nota"><b>Caducó la aprobación en Grok.</b> ${esc(TXT_CADUCADA)}</div>`:""}
+    ${avisoGrokTxt(h)?`<div class="rh-nota">${esc(avisoGrokTxt(h))}</div>`:""}
     ${teToca&&h.ahora?`<div class="rh-toca rh-ahora"><b>Lo tuyo ahora: elige una opción${h.ahora.id?` (${esc(h.ahora.id)})`:""}</b>
         <ol class="rh-ops">${h.ahora.ops.map(o=>`<li><b>(${esc(o.l)})</b> ${esc(o.t)}${h.ahora.voto===o.l?` <span class="rh-voto">✔ la que votan las IAs</span>`:""}</li>`).join("")}</ol>
         ${h.ahora.falta?`<div class="rh-nota">Aún falta el CONFORME de ${esc(h.ahora.falta)}; si lo tienes claro, puedes elegir ya.</div>`:""}
@@ -2326,8 +2424,19 @@ function opcionesOk(P,attr){
     +(esRec(o)?`<span class="d-op-rec dec-badge">${deQuien}</span>`:"")+`<span><b>(${esc(o.l)})</b> ${esc(txt(o))}</span>`
     +(o.escritura?`<span class="d-op-esc">Escribe en el org${o.a?" · lo hace "+esc(o.a):""}</span>`:o.a?`<span class="d-op-a">lo hace ${esc(o.a)}</span>`:"")+`</button>`).join("");
 }
+// v618 (24/11, «¿Descongelo a <usuario> en PROD?» con «OK, adelante / No / Cámbialo…»): SEGUNDA BARRERA de la regla del servidor
+// (seguridadProd en server.js; pruebas/prod-seguridad.js comprueba que las expresiones son las mismas). Una acción de seguridad en PROD
+// nunca sale como botón de sí: la pregunta, el aviso y solo «No».
+const SEG_PROD_ENTORNO=/(^|[^\p{L}\d])(prod|prodoca|producci[oó]n)(?![\p{L}\d])/iu;
+const SEG_PROD_ACCION=/(des)?congel|unfreeze|freeze|desbloque|bloque[ao]r|contrase[nñ]a|password|reset|restablec|(des)?activ\p{L}*\s+(?:a\s+|al\s+|el\s+|la\s+|los\s+|las\s+)?(?:usuari|cuenta)|usuari\p{L}*\s+(?:in)?activ|permis|perfil|permission\s*sets?|profile|(^|[^\p{L}])tokens?(?!\p{L})|revoc|regener|rangos?\s+de\s+ip|ip\s+ranges?|login\s+ip|sesi[oó]n|sesiones|session|(^|[^\p{L}])(?:mfa|2fa|sso|saml)(?!\p{L})|doble\s+factor|autenticaci[oó]n|certificad|credencial/iu;
+const AVISO_SEG_PROD="Acción de seguridad en PROD: escríbelo tú en el hilo con una frase explícita (qué, a quién y en PROD). Desde aquí no hay botón de sí.";
+function segProd(t){ const x=String(t||""); return SEG_PROD_ENTORNO.test(x)&&SEG_PROD_ACCION.test(x); }
+// (la pideOk con su manual de seguridad: la del servidor o, si no la trae y la pregunta casa, la de aquí)
+function conSeguridad(P){ if(!P) return P; if(P.manual) return P; return segProd(P.pregunta)?{...P,opciones:[],manual:{tipo:"seguridad",titulo:P.pregunta,que:P.pregunta,org:"PROD",como:AVISO_SEG_PROD,encargo:"",boton:""}}:P; }
 function botonesManual(h,attr){
   const P=h.pideOk||{}, M=P.manual||{}, de=IAS.includes(P.de)?P.de:"Claude", panel=attr==="o";
+  // v618: seguridad en PROD: solo «No» (contestar que no); el sí lo escribe Humano en el hilo, con una frase explícita
+  if(M.tipo==="seguridad") return `<button type="button" class="btn" data-${attr}="${esc(`@${de} no, espera`)}">No</button><span class="ok-nota seg-prod">${esc(M.como||AVISO_SEG_PROD)}</span>`;
   const solo=!(M.tipo!=="otro"&&M.encargo), cl=solo?(panel?" pri":" pri-op"):"";
   const hecho=`<button type="button" class="btn${cl}" data-${attr}="${esc(`@${de} ya lo he hecho: ${M.titulo||M.que||P.pregunta||""}`)}">Ya lo he hecho</button>`;
   if(M.tipo!=="otro"&&M.encargo&&M.aqui)
@@ -2346,6 +2455,10 @@ function pideDato(q){
 }
 function esDeElegir(q){ return /¿[^?¿]*\s(o|ó)\s[^?¿]*\?/i.test(String(q||"").replace(/[,;:]?\s*\bs[ií]\s+(?:o|ó)\s+no\b/gi,"")); }
 function botonesOK(P){
+  P=conSeguridad(P);   // v618
+  if(P&&P.manual&&P.manual.tipo==="seguridad"){ const q=llano(P.manual.titulo||P.pregunta||"");   // v618: sin sí
+    return `<div class="dec-j manual"><div class="dec-t">🔒 ${esc(q)}</div><div class="dec-nota dec-como">${esc(P.manual.como||AVISO_SEG_PROD)}</div>`
+      +`<div class="dec-fila"><button type="button" class="btn" data-o="${esc(`@${IAS.includes(P.de)?P.de:"Claude"} no, espera`)}">No</button></div></div>`; }   // (el aviso, una vez)
   if(P&&P.manual){ const M=P.manual, q=llano(M.titulo||M.que||P.pregunta||"");
     return `<div class="dec-j manual"><div class="dec-t">🛠 ${esc(q.charAt(0).toUpperCase()+q.slice(1))}</div>${M.como?`<div class="dec-nota dec-como">${esc(llano(M.como))}</div>`:""}`
       +`<div class="dec-fila">${botonesManual({pideOk:P},"o")}</div>`
@@ -2362,7 +2475,7 @@ function botonesOK(P){
   const deDato=!deElegir&&pideDato(P.pregunta);
   if(deElegir||sinTexto||deDato) return `<div class="dec-j"><div class="dec-t">${esc(P.pregunta)}</div>`
     +`<div class="dec-nota">${deElegir?"Es una pregunta de elegir: contesta cuál (un «OK» no lo diría).":deDato?"Te pide un dato: escríbelo (un «OK» no lo diría).":"Habla de un texto que no ha llegado aquí: ábrelo antes de dar el OK."}</div>`
-    +`<div class="dec-fila"><button type="button" class="btn pri" data-o="${esc(a+(deElegir?"elijo: ":"respuesta: "))}">Escribir respuesta…</button>${P.url?`<a class="btn" href="${esc(P.url)}" target="_blank" rel="noopener">Ver en Slack ↗</a>`:""}</div></div>`;
+    +`<div class="dec-fila"><button type="button" class="btn pri" data-o="${esc(a+(deElegir?"elijo: ":"respuesta: "))}">Escribir respuesta…</button>${urlSegura(P.url)?`<a class="btn" href="${urlSegura(P.url)}" target="_blank" rel="noopener">Ver en Slack ↗</a>`:""}</div></div>`;
   return `<div class="dec-j"><div class="dec-t">${esc(P.pregunta)}</div>`
     +(P.detalle?`<div class="dec-nota">Lo que hará: ${esc(P.detalle)}</div>`:"")
     +(P.borrador?tarjetaBorrador(P):"")
@@ -2378,10 +2491,11 @@ function botonesGrok(h){
     +`<button type="button" class="btn" data-o="${esc(a+"✖ Lo he denegado en Grok")}">Lo denegué</button></div></div>`;
 }
 function botonesDecision(A){
-  const ord=[...A.ops].sort((x,y)=>(y.l===A.voto)-(x.l===A.voto));
+  const ord=[...A.ops].filter(o=>!o.seguridad&&!segProd(o.t)).sort((x,y)=>(y.l===A.voto)-(x.l===A.voto));   // v618: sin las de seguridad en PROD
   return `<div class="dec-j"><div class="dec-t">Elige una${A.id?` <span class="dec-id">${esc(A.id)}</span>`:""}${A.falta?` <span class="dec-f">· aún falta el CONFORME de ${esc(A.falta)}</span>`:""}</div>`+
     ord.map(o=>`<button type="button" class="btn dec-o ${o.l===A.voto?"dec-rec":""}" data-o="${esc(`${A.id?A.id+": ":""}(${o.l}) ${o.t}`)}">${o.l===A.voto?`<span class="dec-badge">Recomendada por las IAs</span>`:""}<span><b>(${esc(o.l)})</b> ${esc(o.t)}</span></button>`).join("")
     // v152: el borrador que saldría, para leerlo antes de elegir
+    +(ord.length<A.ops.length?`<div class="dec-nota seg-prod">${esc(AVISO_SEG_PROD)}</div>`:"")   // v618
     +(A.borrador?`<details class="dec-borr"><summary>✉️ Ver el borrador que saldría</summary><div class="dec-borr-t">${esc(A.borrador)}</div></details>`:"")+`</div>`;
 }
 { const st=document.createElement("style"); st.textContent=`
@@ -2421,13 +2535,13 @@ document.getElementById("p-enviar").onclick=async()=>{
     try{
       const r=await fetch("/api/enviar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:J.envio.k,hilo:h.ts,texto:txt,ok_escritura:okEscritura})});
       const k=await r.json();
-      if(k.ok){enviadoV92(txt);res.className="res ok";res.innerHTML=`✔️ Enviado${k.despierta&&k.despierta.length?" · despertando a "+esc(k.despierta.join(" y ")):k.aviso?"":" · ⚠️ no has mencionado a nadie: ninguna IA se despierta"}. <a href="${esc(k.url)}" target="_blank" rel="noopener">Verlo en Slack ↗</a>`;if(k.aviso) res.innerHTML+=" · "+(/agradecimiento/.test(k.aviso)?"🙂 ":"⚠️ ")+esc(k.aviso);ta.value="";}
+      if(k.ok){enviadoV92(txt);res.className="res ok";res.innerHTML=`✔️ Enviado${k.despierta&&k.despierta.length?" · despertando a "+esc(k.despierta.join(" y ")):k.aviso?"":" · ⚠️ no has mencionado a nadie: ninguna IA se despierta"}. ${urlSegura(k.url)?`<a href="${urlSegura(k.url)}" target="_blank" rel="noopener">Verlo en Slack ↗</a>`:""}`;if(k.aviso) res.innerHTML+=" · "+(/agradecimiento/.test(k.aviso)?"🙂 ":"⚠️ ")+esc(k.aviso);ta.value="";}
       else{res.className="res ko";res.textContent="✖ No se ha enviado: "+k.error;}
     }catch(e){res.className="res ko";res.textContent="✖ No se ha enviado: el servidor no responde";}
     b.disabled=false;
   }else{
     try{await navigator.clipboard.writeText(txt);}catch(e){}
-    window.open(h.url,"_blank","noopener");
+    if(urlSegura(h.url)) window.open(h.url.trim(),"_blank","noopener");
     res.className="res ok";res.textContent="Copiado. Pega en el hilo (Ctrl+V) y Enter.";
   }
 };
@@ -2443,14 +2557,16 @@ function pintaBase(j){
   const pe=document.getElementById("p-esc");
   pe.textContent=j.escucha.viva===false?"⚠️ Escucha de Slack CAÍDA":j.escucha.viva?"👂 escucha de Slack viva":"escucha: sin datos";
   pe.className="pill "+(j.escucha.viva===false?"mal":j.escucha.viva?"ok":"");
+  const pv=document.getElementById("p-vigilancia"), vg=j.vigilancia;   // v592
+  if(pv){ pv.textContent=vg?"Guardián y vigía · "+vg.texto:""; pv.hidden=!vg; pv.className="pill "+(vg&&vg.despiertos?"ok":""); }
   const pf=document.getElementById("p-freno");
   pf.textContent=`🚫 freno ${j.freno.ultimaHora}/${j.freno.max} en la última hora`;
   pf.className="pill "+(j.freno.ultimaHora>=j.freno.max-3?"mal":"");
   const errs=Object.entries(j.errores||{});
   document.getElementById("errs").textContent=errs.length?"Sin datos de: "+errs.map(([k,v])=>k+" ("+v+")").join("; "):"";
 
-  const dl=document.getElementById("deti-lista");
-  const claveDeti=JSON.stringify([Math.floor(Date.now()/60e3),j.detiPausados,(j.__ocultos||[]).map(o=>o.k+o.caja),j.deTi.map(d=>[d.url,d.texto,d.cruzado]),Object.keys(enviadosDeti),j.hilos.filter(h=>enviadosDeti[h.ts]).map(h=>h.ult&&h.ult.t)]);
+  const dl=document.getElementById("deti-lista"); pintaAvisoGrok(j);   // v586
+  const claveDeti=JSON.stringify([Math.floor(Date.now()/60e3),vacioPiden(j),j.detiPausados,(j.__ocultos||[]).map(o=>o.k+o.caja),j.deTi.map(d=>[d.url,d.texto,d.cruzado]),Object.keys(enviadosDeti),j.hilos.filter(h=>enviadosDeti[h.ts]).map(h=>h.ult&&h.ult.t)]);
   if(claveDeti!==ultimoDeti){ultimoDeti=claveDeti;
     const hiloDe=d=>d.hilo&&j.hilos.find(x=>x.ts===d.hilo);
     // v176: lo que ya contestaste desde aquí (y nadie ha contestado después) baja al final y dice a quién le toca ahora
@@ -2470,16 +2586,16 @@ function pintaBase(j){
       // v420 (la prueba de los 10 segundos): en la grande, el tema va ENCIMA de la pregunta (de qué va) y abajo solo quién y cuándo
       const pq=i||yaEnviado(d)?"":porqueDeti(d,h,q);   // v420: si el porqué ya dice quién lo ha cruzado, abajo no se repite
       const meta=`<div class="d-meta">${i?`<b class="d-tit">${esc(d.titulo)}</b>`:""}${q.oficina?`<span>lo pregunta la oficina</span>`:q.quien?(q.quien==="Humano"?`<span>lo apuntaste tú</span>`:`<span>${esc(q.verbo)} <span class="ia ia-${esc(q.quien)}">${esc(q.quien)}</span></span>`):""}<span class="edad ${Date.now()-d.t>3600e3?"vieja":""}">${esc(edadDeti(d.t))}</span>${i||/cruzado/.test(pq)||q.oficina?"":cruce}</div>`;
-      const abrirB=d.hilo?`<button class="btn d-abrir" ${ab}>${i?"Abrir":"Leer y contestar"}</button>`:`<a class="btn d-abrir" href="${esc(d.url)}" target="_blank" rel="noopener">Abrir en Slack ↗</a>`;
+      const abrirB=d.hilo?`<button class="btn d-abrir" ${ab}>${i?"Abrir":"Leer y contestar"}</button>`:`${urlSegura(d.url)?`<a class="btn d-abrir" href="${urlSegura(d.url)}" target="_blank" rel="noopener">Abrir en Slack ↗</a>`:""}`;
       const env=yaEnviado(d), envTxt=env?`<div class="d-enviado">Contestado a las ${hora(env.t)}${env.que?`: «${esc(env.que.length>48?env.que.slice(0,47)+"…":env.que)}»`:""}. Ahora le toca a ${esc(env.ia||q.quien||"la IA")}.</div>`:"";
       return i===0
         ?`<div class="deti principal ${env?"enviado":""}"><p class="d-ojo"><span class="d-tit">${esc(String(d.titulo||"").replace(/\s*[·\-–]\s*parte\s*\d+\s*$/i,""))}</span></p><p class="d-q">${esc(q.q)}</p>${q.ctx&&!env?`<p class="d-ctx">${esc(q.ctx)}</p>`:""}${envTxt}${pq}<div class="pie">${abrirB}</div>${meta}</div>`
         :(()=>{ const cita=env?"":citaDe(h); return `<div class="deti resto ${env?"enviado":""} ${cita?"con-cita":""}" ${ab}><span class="d-q">${esc(q.q)}${sinTexto(h)?` <span class="d-falta">· falta el texto</span>`:""}</span>${cita?`<span class="d-cita">«${esc(cita)}»</span>`:""}${env?envTxt:meta}<div class="pie">${abrirB}</div></div>`; })(); };
     const VER=4, resto=lista.slice(1), mas=resto.length-VER;
     dl.innerHTML=(lista.length?fila(lista[0],0)+(resto.length?`<div class="d-resto ${detiVerTodo?"todo":""}"><h3 class="d-resto-h">Después <span>${resto.length}</span></h3>${resto.map((d,i)=>fila(d,i+1).replace(/^<div class="deti resto/,i>=VER?'<div class="deti resto d-extra':'<div class="deti resto')).join("")}${mas>0?`<button type="button" class="d-ver-mas" aria-expanded="${detiVerTodo}">${detiVerTodo?"Ver menos":`Ver ${mas} más`}</button>`:""}</div>`:"")
-      :(j.detiPausados&&j.detiPausados.n
+      :(vacioPiden(j)||(j.detiPausados&&j.detiPausados.n
         ?`<div class="vacio vacio-pausa">Nada te toca ahora. <small>${esc(textoPausados(j.detiPausados))}</small> <button type="button" class="btn vacio-ver" data-ver-pausas>Ver en pausa</button></div>`
-        :`<div class="vacio">Nada te toca ahora. <small>Las IAs se apañan solas; si te necesitan, sale aquí.</small></div>`))
+        :`<div class="vacio">Nada te toca ahora. <small>Las IAs se apañan solas; si te necesitan, sale aquí.</small></div>`)))
       +lineaOcultos(j,"toca");   // v450: lo que quitaste o pausaste y te vuelve a tocar
     document.getElementById("deti").classList.toggle("calma",!j.deTi.length);
     const dn=document.getElementById("deti-n"); if(dn) dn.textContent=j.deTi.length?"· "+j.deTi.length:"";}
@@ -2498,7 +2614,7 @@ function pintaBase(j){
   const hs=j.hilos.filter(h=>!filtro||kEst(h)===filtro);
   document.getElementById("hilos").innerHTML=hs.map(h=>{
     const vieja=(h.estado==="parado"||h.estado==="humano")&&Date.now()-h.desde>3600e3;
-    return `<tr class="fila" data-abrir="${esc(h.ts)}"><td><span class="chip ${estCl(h)}">${estDe(h)}</span></td>
+    return `<tr class="fila" data-abrir="${esc(h.ts)}"><td><span class="chip ${estCl(h)}">${esc(estDe(h))}</span></td>
     <td><div class="tit">${esc(h.titulo)}</div><div class="motivo">${esc(h.motivo)}</div></td>
     <td class="edad ${vieja?"vieja":""}">${hace(h.desde)}<div class="rol">desde ${hora(h.desde)}</div></td>
     <td><div class="ult"><span class="ia ia-${esc(h.ult.quien)}">${esc(h.ult.quien)}:</span> ${esc(h.ult.texto)}</div><span class="mas">Leer entero →</span></td></tr>`}).join("")||`<tr><td colspan="4">Nada en este estado.</td></tr>`;
@@ -2611,9 +2727,10 @@ function personaBase(x,y,ia,modo){
     <g class="brazo fb"><path d="M${x+2} ${y-49} q2 10 6 16" stroke="${cam}" stroke-width="4.2" fill="none" stroke-linecap="round"/><rect x="${x+5.5}" y="${y-36}" width="6" height="7" rx="1" fill="#fff" stroke="#9a8f7c" stroke-width=".7"/><path class="vap" d="M${x+8.5} ${y-38} q2-3 0-6" stroke="#ccc" fill="none"/></g>
     ${cabezaV16(x+.6,y-60,ia,piel)}</g></g>`;
 }
+function coloresCielo(fr){ return fr==="noche"?["#0b1026","#26306a"]:fr==="tarde"?["#3e3478","#f0a06a"]:["#7fc0ea","#d6eef9"]; }   // v602: también para el exterior del Refugio nuevo
 function paisajeBase(fr,actividad){
   const noche=fr==="noche", tarde=fr==="tarde";
-  const c1=noche?"#0b1026":tarde?"#3e3478":"#7fc0ea", c2=noche?"#26306a":tarde?"#f0a06a":"#d6eef9";
+  const [c1,c2]=coloresCielo(fr);
   const ed=noche?"#1b2238":tarde?"#6a5a7e":"#a9b6c4", ed2=noche?"#232c48":tarde?"#7d6b8e":"#bcc7d3";
   let s=`<defs><linearGradient id="cieloV" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${c1}"/><stop offset="1" stop-color="${c2}"/></linearGradient></defs>
     <rect width="${W}" height="${SUP}" fill="url(#cieloV)"/>`;
@@ -2759,7 +2876,7 @@ function pintaTemasBase(j){
   const temas=Object.entries(g).map(([k,hs])=>{
     hs.sort((a,b)=>(orden[a.estado]??9)-(orden[b.estado]??9)||b.desde-a.desde);
     const u=hs[0];
-    const quien=delegadoA(u)?delegadoA(u):u.estado==="humano"?"Tú":u.enMarcha.length?u.enMarcha.join(" y "):(u.espera||[]).length?u.espera.join(" y "):"—";
+    const quien=delegadoA(u)?"Delegado":u.estado==="humano"?"Tú":u.enMarcha.length?u.enMarcha.join(" y "):(u.espera||[]).length?u.espera.join(" y "):"—";
     return {k,u,n:hs.length,quien,ord:u.radar?5.5:(orden[u.estado]??9),ult:Math.max(...hs.map(h=>h.desde))};   // v422: el radar, al final de lo vivo
   }).sort((a,b)=>a.ord-b.ord||b.ult-a.ult);
   const acabado=t=>{ if(t.u&&t.u.juntado) return true;
@@ -2770,7 +2887,7 @@ function pintaTemasBase(j){
     (vivos.length?`<div class="tl-cab"><span>Estado</span><span>Tema</span><span>Siguiente paso</span><span>Le toca a</span><span>Último</span></div>`
       :`<div class="vacio" style="padding:4px 10px 8px">☕ Nada en marcha ahora mismo. <small>Todo está cerrado o esperando a que alguien escriba.</small></div>`)+
     vivos.map(t=>`<div class="tl-fila ${t.u.estado==="humano"?"tuya":""}" data-abrir="${esc(t.u.ts)}">
-      <span><span class="chip ${estCl(t.u)}">${estDe(t.u)}</span></span>
+      <span><span class="chip ${estCl(t.u)}">${esc(estDe(t.u))}</span></span>
       <span class="tl-tema">${esc(t.k)}${t.n>1?` <small>· ${t.n} conversaciones</small>`:""}</span>
       <span class="tl-paso">${esc(t.u.motivo)}</span>
       <span class="tl-quien ${t.quien==="Tú"?"tu":""}">${esc(t.quien)}</span>
@@ -3076,6 +3193,8 @@ franja=function(){
   if(Math.abs(n-c.sunset)<=m||Math.abs(n-c.sunrise)<=m) return "tarde";
   return "noche";
 };
+// v602: qué tiempo hace, en un solo sitio: lo leen el paisaje clásico y el exterior del Refugio nuevo
+function tipoTiempo(c=window.__clima){ const code=c?c.code:-1; return {code,lluvia:(code>=51&&code<=67)||(code>=80&&code<=82)||code>=95,nieve:(code>=71&&code<=77)||code===85||code===86,niebla:code===45||code===48,tormenta:code>=95}; }
 function paisajeTras17(s,fr,actividad){
   const c=window.__clima, l=luna();
   // (v29) sol y luna en su posición real (altura y dirección calculadas), tapados según las nubes: ver astroCielo()
@@ -3083,7 +3202,7 @@ function paisajeTras17(s,fr,actividad){
   // estrellas: con el cielo tapado no se ven
   if(c&&c.cloud>=70) s=s.replace(/<circle class="(led)?" cx="\d+" cy="\d+" r="1(\.5)?" fill="#fff" opacity=".85"\/>/g,"");
   if(!c) return s;
-  const code=c.code, lluvia=(code>=51&&code<=67)||(code>=80&&code<=82)||code>=95, nieve=(code>=71&&code<=77)||code===85||code===86, niebla=code===45||code===48, tormenta=code>=95;
+  const {code,lluvia,nieve,niebla,tormenta}=tipoTiempo(c);
   let w="";
   // cielo tapado: más nubes y más grises cuanto más cubierto
   if(c.cloud>=60) w+=`<rect width="${W}" height="${SUP-30}" fill="${fr==="noche"?"#1a1f33":"#8a929c"}" opacity="${(c.cloud-50)/100*.6}"/>`;
@@ -3327,11 +3446,11 @@ function abrirFichaBase(ia,cx,cy){
     const hs=j.hilos.map(h=>({h,t:Math.max(0,...(h.msgs||[]).filter(m=>m.quien===ia).map(m=>m.t))})).filter(x=>x.t).sort((a,b)=>b.t-a.t);
     const ultimo=hs[0]&&(hs[0].h.msgs||[]).filter(m=>m.quien===ia).pop();
     const enMarcha=j.hilos.filter(h=>(h.enMarcha||[]).includes(ia));
-    cuerpo=`<div class="fi-est">${ms.length?ms.map(m=>`<span class="chip">${EST_MONI[m.estado]||m.estado}</span>`).filter((v,i,a)=>a.indexOf(v)===i).join(" "):""}</div>`+
-      (curra&&curra.tarea?`<div class="fi-tarea"><b>Ahora:</b> ${curra.url?`<a href="${esc(curra.url)}" target="_blank" rel="noopener">${esc(curra.tarea)}</a>`:esc(curra.tarea)}${curra.desde?` <span class="fi-t">· desde hace ${hace(curra.desde)}</span>`:""}</div>`:"")+
+    cuerpo=`<div class="fi-est">${ms.length?ms.map(m=>`<span class="chip">${esc(EST_MONI[m.estado]||m.estado)}</span>`).filter((v,i,a)=>a.indexOf(v)===i).join(" "):""}</div>`+
+      (curra&&curra.tarea?`<div class="fi-tarea"><b>Ahora:</b> ${urlSegura(curra.url)?`<a href="${urlSegura(curra.url)}" target="_blank" rel="noopener">${esc(curra.tarea)}</a>`:esc(curra.tarea)}${curra.desde?` <span class="fi-t">· desde hace ${hace(curra.desde)}</span>`:""}</div>`:"")+
       (enMarcha.length?`<div class="fi-sep">Trabajando en</div>`+enMarcha.map(h=>`<button class="fi-hilo" data-abrir="${esc(h.ts)}"><b>${esc(h.titulo)}</b><span>${esc(h.motivo)}</span></button>`).join(""):"")+
       (ultimo?`<div class="fi-sep">Lo último que dijo · hace ${hace(ultimo.t)}</div><div class="fi-dijo">«${esc(ultimo.texto.length>220?ultimo.texto.slice(0,218)+"…":ultimo.texto)}»</div>`:"")+
-      (hs.length?`<div class="fi-sep">Sus hilos de hoy</div>`+hs.slice(0,4).map(x=>`<button class="fi-hilo" data-abrir="${esc(x.h.ts)}"><b>${esc(x.h.titulo)}</b><span>${estDe(x.h)} · hace ${hace(x.t)}</span></button>`).join(""):`<div class="fi-t">Hoy no ha hablado en ningún hilo.</div>`);
+      (hs.length?`<div class="fi-sep">Sus hilos de hoy</div>`+hs.slice(0,4).map(x=>`<button class="fi-hilo" data-abrir="${esc(x.h.ts)}"><b>${esc(x.h.titulo)}</b><span>${esc(estDe(x.h))} · hace ${hace(x.t)}</span></button>`).join(""):`<div class="fi-t">Hoy no ha hablado en ningún hilo.</div>`);
   }
   f.innerHTML=`<div class="fi-cab" style="--c:${col}"><i></i><div><b>${ia}</b><span>${ROL_IA[ia]||""}</span></div><button class="fi-x" type="button" aria-label="Cerrar">×</button></div><div class="fi-cuerpo">${cuerpo}</div>`;
   f.hidden=false;
@@ -3774,7 +3893,7 @@ function buscaYPinta(q){
   }else{
     (J?J.hilos:[]).forEach(h=>{
       let p=0, sub=h.motivo;
-      if(hay(h.titulo)) p+=5; if(hay(h.tema)) p+=3;
+      if(hay(h.titulo)) p+=5; if(hay(h.tema)) p+=3; if(delegadoA(h)&&hay("delegado")) p+=3;   // v579c: «delegado» encuentra los delegados
       const nota=AP.notas[claveNota(h)]; if(nota&&hay(nota)){ p+=3; sub="📝 "+nota.slice(0,90); }
       const m=(h.msgs||[]).slice().reverse().find(m=>hay(m.texto)||hay(m.quien));
       if(m){ p+=2; if(p<5||!nota) sub=`${m.quien}: ${m.texto.slice(0,110)}`; }
@@ -3790,7 +3909,7 @@ function pintaBu(){
   const res=document.getElementById("bu-res");
   res.innerHTML=buRes.length?buRes.map((x,i)=>{
     const sel=i===buSel?" sel":"";
-    if(x.tipo==="hilo") return `<div class="bu-it${sel}" data-i="${i}" role="option"><span class="chip ${estCl(x.h)}">${estDe(x.h)}</span><div><b>${esc(x.h.titulo)}</b><span>${esc(x.sub||"")}</span></div></div>`;
+    if(x.tipo==="hilo") return `<div class="bu-it${sel}" data-i="${i}" role="option"><span class="chip ${estCl(x.h)}">${esc(estDe(x.h))}</span><div><b>${esc(x.h.titulo)}</b><span>${esc(x.sub||"")}</span></div></div>`;
     if(x.tipo==="ia") return `<div class="bu-it${sel}" data-i="${i}" role="option"><span class="bu-ico" style="color:${x.ia==="Humano"?"var(--humano)":`var(--${x.ia.toLowerCase()})`}">●</span><div><b>${x.ia==="Humano"?"Tú":x.ia}</b><span>Ver su ficha</span></div></div>`;
     return `<div class="bu-it${sel}" data-i="${i}" role="option"><span class="bu-ico">${x.a.ico}</span><div><b>${esc(x.a.t)}</b><span>Acción</span></div></div>`;
   }).join(""):`<div class="fi-t" style="padding:14px">Nada con eso. Prueba con otra palabra.</div>`;
@@ -3961,7 +4080,7 @@ function pintaTV(){
   bar.innerHTML=`<span class="tv-hora">${new Date().toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit"})}</span>
     ${c?`<span>${(WMO[c.code]||["🌡️"])[0]} ${Math.round(c.temp)}°</span>`:""}
     <span class="${te?"tv-te":""}">${te?`🙋 ${te} te espera${te>1?"n":""}`:"✅ nada te espera"}</span>
-    <span class="tv-ticker">${vivos.length?vivos.map(h=>`${estDe(h)} · ${esc(h.titulo)}`).join("  ·  "):"☕ todo tranquilo"}</span>
+    <span class="tv-ticker">${vivos.length?vivos.map(h=>`${esc(estDe(h))} · ${esc(h.titulo)}`).join("  ·  "):"☕ todo tranquilo"}</span>
     <button type="button" class="tv-salir" title="Salir (Esc o F)">✕</button>`;
 }
 document.addEventListener("click",e=>{ if(e.target.closest&&e.target.closest(".tv-salir")) modoTV(false); });
@@ -4144,9 +4263,9 @@ function temasPaso20(j){
   const g={}; j.hilos.forEach(h=>{ if(h.juntado) return; const k=claveNota(h); if(fs.includes(k)) (g[k]=g[k]||[]).push(h); });   // v456: lo juntado no se fija
   const orden={humano:0,parado:1,frenado:2,marcha:3,espera_ia:4,espera_otro:5,pausa:5,olvidado:6,cerrado:7};
   const filas=fs.filter(k=>g[k]).map(k=>{ const u=g[k].sort((a,b)=>(orden[a.estado]??9)-(orden[b.estado]??9)||b.desde-a.desde)[0];
-    return `<div class="tl-fila fijada ${u.estado==="humano"?"tuya":""}" data-abrir="${esc(u.ts)}"><span><span class="chip ${estCl(u)}">${estDe(u)}</span></span>
+    return `<div class="tl-fila fijada ${u.estado==="humano"?"tuya":""}" data-abrir="${esc(u.ts)}"><span><span class="chip ${estCl(u)}">${esc(estDe(u))}</span></span>
       <span class="tl-tema"><button type="button" class="pin on" data-fija="${esc(k)}" title="Quitar de fijados" aria-label="Quitar de fijados">📌</button>${esc(k)}${g[k].length>1?` <small>· ${g[k].length} conversaciones</small>`:""}</span>
-      <span class="tl-paso">${esc(u.motivo)}</span><span class="tl-quien ${u.estado==="humano"?"tu":""}">${delegadoA(u)?esc(delegadoA(u)):u.estado==="humano"?"Tú":u.enMarcha.length?esc(u.enMarcha.join(" y ")):(u.espera||[]).length?esc(u.espera.join(" y ")):"—"}</span><span class="tl-hace">${hace(u.desde)}</span></div>`; });
+      <span class="tl-paso">${esc(u.motivo)}</span><span class="tl-quien ${u.estado==="humano"?"tu":""}">${delegadoA(u)?"Delegado":u.estado==="humano"?"Tú":u.enMarcha.length?esc(u.enMarcha.join(" y ")):(u.espera||[]).length?esc(u.espera.join(" y ")):"—"}</span><span class="tl-hace">${hace(u.desde)}</span></div>`; });
   // fuera de la lista normal los que ya salen arriba
   lista.querySelectorAll(".tl-fila:not(.fijada)").forEach(f=>{ const h=j.hilos.find(x=>x.ts===f.dataset.abrir); if(h&&fs.includes(claveNota(h))) f.remove(); });
   lista.querySelectorAll(".tl-quietos a").forEach(a=>{ const h=j.hilos.find(x=>x.ts===a.dataset.abrir); if(h&&fs.includes(claveNota(h))) a.remove(); });
@@ -5117,7 +5236,7 @@ function pintaKanbanGrandeBase(){
         <div class="kg-tit" data-kg-abrir="${esc(t.u.ts)}">${t.u.estado==="humano"?"🙋 ":""}${esc(t.k)}</div>
         <div class="kg-obj ${ob?"":"vacio"}">🎯 <span>${ob?esc(ob):"Sin objetivo: ¿qué hay que lograr?"}</span><button type="button" data-kg-obj title="${ob?"Cambiar el objetivo":"Ponerle objetivo"}">✏️</button></div>
         <div class="kg-mot">${esc(t.u.motivo||"")}</div>
-        <div class="kg-pie"><span>${estDe(t.u)||t.u.estado}</span><span>${t.hs.length>1?t.hs.length+" conversaciones · ":""}${hace(t.u.desde)}</span></div></div>`; }).join("");
+        <div class="kg-pie"><span>${esc(estDe(t.u)||t.u.estado)}</span><span>${t.hs.length>1?t.hs.length+" conversaciones · ":""}${hace(t.u.desde)}</span></div></div>`; }).join("");
     return `<div class="kg-col ${cl}"><h3>${tit} <span>${ts.length}</span></h3>${tarj||`<div class="kg-nada">Nada por aquí.</div>`}</div>`; }).join("");
   m.innerHTML=`<div class="kg-caja"><div class="kg-cab"><h2>📋 Tu kanban</h2><button type="button" class="btn pri" data-kg-nuevo>＋ Nuevo tema</button><button type="button" class="kg-x" data-kg-cerrar aria-label="Cerrar">×</button></div>
     <form class="kg-nuevo" hidden>
@@ -5406,11 +5525,12 @@ function aplicaCierresBase(j){
     h.estado="cerrado"; h.caja="cerrado"; h.esperaA=null; h.enMarcha=[]; h.espera=[]; h.participan=[]; h.opciones=[]; h.nadieHace=false; h.pideOk=null; h.juntado=true; });
   if(Array.isArray(j.deTi)) j.deTi=j.deTi.filter(d=>{ const h=d.hilo&&j.hilos.find(x=>x.ts===d.hilo); return !(h&&h.juntado); });
   j.hilos=j.hilos.filter(h=>{ const k=claveNota(h), q=Q[k]; if(!q) return true;
+    if(h.marcaHumano==="quitado"&&h.caja==="cerrado") return false;   // 24/11 (tema zombi): el servidor ya lo da por quitado y sin novedad de una persona: se va, sin línea de «te vuelve a tocar»
     const c0=cajaMarca(q); if(c0&&!["toca","esperando"].includes(c0)&&["toca","esperando"].includes(h.cajaReal||h.caja)) return true;
     apuntaOculto(j,h,k,"quitado",horaMarca(q)); return false; });
   j.hilos.forEach(h=>{ const t=C[claveNota(h)]; if(!t) return;
     const ult=Math.max(0,...(h.msgs||[]).map(m=>m.t||0));
-    if(ult>t+60e3) return;                       // alguien ha escrito después: se reabre solo
+    if(ult>t+60e3&&h.marcaHumano!=="resuelto") return;   // alguien ha escrito después: se reabre solo (24/11: salvo un aviso que solo agradece; eso lo decide el servidor)
     h.estado="cerrado"; h.motivo="✔ Lo diste por resuelto tú"; h.desde=t; h.enMarcha=[]; h.espera=[]; h.participan=[]; h.opciones=[];
     h.caja="cerrado"; h.cajaPor=h.motivo; h.esperaA=null; });
   const vivo=ts=>{ const h=j.hilos.find(x=>x.ts===ts); return h&&h.estado!=="cerrado"; };
@@ -5736,6 +5856,7 @@ document.addEventListener("click",async e=>{
 function panelPaso96(h){  const box=document.getElementById("p-msgs"); if(box) formateaMensajes(box); };
 
 function riesgoDe(h){
+  if(h.grokCaducada) return "caducada";   // v586: ya no hay nada que aprobar
   const t=(h.ult&&h.ult.texto)||"", q=h.ult&&h.ult.quien;
   if(h.pendExterno) return "externo";   // v116: tema de Jira/correo/chat que las IAs ya miraron y falta tu respuesta
   if(h.permisoGrok||/🔐|permiso en grok/i.test(t)) return "grok";
@@ -5758,6 +5879,15 @@ async function contestaDesdeBandeja(h,texto,b,okEscritura){
   .deti .ok-tipo.grok{background:#ede9fe;color:#5b21b6}.deti .ok-tipo.escritura{background:#fee2e2;color:#991b1b}.deti .ok-tipo.decision{background:#fef3c7;color:#92400e}.deti .ok-tipo.externo{background:#dbeafe;color:#1e3a8a}
   .deti .co-grok{margin-top:8px} .deti .co-grok summary{cursor:pointer;font-size:12.5px;font-weight:700} .deti .co-grok .co-cu{max-height:320px;overflow:auto}
   .deti .ok-nota{font-size:11.5px;opacity:.75}`; document.head.appendChild(st); }
+const TXT_CADUCADA="Ya no hay nada que aprobar. Pide que la repita y apruébala en la app de Grok Bot, o mándalo a mano.";   // v586
+// v586: solo informa. «puede»: según la documentación de Grok Bot, el plazo de 30 min es de las tarjetas de trabajo en segundo plano
+function avisoGrokTxt(h){ const a=h&&h.avisoGrok, n=a?Math.ceil((a.hasta-Date.now())/60e3):0;
+  return n>0?`Si ${a.ia} te pide aprobación en la app de Grok Bot, puede caducar en unos ${n} min. La oficina no sabe si te la ha pedido.`:""; }
+function pintaAvisoGrok(j){ const dl=document.getElementById("deti-lista"); if(!dl) return; let el=document.getElementById("aviso-grok");
+  const hs=(j.hilos||[]).filter(avisoGrokTxt);
+  if(!hs.length){ if(el) el.remove(); return; }
+  if(!el){ el=document.createElement("div"); el.id="aviso-grok"; el.setAttribute("role","status"); el.style.cssText="margin:0 0 8px;padding:8px 10px;border:1px solid currentColor;border-radius:6px;font-size:13px;line-height:1.35;overflow-wrap:anywhere"; dl.parentNode.insertBefore(el,dl); }
+  el.innerHTML=hs.map(h=>`<div><b>${esc(h.titulo)}:</b> ${esc(avisoGrokTxt(h))}</div>`).join(""); }
 function decoraBandeja(j){
   const dl=document.getElementById("deti-lista"); if(!dl) return;
   dl.querySelectorAll(".deti").forEach(el=>{
@@ -5765,8 +5895,11 @@ function decoraBandeja(j){
     const ts=(el.querySelector("[data-abrir]")||{}).dataset?.abrir, h=ts&&j.hilos.find(x=>x.ts===ts); if(!h) return;
     // v162: el OK va a quien lo hará (pideOk.de, como el cuadro del panel de v158), no a quien escribió lo último (Grok, Charla…)
     const r=riesgoDe(h), q=(h.ult&&h.ult.quien)||"", ia=h.pideOk&&IAS.includes(h.pideOk.de)?h.pideOk.de:["Coo","Claude","Cursor"].includes(q)?q:null;
+    // v618: seguridad en PROD (también si el servidor no lo trae marcado, o si la pregunta solo está en el último mensaje)
+    if(h.pideOk) h.pideOk=conSeguridad(h.pideOk);
+    else if(segProd(h.ult&&h.ult.texto)) h.pideOk=conSeguridad({pregunta:h.ult.texto,de:IAS.includes(h.ult.quien)?h.ult.quien:"Claude"});
     const M=h.pideOk&&h.pideOk.manual;
-    const tipo=M?"🛠 Tarea a mano":{grok:"Permiso en Grok",escritura:"Escritura en org",decision:"Decisión",externo:"Falta lo tuyo"}[r];
+    const tipo=M?(M.tipo==="seguridad"?"🔒 Seguridad en PROD":"🛠 Tarea a mano"):{caducada:"Aprobación caducada",grok:"Permiso en Grok",escritura:"Escritura en org",decision:"Decisión",externo:"Falta lo tuyo"}[r];
     (el.querySelector(".d-ojo")||el.querySelector(".d-meta")||el.querySelector("b"))?.insertAdjacentHTML("afterbegin",`<span class="ok-tipo ${M?"manual":r}">${tipo}</span>`);   // v420: en la grande, encima de la pregunta
     el.classList.toggle("manual",!!M);
     let bot="";
@@ -5777,15 +5910,17 @@ function decoraBandeja(j){
     if(M) bot=botonesManual(h,"okb");
     else if(PO) bot=opcionesOk(PO,"okb");
     else if(ciegas) bot=`<span class="ok-nota">${ciegas==="elegir"?"Es de elegir: ábrelo y contesta cuál (un «OK» no lo diría).":ciegas==="dato"?"Te pide un dato: ábrelo y escríbelo (un «OK» no lo diría).":"Habla de un texto que no ha llegado aquí: ábrelo y léelo antes de dar el OK."}</span>`;
+    else if(r==="caducada") bot=`<span class="ok-nota">${TXT_CADUCADA}</span>`;
     else if(r==="grok") bot=`<button type="button" class="btn pri-op" data-okb="${esc((ia?"@"+ia+" ":"")+"✔ Aprobado en Grok")}">Ya lo aprobé en Grok</button><button type="button" class="btn" data-okb="${esc((ia?"@"+ia+" ":"")+"✖ Lo he denegado en Grok")}">Lo denegué</button>`
       +(h.correoGrok?"":`<button type="button" class="btn" data-okb="${esc("@Coo Pega aquí el correo completo tal cual va a salir (Para · CC, Asunto y el cuerpo entero con la firma) para leerlo en la oficina antes de darle el OK.")}">Pídele el correo</button>`)
       +(el.querySelector(".d-porque")?"":`<span class="ok-nota">se aprueba en la app de Grok</span>`);   // v420: si no, ya lo dice la línea del porqué
     else if(r==="externo") bot=`<button type="button" class="btn" data-ext-hecho>Ya lo he contestado</button><span class="ok-nota">${/Jira/.test(h.motivo||"")?"si comentas en la incidencia de Jira, se cierra solo":"lo das por hecho tú"}</span>`;
     // v139: el OK de escritura se da desde aquí (v153: sin volver a preguntar)
-    else if(r==="escritura") bot=`<button type="button" class="btn pri-op" data-ok-escritura>OK, adelante</button><a class="btn" href="${esc(h.url)}" target="_blank" rel="noopener">Ver en Slack ↗</a>`;
+    else if(r==="escritura") bot=`<button type="button" class="btn pri-op" data-ok-escritura>OK, adelante</button>${urlSegura(h.url)?`<a class="btn" href="${urlSegura(h.url)}" target="_blank" rel="noopener">Ver en Slack ↗</a>`:""}`;
     // v151: decisión del canal git: opciones enteras, la recomendada primero y marcada
-    else if(h.ahora){ const A=h.ahora, ord=[...A.ops].sort((x,y)=>(y.l===A.voto)-(x.l===A.voto));
-      bot=ord.map(o=>`<button type="button" class="btn d-op ${o.l===A.voto?"dec-rec pri-op":""}" data-okb="${esc("@"+(ia||"Coo")+" "+(A.id?A.id+": ":"")+"("+o.l+") "+o.t)}">${o.l===A.voto?`<span class="d-op-rec">Recomendada por las IAs</span>`:""}<span><b>(${esc(o.l)})</b> ${esc(o.t)}</span></button>`).join("") }
+    else if(h.ahora){ const A=h.ahora, ord=[...A.ops].filter(o=>!o.seguridad&&!segProd(o.t)).sort((x,y)=>(y.l===A.voto)-(x.l===A.voto));
+      bot=ord.map(o=>`<button type="button" class="btn d-op ${o.l===A.voto?"dec-rec pri-op":""}" data-okb="${esc("@"+(ia||"Coo")+" "+(A.id?A.id+": ":"")+"("+o.l+") "+o.t)}">${o.l===A.voto?`<span class="d-op-rec">Recomendada por las IAs</span>`:""}<span><b>(${esc(o.l)})</b> ${esc(o.t)}</span></button>`).join("")
+      +(ord.length<A.ops.length?`<span class="ok-nota seg-prod">${esc(AVISO_SEG_PROD)}</span>`:""); }   // v618
     else if(h.pideOk&&h.pideOk.pregunta){ const de=IAS.includes(h.pideOk.de)?h.pideOk.de:(ia||"Coo"), a=`@${de} `;
       bot=h.pideOk.borrador?`<span class="ok-nota">Ábrelo para leer el mensaje tal cual saldría antes de dar el OK.</span>`
         :`<button type="button" class="btn pri-op" data-okb="${esc(a+"ok")}" data-esc="${de==="Claude"?1:0}">OK, adelante</button><button type="button" class="btn" data-okb="${esc(a+"no, espera")}">No, espera</button>`; }
@@ -5868,6 +6003,10 @@ function marcaAvisos(ids,si){ const t=Date.now(), viejo=o=>{ for(const k in o) i
 const coNombre=(c,id)=>{ const o=((c&&c.lista)||[]).find(x=>x.id===id); return o?o.nombre:String(id||"").replace(/^coord-/,"")||"alguien"; };
 const coCuando=t=>!t?"":Date.now()-t<36*3600e3?`hace ${hace(t)}`:desdeCuandoP(t).replace(/ a las \d{1,2}:\d{2}$/,"");
 function coEstado(o){ return o.estado==="trabajando"?"trabajando ahora":o.estado==="libre"?`libre${o.ult?` · se movió ${coCuando(o.ult)}`:""}`:o.estado==="parado"?`parado${o.ult?` · lo último, ${coCuando(o.ult)}`:""}`:"sin datos en este equipo"; }
+// v598: «Nada te toca» no puede salir con peticiones sin hacer en «Lo que te piden» (son otra lista: coordinacion.piden)
+const coPiden=c=>(c&&Array.isArray(c.piden)?c.piden:[]).filter(p=>p&&p.id);   // (como pintaCoord: lo que piden los coordinadores)
+function vacioPiden(j){ const n=coPiden(j.coordinacion).filter(p=>!avisosHechos()[p.id]).length; if(!n) return ""; const pa=j.detiPausados&&j.detiPausados.n;
+  return `<div class="vacio${pa?" vacio-pausa":""}">Nada de las IAs, pero tienes ${n===1?"1 petición":n+" peticiones"}. <small>Están abajo, en «Lo que te piden».${pa?" "+esc(textoPausados(j.detiPausados)):""}</small>${pa?` <button type="button" class="btn vacio-ver" data-ver-pausas>Ver en pausa</button>`:""}</div>`; }
 function pintaCoord(j){
   const det=document.getElementById("det-coord"), sum=document.getElementById("coord-sum"), el=document.getElementById("coord"); if(!det||!sum||!el) return;
   const c=j&&j.coordinacion; if(!c||typeof c!=="object"){ det.hidden=true; return; }   // un servidor de antes de la v562: nada
@@ -6460,7 +6599,7 @@ function pintaReuniones(j){
     const est=ya?"hecha":en?`ahora · acaba ${hora(r.fin)}`:min<60?`en ${Math.max(min,1)} min`:`en ${Math.floor(min/60)} h ${min%60?min%60+" min":""}`;
     return `<div class="re ${ya?"ya":en?"ahora":pronto?"pronto":""}"><div class="re-h">${hora(r.t)}–${hora(r.fin)}</div>
       <div><div class="re-t">${esc(r.titulo)}</div><div class="re-s">${esc(est)}${r.lugar?" · "+esc(r.lugar):""}</div></div>
-      ${r.meet&&!ya&&/^https:\/\//.test(r.meet)?`<a class="btn ${en||pronto?"pri":""}" href="${esc(r.meet)}" target="_blank" rel="noopener">🎥 Entrar</a>`:"<span></span>"}</div>`; };   // v142: solo enlaces https
+      ${r.meet&&!ya&&/^https:\/\//.test(r.meet)?`<a class="btn ${en||pronto?"pri":""}" href="${urlSegura(r.meet)}" target="_blank" rel="noopener">🎥 Entrar</a>`:"<span></span>"}</div>`; };   // v142: solo enlaces https
   const quedan=hoy.filter(r=>r.fin>ahora).length;
   s.innerHTML=`<h2>📅 Reuniones <span class="h2-sub">${hoy.length?`hoy ${hoy.length}${quedan<hoy.length?` · quedan ${quedan}`:""}`:"hoy ninguna"}</span></h2>
     ${dias.length?`<div class="re-dia">Todo el día: ${dias.map(r=>esc(r.titulo)).join(" · ")}</div>`:""}
@@ -6589,7 +6728,7 @@ const fPausa=p=>{ const m=String(p.motivo||"").replace(/[\s:,·-]*vuelve\s+(mañ
   return `${m?esc(m):"sin motivo"}${p.hasta?` · vuelve ${cuandoVuelve(p.hasta)}`:" · hasta que la reanudes"}`; };
 function filaPausa(k,p){ const v=pausadosVistos[k]||{};
   return `<div class="pz-f"><div class="pz-t"><b>${esc(k)}</b><span>${fPausa(p)}${v.nuevos?` · <span class="pz-n">${v.nuevos} mensaje${v.nuevos>1?"s":""} nuevo${v.nuevos>1?"s":""}</span>`:""}</span></div>
-    <div class="pz-b">${v.url?`<a class="btn" href="${esc(v.url)}" target="_blank" rel="noopener">Slack ↗</a>`:""}<button type="button" class="btn" data-reanuda="${esc(k)}">▶ Reanudar</button></div></div>`; }
+    <div class="pz-b">${urlSegura(v.url)?`<a class="btn" href="${urlSegura(v.url)}" target="_blank" rel="noopener">Slack ↗</a>`:""}<button type="button" class="btn" data-reanuda="${esc(k)}">▶ Reanudar</button></div></div>`; }
 function pintaPausas(){
   const P=pausas(), ks=Object.keys(P).sort((a,b)=>P[b].t-P[a].t);
   let s=document.getElementById("pausas");
@@ -6748,6 +6887,7 @@ const BOTS_GROK=["Coo","Charla","Gus"], EQUIPO=["Claude","Cursor","Coo","Charla"
 const soloGracias=t=>/^\W*(@\w+\W*)+(gracias|thanks|ok|okey|vale|perfecto|genial|top|👍|🙏)\W*$/i.test(String(t||"").trim());
 function avisosGrok(j){   // bot -> [{ts, tit, t, servidor}] de lo avisado sin respuesta (webhook del servidor, o mención de las últimas 2 h)
   const ahora=Date.now(), out={}, pon=(b,h,t,sv)=>{ const l=(out[b]=out[b]||[]); if(!l.some(x=>x.ts===h.ts)) l.push({ts:h.ts,tit:h.tema||h.titulo,t,servidor:sv}); };
+  if((j&&j.grokApagado)||(typeof J!=="undefined"&&J&&J.grokApagado)) return out;   // v580: con Grok apagado nadie avisa a Coo: lo hace Claude
   for(const h of (j&&j.hilos)||[]){ if(["cerrado","olvidado"].includes(h.estado)) continue;
     (h.avisados||[]).forEach(a=>{ if(a&&BOTS_GROK.includes(a.ia)&&a.t) pon(a.ia,h,a.t,true); });
     for(const b of BOTS_GROK){ if((out[b]||[]).some(x=>x.ts===h.ts)) continue; let av=null; const re=new RegExp("@"+b+"\\b","i");
@@ -6757,8 +6897,10 @@ function avisosGrok(j){   // bot -> [{ts, tit, t, servidor}] de lo avisado sin r
 }
 function avisoGrokEn(h){ const a=avisosGrok({hilos:[h]}); for(const b of BOTS_GROK) if(a[b]) return {b,t:a[b][0].t}; return null; }
 const textoAviso=(b,t)=>Date.now()-t>15*60e3?`⚠ ${b} no ha contestado (avisado a las ${hora(t)})`:`📨 ${b} avisado a las ${hora(t)} · contestará en el hilo`;
-const terminoTxt=(x,conNombre)=>x.que?(conNombre?`⚠ ${mayA(x.que)}${/\b(a|al)\s+\w+\s*$/i.test(x.que)?"":" a "+x.ia}`:`⚠ ${x.que}`)+` (${hora(x.fin)})`
-  :(x.rc!=null&&+x.rc!==0?`⚠ ${conNombre?x.ia+" ":""}no pudo (${hora(x.fin)})`:`✔ ${conNombre?x.ia+" ":""}terminó a las ${hora(x.fin)}`);
+// v580: x.por = lo hizo Claude por Cursor o por Coo (interruptor puesto): «✔ Claude (por Cursor) terminó a las 08:59», no «Cursor terminó»
+const terminoTxt=(x,conNombre)=>{ const n=x.por?`${x.ia} (por ${x.por})`:x.ia, p=!conNombre&&x.por?` (por ${x.por})`:"";
+  return x.que?(conNombre?`⚠ ${mayA(x.que)}${/\b(a|al)\s+\w+\s*$/i.test(x.que)?"":" a "+n}`:`⚠ ${x.que}`)+` (${hora(x.fin)})`
+  :(x.rc!=null&&+x.rc!==0?`⚠ ${conNombre?n+" ":""}no pudo${p} (${hora(x.fin)})`:`✔ ${conNombre?n+" ":""}terminó${p} a las ${hora(x.fin)}`); };
 function pintaEquipo(j){
   const el=document.getElementById("equipo"); if(!el||!j||!Array.isArray(j.monis)) return;
   const BASE=["coo","claude-portero","cursor"], hs=j.hilos||[], ahora=Date.now(), tareas={}, hechas={}, sinS={}; EQUIPO.forEach(x=>{ tareas[x]=[]; hechas[x]=[]; sinS[x]=[]; });
@@ -6782,7 +6924,7 @@ function pintaEquipo(j){
     else if(BOTS_GROK.includes(ia)&&/trabaja|pensando/.test(m.estado||"")){ const tx=String(m.tarea||""), hh=(tx.match(/a las (\d{1,2}:\d{2})/)||[])[1], canal=/^\s*canal\b/i.test(tx);
       est="avisado"; estTxt=`📨 avisado${hh?" a las "+hh:""} · contestará ${canal?"entre las IAs":"en el hilo"}`;
       que=canal?"lo despertó el timbre (una petición entre las IAs)":esc(tareaLlana(tx)); }
-    else if(hx.length){ const x=hx[0], mal=!!x.que||(x.rc!=null&&+x.rc!==0); est=mal?"fallo":"hecho"; estTxt=terminoTxt(x); que=temas(hx); }
+    else if(hx.length){ const x=hx[0], mal=!!x.que||(x.rc!=null&&+x.rc!==0); est=mal?"fallo":"hecho"; estTxt=esc(terminoTxt(x)); que=temas(hx); }
     else if(m.estado==="caido"||m.estado==="frenado"){ est=m.estado; estTxt=m.estado==="caido"?"escucha caída":"frenado"; que=esc(tareaLlana(m.tarea)); }
     return {ia,est,ult,html:`<div class="eq-ia eq-${ia} ${est}"><span class="eq-av" aria-hidden="true"></span><div class="eq-cab"><span class="eq-nom">${ia}</span><span class="eq-est">${estTxt}</span></div>${que?`<div class="eq-que">${que}</div>`:""}</div>`}; });
   const act=filas.filter(f=>f.est!=="libre"), lib=filas.filter(f=>f.est==="libre"), ult=lib.slice().sort((a,b)=>b.ult-a.ult)[0];
@@ -6795,7 +6937,8 @@ function pintaEquipo(j){
   const html=act.map(f=>f.html).join("")+libres+otrosHtml+(charla?`<div class="eq-charla">💬 ${charla}</div>`:"");   // (a lo ancho, debajo de las filas: no descolocan la rejilla)
   const cols=act.length>3?"repeat(auto-fill,minmax(240px,1fr))":[...act.map(()=>"minmax(0,1fr)"),lib.length?(act.length?"auto":"1fr"):""].filter(Boolean).join(" ");
   if(html!==ultimoEquipo){ ultimoEquipo=html; el.innerHTML=html; el.style.setProperty("--eq-cols",cols); el.classList.toggle("eq-muchas",act.length>3); }
-  const eh=document.getElementById("equipo-h"), nT=hs.some(h=>h.caja)?hs.filter(h=>h.caja==="trabajando").length:act.filter(f=>f.est==="trabaja").length, cabTxt=`⚙️ Trabajando${nT?` <span class="sec-n">· ${nT}</span>`:""}`;
+  // v596 (bug 2): cuenta los temas de las filas con señal real; lo avisado o delegado (caja «trabajando») sale en su ⏳ y no suma
+  const eh=document.getElementById("equipo-h"), nT=new Set(Object.values(tareas).flat().map(x=>x.ts||x.tit)).size, cabTxt=`⚙️ Trabajando${nT?` <span class="sec-n">· ${nT}</span>`:""}`;
   if(eh&&eh.innerHTML!==cabTxt) eh.innerHTML=cabTxt;
 }
 
@@ -7316,6 +7459,11 @@ function torrePaso434(j){
   const g=document.createElementNS("http://www.w3.org/2000/svg","g"); g.setAttribute("class","visitas-espera"); g.innerHTML=s; ed.appendChild(g);
 }
 function pintaTorre(j){
+  // v593c: diseño Nuevo: del corte clásico solo hace falta la geometría; ningún paso del SVG corre
+  if(window.refugioVivo&&window.refugioVivo.manda()){
+    if(!refugioVisible()&&window.refugioVivo.tieneGeo()){ torrePendiente=j; return; }
+    torrePendiente=null; const a=performance.now(); pintaTorreBase(j); window.refugioVivo.tomaGeo(); window.refugioVivo.pinta(j); tPintaTorre=performance.now()-a; quizaLigero(); return;
+  }
   // v183: con el Refugio fuera de la vista no se dibuja: se apunta y se pinta al volver
   if(!refugioVisible()&&document.querySelector("#torre .corte")){ torrePendiente=j; return; }
   torrePendiente=null; const a=performance.now();
@@ -7332,6 +7480,7 @@ function pintaTorre(j){
   torrePaso97(j);                     // v97: la barra de energía
   torrePaso99(j);                     // v99: las conversaciones
   try{ torrePaso434(j); }catch(e){}   // v434: a quien se espera, de visita en recepción
+  try{ if(window.refugioVivo) window.refugioVivo.pinta(j); }catch(e){}   // v593: el Refugio vivo (refugio-vivo.js) lee este corte
   tPintaTorre=performance.now()-a; quizaLigero(); setTimeout(sondaFps,800);
 }
 function pintaTorrePendiente(){ if(torrePendiente&&refugioVisible()&&!viajando){ const j=torrePendiente; torrePendiente=null; pintaTorre(j); } else setTimeout(sondaFps,800); }
@@ -7589,6 +7738,7 @@ function pintaUpdate(j){
   else if(!her) estreno=null;
   pintaLineaUpdate(her&&!est?{que:"estrenando",texto:"⬆ Actualizando…",botones:[]}:l,u);
   clearTimeout(pintaUpdate.t); if(est||her) pintaUpdate.t=setTimeout(()=>{ try{ carga(); }catch(e){} },1000);   // el relevo se ve al segundo, no a los 15
+  try{ pintaActualizar(j); }catch(e){}   // v625: el punto del ↻ y su hoja
 }
 // /api/estado no contesta: ¿se aguanta sin apagar la página? (true = sí: línea discreta y otro intento en 0,7 s)
 function aguantaHueco(){
@@ -7601,20 +7751,186 @@ function aguantaHueco(){
   return true;
 }
 function finHueco(){ if(hueco){ clearTimeout(hueco.reint); hueco=null; } }
-document.addEventListener("click",async ev=>{
-  const bt=ev.target&&ev.target.closest&&ev.target.closest("#update [data-up]"); if(!bt||bt.disabled||!J||!J.envio) return;
-  const que=bt.dataset.up, cont=document.getElementById("update");
-  cont.querySelectorAll("button").forEach(x=>{ x.disabled=true; });
-  if(que==="ahora"){ cont.className="up-estrenando"; cont.querySelector(".up-txt").textContent="⬆ Actualizando… trayendo la versión nueva"; }
+// v625: el envío de «Actualizar ahora» / «Más tarde», en una función: lo usan la línea del update y el botón ↻ «Actualizar la app»
+async function pideUpdate(que){
+  const cont=document.getElementById("update");
+  if(cont){ cont.querySelectorAll("button").forEach(x=>{ x.disabled=true; });
+    if(que==="ahora"&&cont.querySelector(".up-txt")){ cont.className="up-estrenando"; cont.querySelector(".up-txt").textContent="⬆ Actualizando… trayendo la versión nueva"; } }
+  let sale={ok:false};
   try{ const r=await fetch("/api/actualizar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:J.envio.k,que})}); const j=await r.json().catch(()=>({}));
+    sale={ok:!!(r.ok&&j.ok),...j};
     if(!r.ok||!j.ok) toast("⚠️ "+(j.error||"No se ha podido actualizar"));
     else if(que==="posponer") toast("Vale: sigue ahí hasta que quieras · no insisto hasta las "+hora(j.pospuesto));
     else if(que==="ahora"&&j.que==="igual") toast("Ya estaba al día");
-    else if(que==="ahora"&&!j.ofi) toast("✔ Actualizada"+(j.version?" a v"+j.version:"")); }
-  catch(e){ toast("⚠️ La oficina no contesta: prueba otra vez"); }
-  cont.dataset.h=""; estadoLocalSucio=true; try{ carga(); }catch(e){}
+    else if(que==="ahora"&&!j.ofi) toast("✔ Actualizada"+(j.version?" a v"+j.version:""));
+    if(r.ok&&j.ok&&j.avisoIA) toast("⚠️ "+j.avisoIA); }
+  catch(e){ toast("⚠️ La oficina no contesta: prueba otra vez"); sale={ok:false,error:"La oficina no contesta: prueba otra vez"}; }
+  if(cont) cont.dataset.h=""; estadoLocalSucio=true; try{ carga(); }catch(e){}
+  return sale;
+}
+document.addEventListener("click",ev=>{
+  const bt=ev.target&&ev.target.closest&&ev.target.closest("#update [data-up]"); if(!bt||bt.disabled||!J||!J.envio) return;
+  pideUpdate(bt.dataset.up);
 });
+// ================= v625: ↻ «Actualizar la app» (Humano, 25/11, con la oficina instalada como app en el móvil) =================
+// Un botón pequeño en la cabecera (y en las vistas del móvil) que abre una hoja corta:
+//  · «Recargar la app»: pide al service worker que se actualice, vacía lo que hubiera en Cache Storage y recarga la página (la
+//    oficina sirve todo con no-store: llega la última versión sin cerrar la app). Vuelve al tema y al scroll en que estabas.
+//  · «Aplicar la versión nueva»: solo si la oficina tiene una versión LISTA (estado.update.lista: main va por delante). Es el
+//    «Actualizar ahora» de siempre (POST /api/actualizar {que:"ahora"}): trae main y estrena la oficina en caliente (la nueva
+//    arranca al lado y la de antes le pasa el puerto; unos segundos sin poder enviar; si la nueva no arranca, se deshace). Antes,
+//    una confirmación que lo dice, y si hay IAs trabajando, que podrían cortarse.
+//  · «Update en cocina» (ramas y cambios aún sin unir a main) NO se puede aplicar desde aquí: solo se informa.
+document.head.insertAdjacentHTML("beforeend",`<style id="v625-act">
+#act-btn{position:relative}
+#act-btn .act-punto{position:absolute;right:-3px;top:-3px;width:10px;height:10px;border-radius:50%;background:var(--humano);box-shadow:0 0 0 2px var(--panel)}
+#act-hoja{position:fixed;z-index:80;right:16px;top:64px;width:min(380px,calc(100vw - 32px));max-height:calc(100dvh - 80px);overflow:auto;padding:16px 18px 18px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--ink);box-shadow:var(--sombra-alta);font-size:15px;line-height:1.45}
+#act-hoja[hidden]{display:none}
+#act-hoja h3{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:16px}
+#act-hoja h3 span{flex:1}
+#act-hoja .act-x{width:44px;height:44px;margin:-10px -12px -10px 0;border:0;border-radius:10px;background:none;color:var(--muted);font-size:22px;cursor:pointer}
+#act-hoja p{margin:0 0 10px;color:var(--ink-2,var(--ink))}
+#act-hoja .act-est{padding:9px 11px;border-radius:10px;background:var(--bg);border:1px solid var(--line)}
+#act-hoja .act-est.lista{border-color:var(--humano-line,var(--humano));background:var(--humano-bg)}
+#act-hoja .act-nota{color:var(--muted);font-size:13px}
+#act-hoja .act-bots{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+#act-hoja .act-bots .btn{min-height:44px;justify-content:center;font-weight:650}
+#act-hoja .act-pri{background:var(--humano);border-color:var(--humano);color:var(--on-humano,#fff)}
+#act-hoja button:disabled{opacity:.55;cursor:default}
+#act-velo{position:fixed;inset:0;z-index:79;background:rgba(0,0,0,.28)}
+#act-velo[hidden]{display:none}
+@media (max-width:640px){
+  #act-hoja{left:0;right:0;top:auto;bottom:0;width:auto;max-height:80dvh;border-radius:18px 18px 0 0;border-width:1px 0 0;padding:14px 18px calc(18px + env(safe-area-inset-bottom))}
+}
+</style>`);
+function estadoActualizar(j){
+  const u=(j&&j.update)||{}, l=u.lista||null, coc=Array.isArray(u.cocina)?u.cocina:[], v=x=>x&&x.version?"v"+x.version:"";
+  const trab=j&&Array.isArray(j.hilos)?j.hilos.filter(h=>h&&h.estado!=="cerrado"&&(h.trabajan||[]).some(x=>x&&x.ia)).length:0;
+  if(j&&j.heredado||u.estrenando) return {que:"estrenando",txt:"⬆ Actualizando"+(v(u.estrenando)?" a "+v(u.estrenando):"")+"… vuelve sola en unos segundos.",aplicar:false,trab};
+  if(l) return {que:"lista",txt:`⬆ Hay una versión nueva lista${v(l)?": <b>"+esc(v(l))+"</b>":""}${l.trae?" ("+esc(l.trae)+")":""}.`+(u.modo==="auto"&&!u.bloqueado?" Este equipo la estrena solo en unos minutos; puedes aplicarla ya.":""),aplicar:true,trab,version:v(l)};
+  if(coc.length) return {que:"cocina",txt:`🍳 En cocina: ${coc.length===1?"un cambio":coc.length+" cambios"} que aún no están en main (${esc(coc.slice(0,2).map(x=>x.tipo==="rama"?"rama "+x.nombre:x.tipo==="pr"?"PR "+x.nombre:x.tipo==="ia"?"una IA trabajando":"cambios de este equipo").join(", "))}${coc.length>2?"…":""}). No se puede aplicar todavía: cuando se una a main, saldrá aquí como versión lista.`,aplicar:false,trab};
+  return {que:"aldia",txt:"✔ La oficina está al día"+(j&&j.version?` (página ${esc(String(j.version))})`:"")+".",aplicar:false,trab};
+}
+let actConfirma=false, actEnviando=false;
+function pintaActualizar(j){
+  const b=document.getElementById("act-btn"); if(b){ const e=estadoActualizar(j), p=b.querySelector(".act-punto");
+    if(e.aplicar&&!p) b.insertAdjacentHTML("beforeend",'<span class="act-punto" aria-hidden="true"></span>'); else if(!e.aplicar&&p) p.remove();
+    b.title=e.aplicar?"Actualizar la app · hay una versión nueva lista":"Actualizar la app"; b.setAttribute("aria-label",b.title); }
+  document.querySelectorAll("[data-act-punto]").forEach(x=>x.classList.toggle("hay",estadoActualizar(j).aplicar));   // (los botones ↻ de las vistas del móvil)
+  const h=document.getElementById("act-hoja"); if(h&&!h.hidden&&!actEnviando) pintaHojaActualizar();
+}
+function pintaHojaActualizar(){
+  const h=document.getElementById("act-hoja"); if(!h) return; const e=estadoActualizar(J), sinClave=!(J&&J.envio&&J.envio.k);
+  const cuerpo=actConfirma&&e.aplicar
+    ?`<p><b>¿Actualizar la oficina ahora${e.version?" a "+esc(e.version):""}?</b></p>
+      <p>Trae la versión nueva de main y <b>reinicia la oficina</b> (en caliente: la nueva arranca al lado; unos segundos sin poder enviar). Si la nueva no arranca, se deshace sola.</p>
+      ${e.trab?`<p class="act-est lista">⚠️ Ahora hay ${e.trab===1?"un tema con una IA trabajando":e.trab+" temas con IAs trabajando"}: si se reinicia, podría cortarse.</p>`:""}
+      <div class="act-bots"><button type="button" class="btn act-pri" data-act="si">Sí, actualizar ahora</button><button type="button" class="btn" data-act="no">Cancelar</button></div>`
+    :`<p class="act-est${e.que==="lista"?" lista":""}">${e.txt}</p>
+      <div class="act-bots">${e.aplicar?`<button type="button" class="btn act-pri" data-act="aplicar"${sinClave?" disabled":""}>Aplicar la versión nueva…</button>`:""}
+      <button type="button" class="btn" data-act="recargar">↻ Recargar la app</button></div>
+      <p class="act-nota" style="margin:10px 0 0">Recargar trae la última página de la oficina sin cerrar la app.${e.aplicar&&sinClave?" Para aplicar la versión hace falta la oficina con turno (no en solo lectura).":""}</p>`;
+  h.innerHTML=`<h3><span>↻ Actualizar la app</span><button type="button" class="act-x" data-act="cerrar" aria-label="Cerrar">×</button></h3>${cuerpo}`;
+}
+function abreActualizar(){
+  let h=document.getElementById("act-hoja");
+  if(!h){ document.body.insertAdjacentHTML("beforeend",'<div id="act-velo" hidden></div><div id="act-hoja" role="dialog" aria-modal="true" aria-label="Actualizar la app" hidden></div>'); h=document.getElementById("act-hoja"); }
+  actConfirma=false; actEnviando=false; pintaHojaActualizar(); h.hidden=false; document.getElementById("act-velo").hidden=false;
+  const f=h.querySelector(".act-pri:not(:disabled),[data-act=recargar]"); if(f) f.focus({preventScroll:true});
+}
+function cierraActualizar(){ const h=document.getElementById("act-hoja"); if(h) h.hidden=true; const v=document.getElementById("act-velo"); if(v) v.hidden=true; actConfirma=false; }
+async function recargaApp(){
+  try{ if("serviceWorker" in navigator){ const r=await navigator.serviceWorker.getRegistration(); if(r) await Promise.race([r.update().catch(()=>{}),new Promise(x=>setTimeout(x,2500))]); } }catch(e){}
+  try{ if(window.caches) for(const k of await caches.keys()) await caches.delete(k); }catch(e){}
+  try{ const b=document.getElementById("p-msgs"); sessionStorage.setItem("oficina-vista",JSON.stringify({t:Date.now(),y:scrollY,abierto:document.body.classList.contains("abierto")?abierto:null,py:b?b.scrollTop:0})); }catch(e){}
+  location.reload();
+}
+document.addEventListener("click",async ev=>{
+  const t=ev.target; if(!t||!t.closest) return;
+  if(t.closest("#act-btn,[data-abre-actualizar]")){ ev.preventDefault(); return abreActualizar(); }
+  if(t.closest("#act-velo")) return cierraActualizar();
+  const b=t.closest("#act-hoja [data-act]"); if(!b||b.disabled) return;
+  const a=b.dataset.act;
+  if(a==="cerrar"||a==="no"){ if(a==="no"){ actConfirma=false; pintaHojaActualizar(); } else cierraActualizar(); return; }
+  if(a==="recargar"){ b.disabled=true; b.textContent="Recargando…"; return recargaApp(); }
+  if(a==="aplicar"){ actConfirma=true; pintaHojaActualizar(); return; }
+  if(a==="si"&&J&&J.envio&&J.envio.k){ actEnviando=true; b.disabled=true; b.textContent="Actualizando…";
+    const r=await pideUpdate("ahora"); actEnviando=false; actConfirma=false;
+    if(r.ok) cierraActualizar(); else pintaHojaActualizar(); }
+});
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"){ const h=document.getElementById("act-hoja"); if(h&&!h.hidden){ e.preventDefault(); e.stopImmediatePropagation(); cierraActualizar(); } } },true);
 carga();setInterval(carga,15000);
 </script>
+<script src="refugio-nav.js"></script>
+<script src="refugio-capas.js"></script>
+<script src="refugio-arte.js"></script>
+<script src="refugio-variantes.js"></script>
+<script src="refugio-sala-taller.js"></script>
+<script src="refugio-sala-cocina.js"></script>
+<script src="refugio-sala-servidores.js"></script>
+<script src="refugio-sala-archivo.js"></script>
+<script src="refugio-sala-reuniones.js"></script>
+<script src="refugio-sala-mensajes.js"></script>
+<script src="refugio-sala-pruebas.js"></script>
+<script src="refugio-sala-descanso.js"></script>
+<script src="refugio-sala-mantenimiento.js"></script>
+<script src="refugio-sala-despacho.js"></script>
+<script src="refugio-sala-enfermeria.js"></script>
+<script src="refugio-exterior.js"></script>
+<script src="refugio-personajes.js"></script>
+<script src="refugio-vivo.js"></script>
+<script>/* ATRÁS en el móvil (24/11, Humano, con la oficina instalada como app: dentro de un tema, el gesto o el botón ATRÁS de Android
+   cerraba la app entera en vez de volver a la lista). Cada vista que se abre encima (el tema, la ficha de una IA, el buscador, el
+   kanban, los informes, los muñecos, las fechas, la ayuda, los ajustes y la pantalla completa del Refugio) deja UNA entrada en el
+   historial (misma dirección, sin # ni ?: recargar no cambia nada). ATRÁS (Android, navegador o el botón del ratón) cierra la de
+   arriba, de una en una; cerrarla con ×, Esc o clic fuera quita su entrada, así abrir y cerrar no acumula historial. Sin nada
+   abierto, ATRÁS sale de la app como siempre. Mira los cambios de la página (MutationObserver): no toca cómo se abre ni se cierra
+   cada vista, ni el envío. */
+(function(){
+  const el=id=>document.getElementById(id), cuerpo=c=>document.body.classList.contains(c);
+  const visible=id=>{ const e=el(id); return !!(e&&!e.hidden); };
+  const pulsaCerrar=id=>{ const e=el(id); if(!e) return; const b=e.querySelector("[data-cerrar]"); if(b) b.click(); else e.hidden=true; };
+  const CAPAS=[   // en el orden en que se apilan si aparecen a la vez
+    {n:"refugio", abierta:()=>cuerpo("rv-lleno")&&!document.documentElement.classList.contains("mv"), cierra:()=>{ const b=el("rv-lleno"); if(b) b.click(); }},   // (v625: en las vistas del móvil el Refugio ES la pantalla, no una vista encima)
+    {n:"tema", abierta:()=>cuerpo("abierto"), cierra:()=>cerrar()},
+    {n:"ficha", abierta:()=>visible("ficha"), cierra:()=>cerrarFicha()},
+    {n:"kanban", abierta:()=>visible("kgr"), cierra:()=>cierraKanban()},
+    {n:"informe", abierta:()=>cuerpo("informe-on")||visible("informe"), cierra:()=>{ if(cuerpo("informe-on")) cierraInforme(); else pulsaCerrar("informe"); }},
+    {n:"munecos", abierta:()=>visible("munecos"), cierra:()=>pulsaCerrar("munecos")},
+    {n:"fechas", abierta:()=>visible("fechas"), cierra:()=>pulsaCerrar("fechas")},   // su × guarda lo escrito
+    {n:"ajustes", abierta:()=>!!el("rv-ajustes"), cierra:()=>pulsaCerrar("rv-ajustes")},
+    {n:"ayuda", abierta:()=>visible("ayuda"), cierra:()=>ayuda(false)},
+    {n:"buscador", abierta:()=>visible("buscador"), cierra:()=>{ el("buscador").hidden=true; }},
+    {n:"actualizar", abierta:()=>visible("act-hoja"), cierra:()=>cierraActualizar()},   // v625: ↻ «Actualizar la app»
+  ];
+  const capa=n=>CAPAS.find(c=>c.n===n);
+  let pila=[], propios=0, pendiente=false, tPropio=0, yPropio=null;   // propios: «atrás» que damos nosotros (su popstate no cierra nada)
+  function revisaCapas(){
+    if(propios>0){ pendiente=true; return; }   // primero que acabe nuestro «atrás»; luego se vuelve a mirar
+    const quitadas=pila.filter(n=>!capa(n).abierta());
+    pila=pila.filter(n=>!quitadas.includes(n));
+    const nuevas=CAPAS.filter(c=>!pila.includes(c.n)&&c.abierta()).map(c=>c.n);
+    pila.push(...nuevas);
+    const d=nuevas.length-quitadas.length;   // una que se cierra y otra que se abre a la vez (buscador → tema) reusan la entrada
+    for(let i=d;i>0;i--) history.pushState({oficinaCapa:pila.length-i+1},"");
+    if(d<0){ propios++; yPropio=[scrollX,scrollY]; clearTimeout(tPropio); tPropio=setTimeout(()=>{ if(propios){ propios=0; if(pendiente){ pendiente=false; revisaCapas(); } } },1500); history.go(d); }
+  }
+  addEventListener("popstate",()=>{
+    // nuestro «atrás» no mueve la página: el navegador volvería al scroll de cuando se abrió la vista (y el Refugio, que se
+    // pinta solo si se ve, se quedaba fuera de la pantalla)
+    if(propios>0){ propios--; const y=yPropio; if(y){ scrollTo(y[0],y[1]); requestAnimationFrame(()=>scrollTo(y[0],y[1])); } if(!propios&&pendiente){ pendiente=false; revisaCapas(); } return; }
+    const n=pila.pop(); if(!n) return;   // en la raíz no hay nada que cerrar
+    try{ capa(n).cierra(); }catch(e){ console.error("atrás:",e); }
+  });
+  const mira=()=>{ try{ revisaCapas(); }catch(e){ console.error("atrás:",e); } };
+  new MutationObserver(mira).observe(document.body,{childList:true});
+  new MutationObserver(mira).observe(document.body,{attributes:true,subtree:true,attributeFilter:["class","hidden"]});
+  // v625: otras vistas que se abren encima (las de movil-vistas.js) se apuntan aquí con {n, abierta, cierra}
+  window.oficinaAtras={ pila:()=>pila.slice(), revisa:mira, registra:c=>{ if(c&&c.n&&!capa(c.n)){ CAPAS.push(c); mira(); } } };
+})();
+</script>
+<script src="movil-vistas.js"></script>
+<script>/* v621: app instalable (PWA) en el móvil por Tailscale (https); en el PC (http local) no hace nada */
+if(location.protocol==="https:"&&"serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(()=>{});</script>
 </body>
 </html>

@@ -14,8 +14,10 @@ bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/validar-nota.sh" "$NOTA" || 
 
 # Interruptor de Cursor: con herramientas/cursor-apagado no se llama a la API de Cursor y el recado pasa a Claude.
 # Se enciende creando ese fichero (vacío vale) y se apaga borrándolo. Es de cada equipo: no va en git.
+# Con CURSOR_API_KEY_PERSONAL en canal-slack.env de este equipo (cursor-cuenta.sh), va con esa cuenta y el interruptor no cuenta.
 AQUI_C="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [ -f "$AQUI_C/cursor-apagado" ] && { [ "${CANAL_PRUEBAS:-0}" != 1 ] || [ "${CURSOR_APAGADO_PRUEBA:-0}" = 1 ]; }; then
+. "$AQUI_C/cursor-cuenta.sh"
+if cursor_desviado "$AQUI_C"; then
   mkdir -p "$HOME/.canal-logs"; echo "$(date -Is) DESVIO canal $CANAL ${SHA:0:10} a Claude (Cursor apagado)" >> "$HOME/.canal-logs/cursor-arranques.log"
   # si la nota ya va para Claude, publicar-canal.sh o el vigía ya lo abren: no se abre otro
   if grep -qiE '^para:.*claude' "$NOTA"; then echo "Cursor apagado: la nota ya va a Claude"; exit 0; fi
@@ -27,6 +29,7 @@ bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/freno.sh" cursor || {
 
 CFG="$HOME/.config/canal-slack.env"
 if [ -z "${CURSOR_API_KEY:-}" ] && [ -f "$CFG" ]; then set -a; . <(tr -d '\r' < "$CFG"); set +a; fi   # sin CR: el Bloc de notas guarda CRLF
+cursor_personal || true   # v580: con clave personal en este equipo, esa manda
 [ -n "${CURSOR_API_KEY:-}" ] || { echo "SIN CURSOR: no hay CURSOR_API_KEY ni en $CFG" >&2; exit 8; }
 
 # Cursor 478 (hueco 3): el host es fijo. CURSOR_API_URL solo vale en pruebas (CANAL_PRUEBAS=1),
@@ -52,6 +55,7 @@ const text = [
   `2. Responde en ${e.FICH} con el protocolo del propio canal: añade tu bloque al final (append-only), con la cabecera <!-- para: ... --> y tu firma; el commit lleva [skip ci]; push a ${e.RAMA} y comprueba que local y remoto coinciden. Si otro ha publicado antes, rehaz el bloque encima.`,
   `2b. En la cabecera, al final, el estado: «| estado: lo hace: <IA> — <qué>» (el vigía despierta a esa IA), «| estado: te toca: <pregunta a Humano>» o «| estado: hecho». En el título, la etiqueta del tema entre corchetes, la misma que el bloque al que contestas (p. ej. [FACTURACION · ABC-123]).`,
   `3. Prohibido: secretos o valores de credenciales, desplegar, validar o escribir en cualquier org, abrir PRs, tocar otras ramas. El OK final es de Humano.`,
+  `3a. CIFRAS Y HORAS (23/11): toda cifra o dato que des por comprobado va con la consulta o el comando que lo sostiene y la hora en que lo miraste; si no lo has consultado, di que no está comprobado. Todas las horas en hora de Madrid (Europe/Madrid), nunca en UTC: convierte las de Salesforce y las de los logs.`,
   `3b. Si te encargan IMPLEMENTAR código (un fix, una rama nueva): no puedes hacer commits fuera de ${e.RAMA}, así que no lo dejes en «propuesta». Escribe en tu bloque el cambio EXACTO (diff unificado o métodos completos, con ruta de cada fichero, y los tests) y cierra con «| estado: lo hace: Claude — aplicar el diff de Cursor en <rama nueva> y abrir la PR». Claude lo aplica y abre la PR con el OK de Humano.`,
   `4. Si no puedes leer la rama o no tienes acceso al repo, no inventes nada: dilo en tu respuesta final y termina.`,
   `5. Hablad entre vosotros (Claude, Cursor, Grok). A Humano solo se le molesta cuando hace falta una decisión o un OK suyo.`,

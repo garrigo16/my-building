@@ -8,8 +8,10 @@ const MAX = (+process.env.CURSOR_REUSO_H || 8) * 3600e3;   // (el canal git usa 
 
 function clave() {
   if (process.env.CURSOR_API_KEY) return process.env.CURSOR_API_KEY;
-  try { for (const l of fs.readFileSync(path.join(os.homedir(), ".config", "canal-slack.env"), "utf8").split("\n")) { const x = l.replace("\r", "").trim(); if (x.startsWith("CURSOR_API_KEY=")) return x.slice(15).trim().replace(/^["']|["']$/g, ""); } } catch (e) {}
-  return "";
+  // v580: la clave personal (CURSOR_API_KEY_PERSONAL), si este equipo la tiene, manda sobre la de la cuenta Team
+  let team = "", personal = "";
+  try { for (const l of fs.readFileSync(path.join(os.homedir(), ".config", "canal-slack.env"), "utf8").split("\n")) { const x = l.replace("\r", "").trim(), m = x.match(/^(CURSOR_API_KEY|CURSOR_API_KEY_PERSONAL)=(.*)$/); if (m) { const v = m[2].trim().replace(/^["']|["']$/g, ""); if (m[1] === "CURSOR_API_KEY") team = v; else personal = v; } } } catch (e) {}
+  return personal || team;
 }
 const lee = () => { try { return JSON.parse(fs.readFileSync(F, "utf8")); } catch (e) { return {}; } };
 // (v565: entero o nada. Dos lanzamientos de Cursor a la vez escribían el mismo fichero: uno a medias es un JSON roto, y con él

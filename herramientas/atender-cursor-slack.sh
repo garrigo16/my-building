@@ -11,14 +11,18 @@ leer() { J="$J" K="$1" node -e 'const j=JSON.parse(require("fs").readFileSync(pr
 CH=$(leer channel); TS=$(leer ts); HILO=$(leer thread_ts); QUIEN=$(leer quien)
 RAWTXT=$(leer text)   # v157: para saber si Humano escribió también a Coo
 # Interruptor de Cursor: con herramientas/cursor-apagado no se llama a la API de Cursor; el encargo pasa a Claude (atender-slack.sh).
-if [ -f "$AQUI/cursor-apagado" ] && { [ "${CANAL_PRUEBAS:-0}" != 1 ] || [ "${CURSOR_APAGADO_PRUEBA:-0}" = 1 ]; }; then
+# Salvo que este equipo tenga CURSOR_API_KEY_PERSONAL (cursor-cuenta.sh): entonces Cursor va con esa cuenta.
+# El encargo pasa tal cual llegó (la marca de la oficina, el ID de Slack), nunca con permiso de escritura: un encargo para Cursor no lo trae.
+. "$AQUI/cursor-cuenta.sh"
+if cursor_desviado "$AQUI"; then
   echo "$(date -Is) DESVIO hilo $HILO a Claude (Cursor apagado)" >> "$HOME/.canal-logs/cursor-arranques.log"
-  J="$J" node -e 'const fs=require("fs"),f=process.env.J,j=JSON.parse(fs.readFileSync(f,"utf8"));j.text="[Encargo para Cursor que te pasa la oficina porque Cursor está apagado: hazlo tú y no se lo pases a Cursor.]\n"+String(j.text||"");fs.writeFileSync(f,JSON.stringify(j))' \
+  J="$J" node -e 'const fs=require("fs"),f=process.env.J,j=JSON.parse(fs.readFileSync(f,"utf8"));delete j.escritura;j.text="[Encargo para Cursor que te pasa la oficina porque Cursor está apagado: hazlo tú y no se lo pases a Cursor.]\n"+String(j.text||"");fs.writeFileSync(f,JSON.stringify(j))' \
     && exec bash "$AQUI/atender-slack.sh" "$J"
   echo "$(date -Is) no pude pasar el encargo a Claude (hilo $HILO)"; rm -f "$J"; exit 12
 fi
-rm -f "$J"
 TMP=$(mktemp -d); trap 'rm -rf "$TMP"' EXIT
+cp "$J" "$TMP/encargo.json" 2>/dev/null || true   # v599: por si Cursor no arranca y el encargo pasa a Claude
+rm -f "$J"
 responder() { printf '%s' "$1" > "$TMP/r.txt"; bash "$AQUI/responder-slack.sh" "$CH" "$HILO" "$TMP/r.txt" || true; }
 echo "$(date -Is) mención a Cursor de $QUIEN en $CH ($TS), hilo $HILO"
 
@@ -33,6 +37,7 @@ if [ "$QUIEN" != "Humano" ] && ! FRENO_POR=$(bash "$AQUI/freno.sh" cursor "$HILO
   fi
   exit 12
 fi
+cursor_personal || true   # v580: con clave personal en este equipo, esa manda
 [ -n "${CURSOR_API_KEY:-}" ] && [ -n "${SLACK_BOT_TOKEN:-}" ] || { echo "falta CURSOR_API_KEY o SLACK_BOT_TOKEN"; exit 8; }
 
 CH="$CH" HILO="$HILO" OUT="$TMP/hilo.json" node -e '
@@ -65,6 +70,7 @@ const text=[
  `1. Responde a lo que te piden en ese hilo. Si necesitas el código, el repo está clonado (rama del canal). Solo lectura: no hagas commits, push, PRs ni nada en ningún org de Salesforce.`,
  `1b. Si te encargan IMPLEMENTAR un cambio de código, no lo dejes en «propuesta»: escribe el cambio EXACTO (diff unificado o el método completo, con la ruta de cada fichero y los tests) y pasa el testigo a Claude, que es quien aplica, sube la rama y abre la PR con el OK de Humano: termina con [lo hace: Claude — aplicar el diff de Cursor en <rama nueva> y abrir la PR].`,
  `2. Nada de secretos ni valores de credenciales. Si propones el título de una PR: formato de OCA «LÍNEA | TICKET | Descripción» (p. ej. «INDUSTRIA | BDXN-401 | …», «TRANSVERSAL | PRJB-1296 | …»). Las PRs las abre Claude con abrir-pr.sh.`,
+ `2b. CIFRAS Y HORAS: toda cifra o dato que des por comprobado va con la consulta o el comando que lo sostiene y la hora en que lo miraste; si no lo has consultado, di que no está comprobado. Todas las horas en hora de Madrid (Europe/Madrid), nunca en UTC: convierte las de Salesforce y las de los logs.`,
  e.UNA==="1"
   ? `3. Humano os ha escrito a varios (Coo incluido) y quiere UNA sola respuesta, que le da Coo: tu respuesta FINAL NO va a Slack, se publica en el CANAL GIT como bloque para Coo. Escríbela en Markdown, en español, corta y sin relleno. Escribe solo el cuerpo: sin cabecera <!-- para: -->, sin título y sin envolverla en un bloque de código (la cabecera la pone el script). Última línea, la etiqueta de estado: [lo hace: <IA> — <qué>] si sigue otra IA, o [hecho]. Si no tienes nada que aportar, responde solo: NADA.`
   : e.POR_GIT==="1"
@@ -84,17 +90,30 @@ if [ -n "$REUSO" ]; then
   ID=${REUSO%%$'\t'*}; RUN0=${REUSO#*$'\t'}; CODE=200; JSON="{\"agent\":{\"id\":\"$ID\"}}"
   echo "Cursor: sigo con el agente $ID (follow-up, sin clonar)"
 fi
-[ -z "$REUSO" ] && for ESPERA in 20 60 0; do
+# v599 (bug 5): el 400 «Failed to verify existence of branch» es del proveedor del repositorio y pasa solo: entra en los mismos 3 intentos
+[ -z "$REUSO" ] && for ESPERA in ${CURSOR_ESPERAS:-20 60 0}; do
   RESP=$(curl -sS -m 30 -K "$CCFG" -w '\n%{http_code}' -H 'Content-Type: application/json' --data-binary "@$TMP/body.json" "$API" 2>"$TMP/curl.err" || true)
   CODE=${RESP##*$'\n'}; JSON=${RESP%$'\n'*}; [ -s "$TMP/curl.err" ] && JSON="$JSON $(tr '\n' ' ' < "$TMP/curl.err")"
-  case "$CODE" in 5*|000|'') [ "$ESPERA" -gt 0 ] && { echo "API de Cursor http ${CODE:-?}: reintento en $ESPERA s"; sleep "$ESPERA"; continue; } ;; esac
+  case "$CODE" in 5*|000|'') [ "$ESPERA" -gt 0 ] && { echo "API de Cursor http ${CODE:-?}: reintento en $ESPERA s"; sleep "$ESPERA"; continue; } ;;
+    400) printf '%s' "$JSON" | grep -qi 'failed to verify existence of branch' && [ "$ESPERA" -gt 0 ] && { echo "Cursor no ve la rama: reintento en $ESPERA s"; sleep "$ESPERA"; continue; } ;; esac
   break
 done
 ID=$(JSON="$JSON" node -e 'try{const j=JSON.parse(process.env.JSON);process.stdout.write((j.agent&&j.agent.id)||j.id||"")}catch(x){}')
 if [ "${CODE:0:1}" != "2" ] || [ -z "$ID" ]; then
   echo "Cursor NO lanzado: http ${CODE:-?} $(printf '%s' "$JSON" | tr -d '\n' | cut -c1-200)"
   echo "$(date -Is) NO hilo $HILO http ${CODE:-?} $(printf '%s' "$JSON" | tr -d '\n' | cut -c1-160)" >> "$HOME/.canal-logs/cursor-arranques.log"
-  responder "*Cursor no ha arrancado (la API no responde, http ${CODE:-?}, 3 intentos).* Si corre prisa, menciónalo a mano en su app."
+  # v599 (bug 5): el motivo real y, si se puede, el encargo a Claude por la vía de cursor-apagado. Solo con los campos del mensaje (sin
+  # marcas de escritura) y con una primera línea que no es un OK: de este desvío no sale ningún permiso para un org.
+  MOTIVO=$(CURSOR_INFO="http ${CODE:-?} $(printf '%s' "$JSON" | tr -d '\n' | cut -c1-300)" node "$AQUI/cursor-motivo.js" 2>/dev/null)
+  [ -n "$MOTIVO" ] || MOTIVO="la API de Cursor ha fallado (http ${CODE:-?})"
+  JC=$(mktemp --suffix=.json)
+  if [ -f "$AQUI/atender-slack.sh" ] && J0="$TMP/encargo.json" JC="$JC" MOTIVO="$MOTIVO" node -e 'const fs=require("fs"),e=process.env,j=JSON.parse(fs.readFileSync(e.J0,"utf8"));fs.writeFileSync(e.JC,JSON.stringify({text:`[Encargo para Cursor que te pasa la oficina porque Cursor no ha podido arrancar (${e.MOTIVO}): hazlo tú, sin escribir en ningún org, y no se lo pases a Cursor.]\n${String(j.text||"")}`,channel:j.channel,ts:j.ts,thread_ts:j.thread_ts,quien:j.quien,...(j.oficina===true?{oficina:true}:{}),...(j.autor_id?{autor_id:j.autor_id}:{}),...(j.app_id?{app_id:j.app_id}:{})}))' 2>/dev/null; then
+    echo "$(date -Is) DESVIO hilo $HILO a Claude (Cursor no arranca: $MOTIVO)" >> "$HOME/.canal-logs/cursor-arranques.log"
+    responder "*Cursor no ha arrancado: $MOTIVO.* El encargo pasa a Claude, sin escribir en ningún org."
+    bash "$AQUI/atender-slack.sh" "$JC" || echo "Claude no ha podido con el encargo de Cursor (rc $?)"
+  else
+    rm -f "$JC"; responder "*Cursor no ha arrancado: $MOTIVO.* Si corre prisa, menciónalo a mano en su app."
+  fi
   exit 10
 fi
 echo "$(date -Is) SI hilo $HILO agente $ID${REUSO:+ (follow-up)}" >> "$HOME/.canal-logs/cursor-arranques.log"

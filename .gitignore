@@ -19,3 +19,8 @@ oficina/Microsoft/
 
 # interruptor de Cursor: es de cada equipo (herramientas/cursor-apagado; ver README.md)
 herramientas/cursor-apagado
+# interruptor de Grok Bot (Coo y Grok): es de cada equipo
+herramientas/grok-apagado
+
+# la app de PC se compila en cada equipo (oficina/app-pc/construir.ps1)
+oficina/app-pc/Oficina.exe

@@ -22,7 +22,7 @@ module.exports = async ({ prueba, igual, casa, C, T, setAhora }) => {
     const a = ver("11:00", [hilo(toca)], { apuntes: pausa(T("11:00") + 86400e3) }), h = a.hilos[0];
     igual([h.caja, h.estado, h.cajaReal, h.estadoReal], ["pausa", "pausa", "toca", "humano"], "en pausa, sin perder la caja original");
     igual([a.deTi.length, a.hilos.filter((x) => x.caja === "toca").length, a.hilos.filter((x) => x.estado === "humano").length, h.pideOk, h.opciones, h.llevar], [0, 0, 0, null, [], null], "ni deTi, ni contadores, ni pregunta");
-    casa(h.motivo, /^⏸ Lo pausaste tú hasta las /, "y dice por qué");
+    casa(h.motivo, /^⏸ Lo pausaste tú hasta mañana a las 11:00$/, "y dice por qué, con el día (v618: «hasta las 11:00» parecía de hoy)");
   });
   await prueba("v577: pausa sin fecha de fin (hasta null): sigue en pausa hasta que se reanude", () => {
     const h = ver("11:00", [hilo(toca)], { apuntes: pausa(null) }).hilos[0];

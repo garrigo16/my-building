@@ -17,7 +17,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     const sl = (p) => p.replace(/\\/g, "/");
     try {
       for (const d of [H, FALSOS, path.join(HOME, ".config"), path.join(HOME, ".canal-logs")]) fs.mkdirSync(d, { recursive: true });
-      for (const s of ["lanzar-cursor.sh", "validar-nota.sh"]) fs.copyFileSync(path.join(HERR, s), path.join(H, s));
+      for (const s of ["lanzar-cursor.sh", "validar-nota.sh", "cursor-cuenta.sh"]) fs.copyFileSync(path.join(HERR, s), path.join(H, s));
       const esp = sl(path.join(T, "esperar.txt"));
       fs.writeFileSync(path.join(H, "freno.sh"), "#!/usr/bin/env bash\nexit ${FRENO_RC:-0}\n");
       fs.writeFileSync(path.join(H, "esperar-cursor.sh"), `#!/usr/bin/env bash\necho "$1 $2 $3" >> '${esp}'\n`);
@@ -30,7 +30,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       let pantalla = "";
       const lanza = (extra = {}, n = BUENA) => new Promise((res) => { fs.writeFileSync(nota, n); let out = "", err = "";
         const p = spawn("bash", [path.join(H, "lanzar-cursor.sh"), "principal", nota, "a".repeat(40), "b".repeat(40)], { windowsHide: true,
-          env: { ...process.env, HOME, CURSOR_API_KEY: "", CANAL_PRUEBAS: "1", CURSOR_API_URL: `http://127.0.0.1:${srv.address().port}/v1/agents`, CURSOR_MODELO: "", FRENO_RC: "", ...extra } });
+          env: { ...process.env, HOME, CURSOR_API_KEY: "", CURSOR_API_KEY_PERSONAL: "", CANAL_PRUEBAS: "1", CURSOR_API_URL: `http://127.0.0.1:${srv.address().port}/v1/agents`, CURSOR_MODELO: "", FRENO_RC: "", ...extra } });
         p.stdout.on("data", (x) => out += x); p.stderr.on("data", (x) => err += x); p.on("exit", (rc) => { pantalla += out + err; res({ rc, out, err }); }); });
       const leer = (f) => { try { return fs.readFileSync(f, "utf8"); } catch (e) { return ""; } };
 

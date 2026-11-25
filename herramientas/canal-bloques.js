@@ -106,7 +106,12 @@ const PIDE_J = /DECISI[OÓ]N HUMANO|OK DE ENV[IÍ]O PENDIENTE DE HUMANO|elige Hu
 
 function parse(b) {
   const c = cabecera(b);
-  const tit = (b.split("\n").find((l) => /^#{2,3}\s/.test(l)) || "").replace(/^#+\s*/, "").trim();
+  // v590 (informe 23/11, punto 4): un título «# » en la PRIMERA línea del bloque también es su título (más abajo sería un comentario
+  // de código). La CLAVE sigue saliendo solo de «##»/«###»: si cambiara, las marcas del vigía y del guardián dejarían de casar y los
+  // bloques viejos parecerían nuevos.
+  const titClave = (b.split("\n").find((l) => /^#{2,3}\s/.test(l)) || "").replace(/^#+\s*/, "").trim();
+  const primera = b.replace(/^<!--.*?-->\n?/, "").split("\n").find((l) => l.trim()) || "";
+  const tit = titClave || (/^#\s+\S/.test(primera) ? primera.replace(/^#\s+/, "").trim() : "");
   const AUTOR = /^(?:\[?\s*(?:\d+\s*·\s*)?)(Claude|Cursor|Coo|Codex|Grok|Criba)\b/i, BIEN = ["Claude", "Cursor", "Coo", "Codex", "Grok", "Criba"];
   const aut = (tit.match(AUTOR) || [])[1] || (String(c.id || "").trim().match(AUTOR) || [])[1] || "";
   const de = aut ? BIEN.find((x) => x.toLowerCase() === aut.toLowerCase()) : "";
@@ -115,7 +120,13 @@ function parse(b) {
     tit, de, etiquetas: etiquetasDe(tit), cuerpo,
     estado: estadoDe([c.estado, ...String(c._).split("|").filter((f) => /^\s*(te toca|espera)\s*:/i.test(f))].filter(Boolean).join("; ")) };
   x.tag = x.etiquetas[0] || "";
-  x.clave = (x.id ? "id:" + x.id + "|" : "") + "tit:" + tit.slice(0, 120);
+  // v582 (23/11, «Entre IAs»: «Claude espera a Cursor · CL-043» 95 min, contestado por «Coo -676 · Cursor/Coo»): un bloque de Coo
+  // firmado «Cursor/Coo» en el título hace el cruce que se pidió a Cursor; también cuenta como respuesta de Cursor
+  x.tambien = de === "Coo" && /\bCursor\s*\/\s*Coo\b(?!rdinador)/i.test(tit) ? ["Cursor"] : [];
+  // v582: el hilo de Slack que copia un bloque «[SLACK→CANAL]» («Hilo de Slack: https://…/p1795427460506759»)
+  x.slackHilo = (cuerpo.slice(0, 400).match(/Hilo de Slack:\s*<?(https?:\/\/\S+?\/p\d+)/i) || [])[1] || "";
+  x.clave = (x.id ? "id:" + x.id + "|" : "") + "tit:" + titClave.slice(0, 120);
+  x.titUno = !titClave && !!tit;   // v590
   x.pideIA = pideIADe(x);
   x.pideHumanoTexto = x.estado ? (!!x.estado.toca || PREGUNTA_J.test(b)) : PIDE_J.test(b);
   return x;
@@ -157,7 +168,7 @@ function contestado(bs, i, ia) {
   const temas = b.etiquetas.length ? null : temasDe(b);
   const aQue = respondeADe(b);
   for (let j = i + 1; j < bs.length; j++) {
-    const o = bs[j]; if (o.de !== ia) continue;
+    const o = bs[j]; if (o.de !== ia && !(o.tambien || []).includes(ia)) continue;   // v582: «Cursor/Coo» vale por Cursor
     const texto = o.respondeA + "\n" + o.tit + "\n" + o.cuerpo.slice(0, 1500);
     if (idTxt && texto.includes(idTxt)) return true;
     if (aQue.some((k) => citaId(o.respondeA, k))) return true;
@@ -205,6 +216,9 @@ function leerLista(raws) {
     const sinRespuesta = b.retenido ? [] : b.pideIA.filter((ia) => !contestado(bs, i, ia));
     b.superado = !!b.de && b.etiquetas.length > 0 && bs.slice(i + 1).some((o) => o.de === b.de && comparten(b.etiquetas, o.etiquetas));
     if (!b.superado && b.de && b.id) b.superado = bs.slice(i + 1).some((o) => o.de === b.de && citaId(o.respondeA, b.id));
+    // v582 (23/11, «Cursor espera a Claude · 10:55 · Respuesta a Coo «URGENCIA CRITICA»» 77 min): Claude contestó al de las 11:13 del
+    // MISMO hilo de Slack. Un bloque posterior del mismo autor que copia el mismo hilo de Slack es el que dice qué falta ahora
+    if (!b.superado && b.de && b.slackHilo) b.superado = bs.slice(i + 1).some((o) => o.de === b.de && o.slackHilo === b.slackHilo);
     b.faltan = b.superado ? [] : sinRespuesta;
     b.pideHumano = b.pideHumanoTexto && !sinRespuesta.length && !b.retenido;
   });
@@ -226,5 +240,38 @@ function leerLista(raws) {
 }
 const REMITE = /\bpregunta (?:ya )?(?:en|hecha en) (?:Slack|el canal|el hilo)\b|\bno (?:la )?repite\b|\ben Slack\s*(?:\([^)]*\))?\s*$|^\s*(?:el\s+)?OK\b[^?¿]{0,40}$/i;
 
-module.exports = { partir, cabecera, paraDe, etiquetasDe, estadoDe, pideIADe, parse, contestado, leer, leerLista, mismaEtiqueta, comparten, GENERICAS, IAS,
+// v591: retención genérica. ~/.canal-logs/retenidos.txt, una línea por tema: «<ts del hilo> — <motivo>» (también vale « - »). Lo que falte
+// o no tenga esa forma no retiene nada. Un tema retenido no lo despierta ninguna vía automática: espera a Humano.
+function retenidosDe(texto) {
+  const o = new Map();
+  for (const l of String(texto || "").replace(/^\uFEFF/, "").split(/\r?\n/)) {
+    const m = l.trim().match(/^(\d{9,}\.\d{6})\s+[—-]\s+(\S.*)$/);
+    if (m) o.set(m[1], { motivo: m[2].trim().slice(0, 200) });
+  }
+  return o;
+}
+function leeRetenidos(logs) {
+  const fs = require("fs"), path = require("path"), f = path.join(logs, "retenidos.txt");
+  try { const o = retenidosDe(fs.readFileSync(f, "utf8")), t = fs.statSync(f).mtimeMs; for (const x of o.values()) x.t = t; return o; } catch (e) { return new Map(); }
+}
+function hilosDeBloque(b) {
+  const t = `${b.tit || ""} ${String(b.cuerpo || "").slice(0, 400)} ${b.slackHilo || ""}`, o = new Set();
+  for (const m of t.matchAll(/hilo (?:de )?Slack:?\s*(\d{9,}\.\d{6})/gi)) o.add(m[1]);
+  for (const m of t.matchAll(/\/p(\d{10})(\d{6})\b/g)) o.add(`${m[1]}.${m[2]}`);
+  return o;
+}
+// la retención de ahora: el fichero y los ids de bloques que la oficina ha ligado a esos temas (temas-sin-dueno.json)
+function retencion(logs) {
+  const hilos = leeRetenidos(logs); let ids = new Set();
+  if (hilos.size) try { ids = new Set(JSON.parse(require("fs").readFileSync(require("path").join(logs, "temas-sin-dueno.json"), "utf8")).retenidosIds || []); } catch (e) {}
+  return { hilos, ids, es: (b) => !!hilos.size && ((!!b.id && ids.has(b.id)) || [...hilosDeBloque(b)].some((x) => hilos.has(x))) };
+}
+
+module.exports = { retenidosDe, leeRetenidos, hilosDeBloque, retencion, partir, cabecera, paraDe, etiquetasDe, estadoDe, pideIADe, parse, contestado, leer, leerLista, mismaEtiqueta, comparten, GENERICAS, IAS,
   citaId, aliasDe, ligados, RETIENE };   // v398
+
+// v591: node canal-bloques.js --retenidos <logs> < canal: ids de los bloques de temas retenidos (para vigia-pkf-timbre.sh)
+if (require.main === module && process.argv[2] === "--retenidos") {
+  const r = retencion(process.argv[3] || ""); let t = ""; try { t = require("fs").readFileSync(0, "utf8"); } catch (e) {}
+  for (const x of partir(t)) { const b = parse(x); if (b.id && r.es(b)) console.log(b.id); }
+}

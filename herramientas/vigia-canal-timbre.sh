@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+#   1. fuera de lunes-viernes 8:00-20:00 sin Humano activo (v592, humano-activo.js), o si el turno es de otro equipo, no hace nada;
 set -uo pipefail
 _cfg="$(dirname "${BASH_SOURCE[0]}")/config.sh"; [ -f "$_cfg" ] && . "$_cfg"   # identidad: config.local.json (ver config.js)
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -12,7 +13,14 @@ log(){ if [ $SECO = 1 ]; then echo "$*"; else echo "$(date '+%Y-%m-%d %H:%M:%S')
 
 # 1) horario (hora local del equipo)
 D=$(date +%u); H=$((10#$(date +%H)))
-if [ $SECO = 0 ] && [ $YA = 0 ] && { [ "$D" -gt 5 ] || [ "$H" -lt 8 ] || [ "$H" -ge 20 ]; }; then exit 0; fi
+[ "${CANAL_PRUEBAS:-}" = 1 ] && [ -n "${VIGIA_DIA_HORA:-}" ] && { D=${VIGIA_DIA_HORA% *}; H=${VIGIA_DIA_HORA#* }; }
+if [ $SECO = 0 ] && [ $YA = 0 ] && { [ "$D" -gt 5 ] || [ "$H" -lt 8 ] || [ "$H" -ge 20 ]; }; then
+  # v592: fuera de horario solo sigue con Humano activo. Lo acumulado lo filtran las marcas de siempre, como a las 08:00.
+  SJ=$(timeout 20 node "$AQUI/humano-activo.js" --puede --logs "$L" 2>/dev/null); RJ=$?
+  FJ="$E/vigia-senal-humano.txt"
+  if [ "$SJ" != "$(cat "$FJ" 2>/dev/null)" ]; then [ -n "$SJ" ] && log "señal de Humano $SJ: cuenta como sin actividad"; printf '%s' "$SJ" > "$FJ"; fi
+  [ "$RJ" -eq 0 ] || exit 0
+fi
 
 # 2) turno: solo vigila el equipo que atiende Slack (si no, los dos abrirían un Claude por el mismo bloque)
 EQF="$HOME/.config/oficina-equipo.txt"
@@ -35,10 +43,12 @@ if [ $SECO = 0 ] && [ -s "$EQF" ]; then
   fi
 fi
 
-# 3) cerrojo: si una pasada se alarga, la siguiente no se pisa con ella (uno colgado de más de 30 min se quita)
+# 3) cerrojo: si una pasada se alarga, la siguiente no se pisa con ella. Con los topes de abajo una pasada no llega a 12 min,
+#    así que uno de 14 min o más es de una pasada muerta y lo quita la pasada siguiente. Y se apunta.
 CER="$L/vigia-canal.cerrojo"
 if ! mkdir "$CER" 2>/dev/null; then
-  if [ -n "$(find "$CER" -maxdepth 0 -mmin +30 2>/dev/null)" ]; then rmdir "$CER" 2>/dev/null; mkdir "$CER" 2>/dev/null || exit 0; else exit 0; fi
+  if [ -n "$(find "$CER" -maxdepth 0 -mmin +13 2>/dev/null)" ]; then log "cerrojo de una pasada muerta: lo quito"; rmdir "$CER" 2>/dev/null; mkdir "$CER" 2>/dev/null || exit 0
+  else log "otra pasada tiene el cerrojo: esta no mira"; exit 0; fi
 fi
 trap 'rmdir "$CER" 2>/dev/null' EXIT
 
@@ -57,7 +67,7 @@ vigila_principal(){
     && git -C "$WTP" show "$LIM:$FP" > "$D/lim" 2>/dev/null || { log "principal: no puedo leer el canal"; rm -rf "$D"; return 0; }
   local ARGS=(--canal principal --tip "$D/tip" --base "$D/base" --lim "$D/lim" --sha "$SHAP" --desde "$BASE" --estado "$E" --base-min "$BMIN")
   [ $SECO = 1 ] && ARGS+=(--seco)
-  local OUTP; OUTP=$(timeout 300 node "$AQUI/canal-pendientes.js" "${ARGS[@]}" 2>&1); local RCP=$?
+  local OUTP; OUTP=$(timeout "${VIGIA_TOPE_PASADA:-300}" node "$AQUI/canal-pendientes.js" "${ARGS[@]}" 2>&1); local RCP=$?
   [ -n "$OUTP" ] && printf '%s\n' "$OUTP" | while IFS= read -r l; do log "principal: $l"; done
   [ $RCP -ne 0 ] && log "principal: canal-pendientes.js rc=$RCP"
   [ $SECO = 0 ] && [ $RCP -eq 0 ] && echo "$SHAP" > "$SP"
@@ -105,9 +115,16 @@ if [ -z "$NUEVOS" ]; then
   exit 0
 fi
 
+# v591: lo de un tema retenido (~/.canal-logs/retenidos.txt) ni abre Claude ni va al timbre; se apunta como visto
+NUEVOS_ANTES=$NUEVOS
+if [ -s "$L/retenidos.txt" ]; then
+  RF=$(mktemp); git show "$REF:$FICH" 2>/dev/null | node "$AQUI/canal-bloques.js" --retenidos "$L" > "$RF" 2>/dev/null
+  [ -s "$RF" ] && NUEVOS=$(printf '%s\n' "$NUEVOS" | tr -d '\r' | awk -F'\t' 'NR==FNR { sub(/\r$/, ""); c[$0]=1; next } $1 != "" && !($1 in c)' "$RF" -)
+  rm -f "$RF"
+fi
 ES_CONF='tolower($3) ~ /^(conforme|confirmacion|confirmación)$/ && $4 == "limpio"'
 CONF=$(printf '%s\n' "$NUEVOS" | awk -F'\t' "\$1 != \"\" && ($ES_CONF)")
-NUEVOS_TODOS=$NUEVOS
+NUEVOS_TODOS=$NUEVOS_ANTES
 NUEVOS=$(printf '%s\n' "$NUEVOS" | awk -F'\t' "\$1 != \"\" && !($ES_CONF)")
 contestados(){
   git show "$REF:$FICH" 2>/dev/null | tr -d '\r' | awk -F'|' '
@@ -120,7 +137,8 @@ contestados(){
     END { for (k=1; k<=np; k++) if ((pc[k] in au) && au[pc[k]] != pq[k]) print pc[k] }' | sort -u
 }
 CF=$(mktemp); contestados > "$CF"
-NUEVOS=$(printf '%s\n' "$NUEVOS" | awk -F'\t' 'NR==FNR { c[$0]=1; next } $1 != "" && !($1 in c)' "$CF" -)
+# v595: solo con algo contestado. Con $CF vacío, NR==FNR también vale para la entrada, NUEVOS se vaciaba y los bloques se daban por vistos sin despertar a nadie
+[ -s "$CF" ] && NUEVOS=$(printf '%s\n' "$NUEVOS" | awk -F'\t' 'NR==FNR { c[$0]=1; next } $1 != "" && !($1 in c)' "$CF" -)
 rm -f "$CF"
 if [ -n "$CONF" ]; then
   NC=$(mktemp)
@@ -131,7 +149,7 @@ if [ -n "$CONF" ]; then
   if [ $SECO = 1 ]; then echo "CONFORME sin abrir Claude; timbre con esta nota:"; cat "$NC"
   else
     log "CONFORME (sin Claude): $QUE (sha ${SHA:0:10})"
-    bash "$AQUI/timbre.sh" "${CANAL2_NOMBRE:-proyecto}" "$NC" "$SHA" >/dev/null 2>>"$LOG" || log "timbre falló (rc=$?)"
+    timeout 60 bash "$AQUI/timbre.sh" "${CANAL2_NOMBRE:-proyecto}" "$NC" "$SHA" >/dev/null 2>>"$LOG" || log "timbre falló (rc=$?)"
   fi
   rm -f "$NC"
 fi
@@ -151,11 +169,11 @@ EOF
 if [ $SECO = 1 ]; then echo "AVISARÍA y abriría un Claude con esta nota:"; cat "$NOTA"; rm -f "$NOTA"; exit 0; fi
 
 log "NUEVO: $RESUMEN (sha ${SHA:0:10})"
-bash "$AQUI/timbre.sh" "${CANAL2_NOMBRE:-proyecto}" "$NOTA" "$SHA" >/dev/null 2>>"$LOG" || log "timbre falló (rc=$?)"
-OUT=$(bash "$AQUI/lanzar-claude.sh" "${CANAL2_NOMBRE:-proyecto}" "$NOTA" "$SHA" "$DESDE" 2>&1); RC=$?
+timeout 60 bash "$AQUI/timbre.sh" "${CANAL2_NOMBRE:-proyecto}" "$NOTA" "$SHA" >/dev/null 2>>"$LOG" || log "timbre falló (rc=$?)"
+OUT=$(timeout 120 bash "$AQUI/lanzar-claude.sh" "${CANAL2_NOMBRE:-proyecto}" "$NOTA" "$SHA" "$DESDE" 2>&1); RC=$?
 log "lanzar-claude rc=$RC: $(printf '%s' "$OUT" | tail -1)"
 if [ $RC -ne 0 ]; then
-  bash "$AQUI/avisar-humano.sh" "Bloque nuevo en el segundo canal ($RESUMEN) y no he podido abrir Claude (código $RC). Míralo tú o abre Claude a mano." 2>>"$LOG" || true
+  timeout 60 bash "$AQUI/avisar-humano.sh" "Bloque nuevo en el segundo canal ($RESUMEN) y no he podido abrir Claude (código $RC). Míralo tú o abre Claude a mano." 2>>"$LOG" || true
 fi
 # Se apuntan como vistos aunque falle el Claude: si no, avisaría cada 15 minutos por lo mismo.
 printf '%s\n' "$NUEVOS_TODOS" | cut -f1 >> "$VISTOS"; echo "$SHA" > "$SHAF"

@@ -1,0 +1,46 @@
+<!doctype html>
+<!-- espera.html - v622: lo que enseña la app de PC (Oficina.exe) cuando la oficina no responde en 127.0.0.1:<puerto>.
+     Solo mira si ya contesta (cada 3 s) y, en cuanto contesta, se cambia sola a la oficina. No lanza ni reinicia nada. -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Oficina</title>
+<style>
+  :root { --fondo:#f6f5f2; --texto:#1f2328; --suave:#6b6f76; --borde:#e2e0da; --aviso:#b45309; }
+  @media (prefers-color-scheme: dark) { :root { --fondo:#1b1c1f; --texto:#e8e6e3; --suave:#9a9ea6; --borde:#2c2e33; --aviso:#f59e0b; } }
+  html, body { height:100%; margin:0; }
+  body { background:var(--fondo); color:var(--texto); font:15px/1.5 "Segoe UI", system-ui, sans-serif; display:grid; place-items:center; }
+  .caja { max-width:460px; padding:28px 32px; border:1px solid var(--borde); border-radius:14px; }
+  h1 { font-size:19px; margin:0 0 8px; color:var(--aviso); }
+  p { margin:6px 0; } .suave { color:var(--suave); font-size:13px; }
+  code { font-family: Consolas, monospace; }
+</style>
+</head>
+<body>
+<div class="caja">
+  <h1>La oficina no responde</h1>
+  <p>No contesta en <code id="dir">127.0.0.1</code>. Puede estar arrancando o reiniciándose (suele tardar menos de un minuto).</p>
+  <p>Reintento cada 3 segundos y en cuanto conteste se abre sola aquí. No hace falta cerrar esta ventana.</p>
+  <p class="suave" id="estado">Comprobando…</p>
+</div>
+<script>
+  "use strict";
+  var p = parseInt(new URLSearchParams(location.search).get("puerto"), 10);
+  if (!(p > 0 && p < 65536)) p = 4317;
+  var base = "http://127.0.0.1:" + p + "/", intentos = 0, desde = new Date(), ya = false;
+  document.getElementById("dir").textContent = "127.0.0.1:" + p;
+  function abre() { if (ya) return; ya = true; document.getElementById("estado").textContent = "Contesta: abriendo la oficina…"; location.replace(base); }
+  function prueba() {
+    intentos++;
+    var hh = desde.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+    document.getElementById("estado").textContent = "Sin respuesta desde las " + hh + " · intento " + intentos + " · reintento en 3 s";
+    // dos formas de mirar (desde file:// a 127.0.0.1): el icono de la oficina como imagen y un fetch opaco; vale cualquiera
+    var img = new Image(); img.onload = abre; img.src = base + "icono-192.png?t=" + Date.now();
+    try { fetch(base + "?t=" + Date.now(), { mode: "no-cors", cache: "no-store" }).then(abre, function () {}); } catch (e) {}
+    setTimeout(function () { if (!ya) prueba(); }, 3000);
+  }
+  prueba();
+</script>
+</body>
+</html>

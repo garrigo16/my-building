@@ -5,12 +5,12 @@ CH=${1:?channel}; HILO=${2:?thread_ts}; QUIEN=${3:-una IA}; TS=${4:-$HILO}; VARI
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CFG="$HOME/.config/canal-slack.env"; set -a; . <(tr -d '\r' < "$CFG"); set +a
 LOGF="$HOME/.canal-logs/avisar-coo.log"
-# Interruptor de Cursor: la routine de Coo gasta la misma cuenta. Con herramientas/cursor-apagado no se llama al webhook:
-# el encargo pasa a Claude, desacoplado porque quien avisa no espera.
-if [ -f "$AQUI/cursor-apagado" ] && { [ "${CANAL_PRUEBAS:-0}" != 1 ] || [ "${CURSOR_APAGADO_PRUEBA:-0}" = 1 ]; }; then
-  mkdir -p "$HOME/.canal-logs"; echo "$(date -Is) DESVIO a Claude (Coo apagado con Cursor): hilo $HILO, de $QUIEN" >> "$LOGF"
+# Interruptor de Grok Bot: Coo va por Grok Bot y comparte interruptor con Grok (herramientas/grok-apagado). Con él no se llama al
+# webhook: el encargo pasa a Claude, desacoplado porque quien avisa no espera. cursor-apagado ya no lo para.
+if [ -f "$AQUI/grok-apagado" ] && { [ "${CANAL_PRUEBAS:-0}" != 1 ] || [ "${GROK_APAGADO_PRUEBA:-0}" = 1 ]; }; then
+  mkdir -p "$HOME/.canal-logs"; echo "$(date -Is) DESVIO a Claude (Coo apagado con Grok): hilo $HILO, de $QUIEN" >> "$LOGF"
   F=$(mktemp --suffix=.json)
-  CH="$CH" HILO="$HILO" TS="$TS" Q="$QUIEN" F="$F" node -e 'const e=process.env;const humano=e.Q==="Humano";require("fs").writeFileSync(e.F,JSON.stringify({text:"[Encargo para Coo que te pasa la oficina porque Coo está apagado con Cursor. Lo pide: "+e.Q+". Lee el hilo"+(/canal git/.test(e.Q)?" y el último bloque del canal git dirigido a Coo":"")+" y hazlo tú; no se lo pases a Coo, Grok ni Cursor.]",channel:e.CH,ts:e.TS,thread_ts:e.HILO,quien:humano?"Humano":"Coo"}))' || { rm -f "$F"; exit 12; }
+  CH="$CH" HILO="$HILO" TS="$TS" Q="$QUIEN" F="$F" node -e 'const e=process.env;const humano=e.Q==="Humano";require("fs").writeFileSync(e.F,JSON.stringify({text:"[Encargo para Coo que te pasa la oficina porque Coo está apagado. Lo pide: "+e.Q+". Lee el hilo"+(/canal git/.test(e.Q)?" y el último bloque del canal git dirigido a Coo":"")+" y hazlo tú; no se lo pases a Coo, Grok ni Cursor.]",channel:e.CH,ts:e.TS,thread_ts:e.HILO,quien:humano?"Humano":"Coo"}))' || { rm -f "$F"; exit 12; }
   nohup bash "$AQUI/atender-slack.sh" "$F" >/dev/null 2>&1 &
   disown 2>/dev/null || true
   exit 0

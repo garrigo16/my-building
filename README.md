@@ -85,7 +85,8 @@ Hecho sobre todos los ficheros del repo, antes del primer commit.
 
 ## Pruebas
 
-`node oficina/tests/todo.js` → **77 bien, 0 mal** (30 ficheros) (≈ 5 min). Con un `config.local.json` puesto da lo mismo: las
+`node oficina/tests/todo.js` → **0 mal**, unos 350 casos (≈ 40 min: las del Refugio y del móvil abren Edge o Chrome headless con una
+oficina falsa; sin navegador, esas se saltan con un aviso). Con un `config.local.json` puesto da lo mismo: las
 pruebas no leen la config del equipo.
 
 Las pruebas con casos completos de la oficina (varios cientos) **no están aquí**: se hicieron con conversaciones de trabajo y

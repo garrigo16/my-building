@@ -1,0 +1,318 @@
+// movil-vistas.js - v625: las tres VISTAS DEL MÓVIL, de producción (del prototipo v623: rama worktree-agent-a85ebeaaa3fd251e2).
+// Humano (24/11): «todo este relleno fuera; el objetivo es que esté mi edificio de IAs, no mirar texto». La pantalla ES el Refugio (a
+// pantalla completa, el de refugio-vivo.js) y encima, lo mínimo de «Te toca». Cuál se usa lo decide index.html (window.oficinaMovil:
+// MOVIL_POR_DEFECTO o lo elegido en este dispositivo con /?movil=a|b|c|clasico); con «clasico» este fichero no hace nada.
+//   A · Burbuja: solo el edificio y una burbuja «N te tocan» (abajo). La burbuja abre una hoja corta con los temas; un tema, su hilo.
+//                Lo demás (y ↻ Actualizar) tras ≡ (arriba a la izquierda).
+//   B · Cinta:   arriba, una cinta de tarjetas «te toca» que se desliza; tocar una lleva la cámara a su sala y asoma un resumen con
+//                «Leer y contestar» y 📌. Abajo, una barra: «N te tocan · N trabajando · N esperando» (abre lo demás) y ↻.
+//   C · Faros:   un faro numerado por tema al borde (fila abajo en apaisado); tocar uno lleva la cámara a su sala y abre el hilo en
+//                la mitad de abajo (a la derecha en apaisado) con el edificio a la vista. ⋯ lo demás, ↻ actualizar.
+// ESCRITURAS DE VERDAD sin duplicar nada: el hilo es el panel de siempre de index.html (abrir/cerrar): responder, dar OK, opciones,
+// 📌 Fijar, Slack y la gestión son los suyos. El 📌 de B usa [data-fija] (el mismo manejador). ↻ es abreActualizar() (v625).
+// ATRÁS: cada hoja o página se apunta en oficinaAtras (index.html) como cualquier otra vista; tocar una sala del edificio abre el
+// detalle de cada propuesta (se envuelve abrir()). En horizontal (html.apaisado) cada una tiene su colocación.
+(function(){
+"use strict";
+const r=document.documentElement, M=window.oficinaMovil;
+if(!M||!/^[abc]$/.test(M.modo)||window.mvVistas) return;
+const V=M.modo, $=s=>document.querySelector(s), NOMBRE={a:"A · Burbuja",b:"B · Cinta",c:"C · Faros"};
+const escH=s=>(typeof esc==="function"?esc:(x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))))(s);
+const limpia=s=>String(s||"").replace(/^[\p{Extended_Pictographic}️\s]+/u,"").replace(/\*([^*\n]+)\*/g,"$1").trim();
+const haceT=t=>{ if(!t) return ""; const m=Math.max(0,Math.round((Date.now()-t)/60e3)); if(m<1) return "ahora"; if(m<60) return m+" min"; const h=Math.floor(m/60); return h<24?h+" h":Math.floor(h/24)+" d"; };
+const I={menu:'<svg class="mv-i" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg>',cerrar:'<svg class="mv-i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  arriba:'<svg class="mv-i" viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg>',mas:'<svg class="mv-i" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>',
+  ir:'<svg class="mv-i" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>',atras:'<svg class="mv-i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>',
+  rec:'<svg class="mv-i" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v5h-5"/></svg>',pc:'<svg class="mv-i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg>',
+  ok:'<svg class="mv-i" viewBox="0 0 24 24"><path d="M5 12l5 5 9-10"/></svg>',edif:'<svg class="mv-i" viewBox="0 0 24 24"><path d="M4 21V5l8-3 8 3v16M9 21v-5h6v5M8 8h2M14 8h2M8 12h2M14 12h2"/></svg>'};
+
+/* ---------- estilos ---------- */
+document.head.insertAdjacentHTML("beforeend",`<style id="movil-vistas">
+html.mv{--mv-marcha:#16a34a;--mv-espera:#a16207;--mv-cerrado:#8a857b;--mv-top:env(safe-area-inset-top,0px);--mv-bot:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){html.mv:not([data-theme="light"]){--mv-marcha:#4ade80;--mv-espera:#facc15;--mv-cerrado:#a8a29e}}
+html.mv[data-theme="dark"]{--mv-marcha:#4ade80;--mv-espera:#facc15;--mv-cerrado:#a8a29e}
+html.mv .rv-barra,html.mv #rv-salir{display:none!important}
+html.mv.mv-a .rv-mandos{left:10px;right:auto;bottom:calc(var(--mv-bot) + 18px)}
+html.mv.mv-b .rv-mandos{right:10px;bottom:calc(var(--mv-bot) + 80px)}
+html.mv.mv-c .rv-mandos{left:10px;right:auto;bottom:calc(var(--mv-bot) + 12px)}
+#mv{font:15px/1.4 var(--fuente,system-ui);color:var(--ink)}
+#mv[hidden],#mv [hidden]{display:none!important}
+.mv-i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+#mv h2,#mv h3{text-transform:none;font-family:var(--fuente,system-ui);border:0;background:none}
+#mv h2{color:var(--ink);font-weight:750}
+#mv button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+#mv :focus-visible{outline:3px solid var(--humano);outline-offset:2px}
+#mv-cargando{position:fixed;inset:0;z-index:16;display:grid;place-items:center;background:#0e0d0c;color:#cdbfa9;font-size:15px;transition:opacity .4s}
+#mv-cargando.fuera{opacity:0;pointer-events:none}
+.mv-redondo{position:fixed;z-index:17;width:48px;height:48px;border-radius:50%;border:0;display:grid;place-items:center;background:var(--panel);color:var(--ink);box-shadow:var(--sombra-alta)}
+.mv-redondo:active{transform:scale(.96)}
+.mv-vivo{position:absolute;right:3px;top:3px;width:10px;height:10px;border-radius:50%;background:var(--mv-marcha);box-shadow:0 0 0 2px var(--panel)}
+body.oficina-caida .mv-vivo{background:#ef4444}
+[data-act-punto]:not(.mv-redondo){position:relative}
+[data-act-punto].hay::after{content:"";position:absolute;right:2px;top:2px;width:11px;height:11px;border-radius:50%;background:var(--humano);box-shadow:0 0 0 2px var(--panel)}
+/* hojas (abajo) y páginas (pantalla completa): por debajo del panel del tema (z 20-21), que se abre encima */
+.mv-velo{position:fixed;inset:0;z-index:18;background:rgba(8,7,6,.42)}
+.mv-hoja{position:fixed;z-index:19;left:0;right:0;bottom:0;max-height:78dvh;display:flex;flex-direction:column;background:var(--panel);border-radius:20px 20px 0 0;box-shadow:var(--sombra-alta);padding-bottom:var(--mv-bot);animation:mv-sube .28s cubic-bezier(.2,.9,.25,1)}
+@keyframes mv-sube{from{transform:translateY(40%);opacity:.4}}
+.mv-asa{flex:none;align-self:center;width:40px;height:5px;margin:8px 0 2px;border-radius:3px;background:var(--line)}
+.mv-hoja-cab{flex:none;display:flex;align-items:center;gap:8px;padding:6px 8px 8px 18px}
+.mv-hoja-cab h2{flex:1;min-width:0;margin:0;font-size:18px;letter-spacing:-.01em;line-height:1.25}
+.mv-hoja-cuerpo{overflow:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.mv-ico{width:44px;height:44px;flex:none;display:grid;place-items:center;border:0;border-radius:12px;background:none}
+.mv-ico:active{background:var(--panel-2)}
+.mv-pagina{position:fixed;z-index:19;left:0;right:0;top:var(--vv-arriba,0px);height:var(--vv-alto,100dvh);display:flex;flex-direction:column;background:var(--bg);animation:mv-entra .26s cubic-bezier(.2,.9,.25,1)}
+@keyframes mv-entra{from{transform:translateX(30%);opacity:.3}}
+.mv-pag-cab{flex:none;display:flex;align-items:center;gap:4px;min-height:56px;padding:calc(var(--mv-top) + 4px) 8px 4px 4px;background:var(--panel);border-bottom:1px solid var(--line)}
+.mv-pag-cab h2{flex:1;min-width:0;margin:0;font-size:17px}
+.mv-pag-cuerpo{flex:1;overflow:auto;overscroll-behavior:contain;padding:12px 16px calc(var(--mv-bot) + 24px)}
+/* filas: una línea de título y una de por qué */
+.mv-filas{padding:0 0 10px}
+.mv-fila{display:flex;align-items:center;gap:12px;width:100%;min-height:60px;padding:9px 16px;border:0;background:none;text-align:left}
+.mv-fila:active{background:var(--panel-2)}
+.mv-fila+.mv-fila{border-top:1px solid var(--line)}
+.mv-fila .mv-txt{flex:1;min-width:0}
+.mv-fila b{display:block;font-size:15.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mv-fila small{display:block;margin-top:1px;color:var(--muted);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mv-fila .mv-hace{flex:none;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
+.mv-punto{flex:none;width:10px;height:10px;border-radius:50%;background:var(--humano)}
+.mv-punto.esp{background:var(--mv-espera)}.mv-punto.tra{background:var(--mv-marcha)}.mv-punto.cer{background:var(--mv-cerrado)}
+.mv-vacio{margin:0;padding:16px;color:var(--muted)}
+.mv-grupo{margin:4px 0 18px}
+.mv-grupo h3{display:flex;justify-content:space-between;margin:0 0 6px;padding:0 2px;font-size:13px;font-weight:700;color:var(--muted)}
+.mv-tarjeta{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.mv-tarjeta .mv-fila{padding-left:14px;padding-right:14px}
+.mv-ias{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px}
+.mv-ia{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border-radius:99px;background:var(--panel-2);font-size:13.5px}
+.mv-ia i{width:8px;height:8px;border-radius:50%;background:var(--mv-cerrado)}
+.mv-ia.trabaja i{background:var(--mv-marcha)}
+.mv-vistas{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:10px}
+.mv-vistas button{min-height:44px;padding:4px 6px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);font-size:13.5px;font-weight:650}
+.mv-vistas button[aria-pressed="true"]{border-color:var(--humano);background:var(--humano-bg);color:var(--humano)}
+.mv-nota{margin:8px 2px 0;color:var(--muted);font-size:12.5px}
+.mv-btn{flex:1;min-height:48px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:var(--panel-2);font-weight:650;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.mv-btn.pri{background:var(--humano);border-color:var(--humano);color:var(--on-humano,#fff)}
+.mv-botones{display:flex;gap:8px}
+/* «Volver al edificio» (con la oficina entera a la vista) */
+#mv-volver{position:fixed;z-index:26;left:50%;bottom:calc(var(--mv-bot) + 74px);transform:translateX(-50%);display:flex;align-items:center;gap:8px;min-height:48px;padding:0 18px 0 14px;border:0;border-radius:99px;background:var(--ink);color:var(--bg)!important;font-weight:700;box-shadow:var(--sombra-alta)}
+/* ===== A · Burbuja ===== */
+#mv-a-menu{left:12px;top:calc(var(--mv-top) + 12px)}
+#mv-a-burbuja{position:fixed;z-index:17;right:16px;bottom:calc(var(--mv-bot) + 18px);display:flex;align-items:center;gap:10px;min-height:60px;padding:0 20px 0 8px;border:0;border-radius:99px;background:var(--humano);color:var(--on-humano,#fff)!important;font-weight:750;font-size:16px;box-shadow:0 6px 16px -4px rgba(0,0,0,.55),0 2px 4px rgba(0,0,0,.3)}
+#mv-a-burbuja .mv-n{display:grid;place-items:center;min-width:44px;height:44px;padding:0 8px;border-radius:99px;background:rgba(0,0,0,.16);font-size:21px;font-variant-numeric:tabular-nums}
+#mv-a-burbuja.cero{background:var(--panel);color:var(--muted)!important;box-shadow:var(--sombra-alta)}
+#mv-a-burbuja.cero .mv-n{background:var(--panel-2);color:var(--mv-marcha)}
+/* ===== B · Cinta ===== */
+#mv-b-cinta{position:fixed;z-index:17;left:0;right:0;top:calc(var(--mv-top) + 8px);display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 12px 10px;scrollbar-width:none}
+#mv-b-cinta::-webkit-scrollbar{display:none}
+.mv-chip{flex:none;scroll-snap-align:start;width:min(78vw,290px);min-height:64px;display:flex;align-items:center;gap:10px;padding:8px 12px;border:2px solid transparent;border-radius:14px;background:var(--panel);box-shadow:var(--sombra-alta);text-align:left}
+.mv-chip .mv-n{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--humano);color:var(--on-humano,#fff);font-weight:800;font-size:14px}
+.mv-chip .mv-txt{min-width:0}
+.mv-chip b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:14.5px;line-height:1.25}
+.mv-chip small{display:block;color:var(--muted);font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mv-chip.sel{border-color:var(--humano)}
+.mv-chip.nada{width:auto;color:var(--muted)}
+#mv-b-pie{position:fixed;z-index:17;left:12px;right:12px;bottom:calc(var(--mv-bot) + 12px);display:flex;align-items:center;gap:4px;min-height:52px;padding:0 4px 0 0;border-radius:16px;background:var(--panel);box-shadow:var(--sombra-alta);font-size:14.5px}
+#mv-b-resumen{flex:1;min-width:0;display:flex;align-items:center;gap:10px;min-height:52px;padding:0 8px 0 16px;border:0;background:none;text-align:left}
+#mv-b-resumen .mv-vivo{position:static;flex:none;box-shadow:none}
+#mv-b-resumen .mv-txt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--ink-2)}
+#mv-b-resumen .mv-txt b{color:var(--ink)}
+#mv-b-act{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:12px;background:var(--panel-2)}
+#mv-b-asoma .mv-hoja-cuerpo{padding:0 18px 16px}
+#mv-b-asoma p{margin:0 0 14px;color:var(--ink-2);font-size:15px}
+#mv-b-asoma .mv-btn[data-fija]{flex:none;width:52px;padding:0}
+#mv-b-asoma .mv-btn[data-fija].on{border-color:var(--humano);background:var(--humano-bg)}
+/* ===== C · Faros ===== */
+#mv-c-faros{position:fixed;z-index:17;right:10px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:10px;padding:8px 6px;border-radius:99px;background:rgba(14,13,12,.62)}
+.mv-faro{position:relative;width:46px;height:46px;border-radius:50%;border:0;display:grid;place-items:center;background:var(--humano);color:var(--on-humano,#fff)!important;font-weight:800;font-size:16px;font-variant-numeric:tabular-nums}
+.mv-faro.sel{box-shadow:0 0 0 3px #fff}
+.mv-faro.ok{background:#2a2725;color:#4ade80!important}
+#mv-c-menu{right:12px;top:calc(var(--mv-top) + 12px)}
+#mv-c-act{right:12px;top:calc(var(--mv-top) + 70px)}
+html.mv-c body.abierto #velo{opacity:0;pointer-events:none}
+html.mv-c body #panel{top:auto;bottom:0;height:56dvh;width:100%;border-radius:18px 18px 0 0;transform:translateY(105%);box-shadow:0 -10px 30px rgba(0,0,0,.35)}
+html.mv-c body.abierto #panel{transform:none}
+html.mv-c.teclado body #panel{top:var(--vv-arriba,0px);bottom:auto;height:var(--vv-alto,100dvh);border-radius:0}
+/* ===== APAISADO: el edificio entero a la izquierda; lo abierto, a la derecha ===== */
+html.mv.apaisado .mv-pagina,html.mv.apaisado .mv-hoja{left:auto;right:0;width:min(62vw,560px)}
+html.mv.apaisado .mv-hoja{top:0;bottom:0;max-height:none;height:var(--vv-alto,100dvh);border-radius:16px 0 0 16px;animation-name:mv-entra}
+html.mv.apaisado .mv-asa{display:none}
+html.mv.apaisado .mv-pag-cab{min-height:48px;padding-top:max(var(--mv-top),2px);padding-bottom:2px}
+html.mv.apaisado #mv-b-asoma{top:auto;height:auto;bottom:12px;right:12px;width:min(46vw,380px);border-radius:16px}
+html.mv.apaisado #mv-b-cinta{left:auto;right:0;width:58vw}
+html.mv.apaisado .mv-chip{width:min(40vw,250px);min-height:56px}
+html.mv.apaisado #mv-b-pie{left:auto;width:min(46vw,380px)}
+html.mv.apaisado #mv-c-faros{top:auto;bottom:calc(var(--mv-bot) + 10px);right:auto;left:50%;transform:translateX(-50%);flex-direction:row}
+html.mv.apaisado #mv-volver{bottom:14px}
+html.mv-c.apaisado body #panel{top:var(--vv-arriba,0px);bottom:auto;left:auto;right:0;width:min(72vw,720px);height:var(--vv-alto,100dvh);border-radius:16px 0 0 16px;transform:translateX(105%);grid-template-columns:minmax(0,1fr) minmax(230px,46%)}
+html.mv-c.apaisado body.abierto #panel{transform:none}
+html.mv-c.apaisado.teclado body #panel{width:100%;border-radius:0;grid-template-columns:minmax(0,1fr) minmax(300px,52%)}
+@media (prefers-reduced-motion:reduce){.mv-hoja,.mv-pagina{animation:none}#mv-cargando{transition:none}}
+</style>`);
+
+/* ---------- datos: los de la página (J), sin pedir nada más ---------- */
+const hilos=()=>(typeof J!=="undefined"&&J&&Array.isArray(J.hilos))?J.hilos:[];
+const deCaja=c=>hilos().filter(h=>h.caja===c&&!h.juntado);
+function toca(){ const orden=((typeof J!=="undefined"&&J&&J.deTi)||[]).map(d=>d.hilo);
+  return deCaja("toca").sort((a,b)=>{ const ia=orden.indexOf(a.ts), ib=orden.indexOf(b.ts); return (ia<0?99:ia)-(ib<0?99:ib)||(b.desde||0)-(a.desde||0); }); }
+const porque=h=>limpia(h.teToca||h.cajaPor||h.motivo||"");
+const titulo=h=>limpia(h.titulo||h.tema)||"Tema";
+const busca=ts=>hilos().find(h=>h.ts===ts)||null;
+
+/* ---------- el edificio: el Refugio a pantalla completa, siempre debajo ---------- */
+let fuera=false;   // «Ver la oficina entera»: la vista clásica un momento (ATRÁS o «Volver al edificio» vuelven)
+function llena(){
+  if(fuera||!r.classList.contains("mv")) return false;
+  if(document.body.classList.contains("rv-lleno")) return true;
+  const b=document.getElementById("rv-lleno"); if(!b||!window.refugioVivo) return false;
+  b.click(); return document.body.classList.contains("rv-lleno");
+}
+// la cámara a la sala del tema, sin acercarse del todo (se ve la sala entera y su gente); «subir» la deja por encima de una hoja
+// («lado»: px que se corre a la izquierda, para que la sala no quede detrás de un panel a la derecha; «div»: cuánto se aleja)
+function enfoca(ts,subir=0,lado=0,div=0){
+  try{ const rv=window.refugioVivo; if(!rv||!rv.enfoca("t:"+ts)) return false;
+    const c=rv.camara&&rv.camara(); if(c&&rv.mira){ const z=Math.max(c.zMin,c.obj.z/(div||(r.classList.contains("apaisado")?3:2))); rv.mira(c.obj.x+lado/z,c.obj.y+subir/z,z); } return true; }catch(e){ return false; }
+}
+
+/* ---------- capas (ATRÁS las cierra de una en una: oficinaAtras) ---------- */
+const capa=document.createElement("div"); capa.id="mv"; document.body.appendChild(capa);
+capa.innerHTML=`<div id="mv-cargando">Abriendo el Refugio…</div><div class="mv-velo" id="mv-velo" hidden></div><div id="mv-vista"></div>
+<section class="mv-pagina" id="mv-demas" aria-label="Lo demás" hidden><div class="mv-pag-cab"><button class="mv-ico" type="button" data-mv-cierra="mv-demas" aria-label="Volver al edificio">${I.atras}</button><h2>Lo demás</h2></div><div class="mv-pag-cuerpo" id="mv-demas-cuerpo"></div></section>
+<button type="button" id="mv-volver" hidden>${I.edif}<span>Volver al edificio</span></button>`;
+const hojas=[];   // las que se abren con velo
+function abreCapa(id,{velo=false}={}){ const el=document.getElementById(id); if(!el) return; el.hidden=false; if(velo){ hojas.push(id); $("#mv-velo").hidden=false; } }
+function cierraCapa(id){ const el=document.getElementById(id); if(!el||el.hidden) return; el.hidden=true; const i=hojas.indexOf(id); if(i>=0) hojas.splice(i,1); if(!hojas.length) $("#mv-velo").hidden=true; if(alCerrar[id]) alCerrar[id](); }
+const alCerrar={};
+const visible=id=>{ const e=document.getElementById(id); return !!(e&&!e.hidden); };
+function apunta(id){ try{ window.oficinaAtras&&window.oficinaAtras.registra({n:"mv:"+id,abierta:()=>visible(id),cierra:()=>cierraCapa(id)}); }catch(e){} }
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-mv-cierra]"); if(b) cierraCapa(b.dataset.mvCierra); });
+$("#mv-velo").addEventListener("click",()=>{ const id=hojas[hojas.length-1]; if(id) cierraCapa(id); });
+
+/* ---------- abrir un tema: el panel de siempre (responder, OK, Fijar…) ---------- */
+let abrirBase=null, sel="";
+function abreHilo(ts){ if(!ts||!busca(ts)||!abrirBase) return; abrirBase(ts); }
+// tocar una sala o el despacho del edificio: el detalle de cada propuesta
+function envuelveAbrir(){
+  if(abrirBase||typeof window.abrir!=="function") return !!abrirBase;
+  abrirBase=window.abrir;
+  window.abrir=function(ts){
+    if(fuera||!r.classList.contains("mv")) return abrirBase.apply(this,arguments);
+    if(ts==="__temas"){ setTimeout(llena,0); return abreLista(); }
+    return abreTema(String(ts));
+  };
+  return true;
+}
+
+/* ---------- lo demás (fuera del edificio) ---------- */
+const filaTema=(h,cl,txt)=>`<button class="mv-fila" type="button" data-mv-hilo="${escH(h.ts)}"><span class="mv-punto ${cl}"></span><span class="mv-txt"><b>${escH(titulo(h))}</b><small>${escH(txt)}</small></span><span class="mv-hace">${escH(haceT(h.desde))}</span></button>`;
+const lista=(hs,cl,txt,vacio="Nada.")=>`<div class="mv-tarjeta">${hs.length?hs.map(h=>filaTema(h,cl,txt(h))).join(""):`<p class="mv-vacio">${vacio}</p>`}</div>`;
+function pintaDemas(){
+  const tra=deCaja("trabajando"), esp=deCaja("esperando"), hoy=new Date(); hoy.setHours(0,0,0,0);
+  const cer=hilos().filter(h=>h.caja==="cerrado"&&(h.desde||0)>=hoy.getTime());
+  const fs=typeof fijados==="function"?fijados():[], fij=fs.map(k=>hilos().find(h=>typeof claveNota==="function"&&claveNota(h)===k&&h.estado!=="cerrado")).filter(Boolean);
+  const monis=(typeof J!=="undefined"&&J&&J.monis)||[];
+  const ias=monis.map(m=>`<span class="mv-ia${/trabaj|ocupad|marcha/.test(String(m.estado||""))?" trabaja":""}"><i></i>${escH(m.nombre||m.ia||"")}</span>`).join("");
+  const caida=document.body.classList.contains("oficina-caida");
+  $("#mv-demas-cuerpo").innerHTML=
+    (caida?`<div class="mv-grupo"><div class="mv-tarjeta"><p class="mv-vacio">⚠️ La oficina no contesta ahora mismo: lo que ves es lo último que llegó.</p></div></div>`:"")+
+    `<div class="mv-grupo"><div class="mv-tarjeta"><button class="mv-fila" type="button" data-abre-actualizar data-act-punto>${I.rec}<span class="mv-txt"><b>Actualizar la app</b><small>recargar o aplicar la versión nueva</small></span>${I.ir}</button></div></div>`+
+    (fij.length?`<div class="mv-grupo"><h3><span>📌 Fijados</span><span>${fij.length}</span></h3>${lista(fij,"",h=>porque(h)||limpia(h.cajaPor))}</div>`:"")+
+    `<div class="mv-grupo"><h3><span>Trabajando</span><span>${tra.length}</span></h3>${lista(tra,"tra",h=>limpia(h.cajaPor||h.motivo))}</div>`+
+    `<div class="mv-grupo"><h3><span>Esperando a otros</span><span>${esp.length}</span></h3>${lista(esp,"esp",h=>h.esperaA&&h.esperaA.quien?"a "+h.esperaA.quien+" · "+haceT(h.esperaA.t):limpia(h.cajaPor||h.motivo))}</div>`+
+    `<div class="mv-grupo"><h3><span>Cerrados hoy</span><span>${cer.length}</span></h3>${lista(cer,"cer",h=>limpia(h.cajaPor||h.motivo),"Ninguno todavía.")}</div>`+
+    (ias?`<div class="mv-grupo"><h3><span>Las IAs</span></h3><div class="mv-tarjeta mv-ias">${ias}</div></div>`:"")+
+    `<div class="mv-grupo"><h3><span>Datos, Mi trabajo, Esta semana, coordinador…</span></h3><div class="mv-tarjeta"><button class="mv-fila" type="button" id="mv-entera">${I.pc}<span class="mv-txt"><b>La oficina entera</b><small>la vista de siempre; ATRÁS vuelve al edificio</small></span>${I.ir}</button></div></div>`+
+    `<div class="mv-grupo"><h3><span>Vista del móvil en este dispositivo</span></h3><div class="mv-tarjeta"><div class="mv-vistas" role="group" aria-label="Vista del móvil">${["a","b","c","clasico"].map(v=>`<button type="button" data-mv-vista="${v}" aria-pressed="${v===V}">${v==="clasico"?"Clásica":v.toUpperCase()}</button>`).join("")}</div></div>
+      <p class="mv-nota">Ahora: ${escH(NOMBRE[V])}. Se guarda solo en este dispositivo · <a href="/movil-propuestas">comparar las tres</a></p></div>`;
+  try{ if(typeof pintaActualizar==="function"&&typeof J!=="undefined"&&J) pintaActualizar(J); }catch(e){}
+}
+function abreDemas(){ pintaDemas(); $("#mv-demas-cuerpo").scrollTop=0; abreCapa("mv-demas"); }
+document.addEventListener("click",e=>{
+  const t=e.target; if(!t.closest) return;
+  const f=t.closest("#mv [data-mv-hilo]"); if(f){ abreTema(f.dataset.mvHilo,true); return; }
+  const v=t.closest("#mv [data-mv-vista]"); if(v){ M.elige(v.dataset.mvVista); return; }
+  if(t.closest("#mv-entera")){ salAOficina(); return; }
+  if(t.closest("#mv-volver")){ vuelveAlEdificio(); return; }
+});
+// «La oficina entera» un momento: fuera la vista del móvil (sin recargar), y ATRÁS o el botón vuelven al edificio
+function salAOficina(){
+  fuera=true; cierraCapa("mv-demas"); r.classList.remove("mv","mv-"+V);
+  const b=document.getElementById("rv-lleno"); if(b&&document.body.classList.contains("rv-lleno")) b.click();
+  $("#mv-vista").hidden=true; $("#mv-volver").hidden=false; scrollTo(0,0);
+}
+function vuelveAlEdificio(){
+  if(!fuera) return; fuera=false; r.classList.add("mv","mv-"+V); $("#mv-volver").hidden=true; $("#mv-vista").hidden=false;
+  if(typeof cerrar==="function"&&document.body.classList.contains("abierto")) cerrar();
+  llena();
+}
+
+/* ---------- las tres propuestas ---------- */
+let abreTema=ts=>{ enfoca(ts); abreHilo(ts); }, abreLista=()=>abreDemas(), pinta=()=>{};
+const vista=$("#mv-vista");
+
+if(V==="a"){
+  vista.innerHTML=`<button class="mv-redondo" id="mv-a-menu" type="button" aria-label="Lo demás y actualizar" data-act-punto>${I.menu}<span class="mv-vivo"></span></button>
+   <button id="mv-a-burbuja" type="button"><span class="mv-n" id="mv-a-n">–</span><span id="mv-a-txt">Te toca</span></button>`;
+  capa.insertAdjacentHTML("beforeend",`<section class="mv-hoja" id="mv-a-hoja" aria-label="Te toca" hidden><span class="mv-asa"></span><div class="mv-hoja-cab"><h2 id="mv-a-hoja-tit">Te toca</h2><button class="mv-ico" type="button" data-mv-cierra="mv-a-hoja" aria-label="Cerrar">${I.cerrar}</button></div><div class="mv-hoja-cuerpo"><div class="mv-filas" id="mv-a-lista"></div></div></section>`);
+  const pintaHoja=()=>{ const t=toca(); $("#mv-a-hoja-tit").textContent=t.length?(t.length===1?"Te toca 1 tema":`Te tocan ${t.length} temas`):"Nada te espera";
+    $("#mv-a-lista").innerHTML=t.length?t.map(h=>filaTema(h,"",porque(h))).join(""):`<p class="mv-vacio">Las IAs se apañan solas ahora mismo.</p>`; };
+  $("#mv-a-menu").onclick=abreDemas;
+  abreLista=()=>{ pintaHoja(); abreCapa("mv-a-hoja",{velo:true}); };
+  $("#mv-a-burbuja").onclick=abreLista;
+  abreTema=(ts,desdeLista)=>{ if(desdeLista) cierraCapa("mv-a-hoja"); enfoca(ts); abreHilo(ts); };
+  pinta=()=>{ const n=toca().length, b=$("#mv-a-burbuja"), hay=hilos().length>0;
+    $("#mv-a-n").textContent=hay?n:"–"; $("#mv-a-txt").textContent=n?(n===1?"te toca":"te tocan"):"al día"; b.classList.toggle("cero",!n);
+    b.setAttribute("aria-label",n?`Te tocan ${n} temas`:"Nada te espera"); if(visible("mv-a-hoja")) pintaHoja(); };
+}
+
+if(V==="b"){
+  vista.innerHTML=`<div id="mv-b-cinta" role="list" aria-label="Te toca"></div>
+   <div id="mv-b-pie"><button id="mv-b-resumen" type="button" aria-label="Lo demás"><span class="mv-vivo"></span><span class="mv-txt" id="mv-b-txt">Cargando…</span>${I.arriba}</button><button id="mv-b-act" type="button" aria-label="Actualizar la app" data-abre-actualizar data-act-punto>${I.rec}</button></div>`;
+  capa.insertAdjacentHTML("beforeend",`<section class="mv-hoja" id="mv-b-asoma" aria-label="Resumen del tema" hidden><span class="mv-asa"></span><div class="mv-hoja-cab"><h2 id="mv-b-asoma-tit"></h2><button class="mv-ico" type="button" data-mv-cierra="mv-b-asoma" aria-label="Cerrar">${I.cerrar}</button></div>
+   <div class="mv-hoja-cuerpo"><p id="mv-b-asoma-txt"></p><div class="mv-botones"><button class="mv-btn pri" type="button" id="mv-b-leer">Leer y contestar</button><button class="mv-btn" type="button" id="mv-b-fija" aria-label="Fijar">📌</button></div></div></section>`);
+  $("#mv-b-resumen").onclick=abreDemas;
+  // (el 📌 lo maneja index.html con [data-fija], en captura y sin dejar pasar el clic: aquí solo se repinta después)
+  addEventListener("click",e=>{ if(e.target.closest&&e.target.closest("#mv-b-fija")) setTimeout(()=>{ const h=busca(sel); if(h) pintaAsoma(h); },60); },true);
+  alCerrar["mv-b-asoma"]=()=>{ sel=""; pinta(); };
+  const pintaAsoma=h=>{ $("#mv-b-asoma-tit").textContent=titulo(h); $("#mv-b-asoma-txt").textContent=(h.caja==="toca"?porque(h):limpia(h.cajaPor||h.motivo))+(h.desde?" · hace "+haceT(h.desde):"");
+    const f=$("#mv-b-fija"), k=typeof claveNota==="function"?claveNota(h):""; if(k){ f.hidden=false; f.dataset.fija=k; const on=typeof fijados==="function"&&fijados().includes(k); f.classList.toggle("on",on); f.title=on?"Quitar de fijados":"Fijar"; f.setAttribute("aria-label",f.title); } else f.hidden=true; };
+  const asoma=ts=>{ const h=busca(ts); if(!h) return; sel=ts; enfoca(ts,Math.round(innerHeight*.08)); pinta(); pintaAsoma(h); abreCapa("mv-b-asoma"); };
+  $("#mv-b-leer").onclick=()=>{ const ts=sel; cierraCapa("mv-b-asoma"); abreHilo(ts); };
+  abreTema=(ts,desdeLista)=>desdeLista?abreHilo(ts):asoma(ts);
+  abreLista=()=>{ $("#mv-b-cinta").scrollTo({left:0,behavior:"smooth"}); };
+  $("#mv-b-cinta").addEventListener("click",e=>{ const c=e.target.closest(".mv-chip[data-ts]"); if(c) asoma(c.dataset.ts); });
+  pinta=()=>{ const t=toca(), hay=hilos().length>0;
+    $("#mv-b-cinta").innerHTML=!hay?"":t.length?t.map((h,i)=>`<button class="mv-chip${h.ts===sel?" sel":""}" role="listitem" type="button" data-ts="${escH(h.ts)}"><span class="mv-n">${i+1}</span><span class="mv-txt"><b>${escH(titulo(h))}</b><small>${escH(porque(h))}</small></span></button>`).join(""):`<div class="mv-chip nada">${I.ok} Nada te espera</div>`;
+    $("#mv-b-txt").innerHTML=hay?`<b>${t.length}</b> te ${t.length===1?"toca":"tocan"} · <b>${deCaja("trabajando").length}</b> trabajando · <b>${deCaja("esperando").length}</b> esperando`:"Sin datos de la oficina";
+    if(visible("mv-b-asoma")&&sel){ const h=busca(sel); if(h) pintaAsoma(h); } };
+}
+
+if(V==="c"){
+  vista.innerHTML=`<button class="mv-redondo" id="mv-c-menu" type="button" aria-label="Lo demás">${I.mas}<span class="mv-vivo"></span></button>
+   <button class="mv-redondo" id="mv-c-act" type="button" aria-label="Actualizar la app" data-abre-actualizar data-act-punto>${I.rec}</button>
+   <nav id="mv-c-faros" aria-label="Te toca"></nav>`;
+  $("#mv-c-menu").onclick=abreDemas;
+  const divide=ts=>{ if(!busca(ts)) return; sel=ts; if(r.classList.contains("apaisado")) enfoca(ts,0,Math.round(Math.min(innerWidth*.72,720)/2),4.5); else enfoca(ts,Math.round(innerHeight*.27)); abreHilo(ts); pinta(); };
+  abreTema=(ts,desdeLista)=>{ if(desdeLista) cierraCapa("mv-demas"); divide(ts); };
+  abreLista=()=>{ const t=toca(); if(t.length) divide(t[0].ts); else abreDemas(); };
+  $("#mv-c-faros").addEventListener("click",e=>{ const f=e.target.closest(".mv-faro[data-ts]"); if(f) divide(f.dataset.ts); });
+  pinta=()=>{ const t=toca().slice(0,7), hay=hilos().length>0, ab=document.body.classList.contains("abierto")?(typeof abierto!=="undefined"?abierto:""):""; sel=ab||"";
+    $("#mv-c-faros").innerHTML=!hay?"":t.length?t.map((h,i)=>`<button class="mv-faro${h.ts===sel?" sel":""}" type="button" data-ts="${escH(h.ts)}" aria-label="${escH((i+1)+": "+titulo(h))}">${i+1}</button>`).join(""):`<span class="mv-faro ok" role="img" aria-label="Nada te espera">${I.ok}</span>`; };
+  new MutationObserver(()=>pinta()).observe(document.body,{attributes:true,attributeFilter:["class"]});   // (el faro del tema abierto, marcado)
+}
+
+/* ---------- arranque y refresco ---------- */
+["mv-demas","mv-a-hoja","mv-b-asoma"].forEach(id=>{ if(document.getElementById(id)) apunta(id); });
+try{ window.oficinaAtras&&window.oficinaAtras.registra({n:"mv:fuera",abierta:()=>visible("mv-volver"),cierra:()=>vuelveAlEdificio()}); }catch(e){}
+let ultT=-1;
+function repinta(){ const t=(typeof J!=="undefined"&&J&&J.t)||0; if(t===ultT) return; ultT=t; try{ pinta(); if(visible("mv-demas")) pintaDemas(); if(typeof pintaActualizar==="function"&&J) pintaActualizar(J); }catch(e){ console.error("vista del móvil:",e); } }
+// el Refugio tarda en estar: se espera (sin bloquear nada) y se mantiene a pantalla completa (Esc o el despacho lo sacarían)
+let listo=false;
+const tic=setInterval(()=>{
+  envuelveAbrir();
+  if(llena()&&!listo){ listo=true; $("#mv-cargando").classList.add("fuera"); setTimeout(()=>{ const c=$("#mv-cargando"); if(c) c.hidden=true; },450); }
+  repinta();
+},400);
+new MutationObserver(()=>{ if(listo&&!fuera&&r.classList.contains("mv")&&!document.body.classList.contains("rv-lleno")) setTimeout(llena,0); }).observe(document.body,{attributes:true,attributeFilter:["class"]});
+// si el Refugio no puede (navegador sin lienzo, error): a los 12 s, la oficina de siempre, con aviso
+setTimeout(()=>{ if(!listo){ clearInterval(tic); r.classList.remove("mv","mv-"+V); capa.hidden=true; try{ toast("No he podido abrir el Refugio: te enseño la oficina de siempre"); }catch(e){} } },12000);
+window.mvVistas={ modo:V, abreDemas, abreLista:()=>abreLista(), abreTema:ts=>abreTema(ts), toca, listo:()=>listo, fuera:()=>fuera };
+})();
