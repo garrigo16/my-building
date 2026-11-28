@@ -89,7 +89,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     const reE = eval(linE.match(/if \((\/.*\/i)\.test\(txt\)/)[1]);   // la regex de la escucha, de verdad
     igual([reE.test(t), reE.test(sfeiMsgs()[1].texto)], [true, false], "la escucha reconoce el prefijo y solo él");
     igual(fs.readFileSync(path.join(HERR, "escucha-slack.js"), "utf8").includes("log(`mensaje de la oficina en ${hilo}: no despierta a nadie`); return; }"), true, "la escucha la ignora");
-    igual(S.quienDe({ user: "UCOO0000001", app_id: "A0CJYNDLMS4", text: t }), "la oficina", "con la cuenta de Humano y el prefijo: la oficina");
+    igual(S.quienDe({ user: "UCOO0000001", app_id: "AOTRAAPP001", text: t }), "la oficina", "con la cuenta de Humano y el prefijo: la oficina");
     igual(S.quienDe({ user: "UHUMANO0001", bot_id: "B1", text: t }), "la oficina", "con el bot: la oficina, no Claude");
     igual(ENC.esDeOficina({ quien: "Humano", texto: sfeiMsgs()[3].texto }), true, "la línea vieja (sin prefijo) tampoco cuenta como de Humano");
   });
