@@ -1372,7 +1372,9 @@ function fijaDuenos(a, ctx) {
   return lista;
 }
 
-let ultimoEscrito = { txt: "", t: 0 };
+// lo último escrito, POR FICHERO (antes uno solo para todo el proceso: otra carpeta logs con los mismos temas dentro de MIN dejaba
+// sin escribir temas-sin-dueno.json en esta; en la suite, coo-permiso/deti-encargo antes de vuelta-sin-bloqueo daban ENOENT)
+const ultimosEscritos = new Map();
 const leeJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { return null; } };
 const escribeSync = (f, txt) => { const tmp = `${f}.${process.pid}.tmp`; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(tmp, txt); fs.renameSync(tmp, f); return true; };
 // v627: la vuelta pasa lee/escribe sin bloquear (lectorSinBloqueo, escribeSinBloquear); sin ellos (las pruebas), síncrono como antes
@@ -1429,9 +1431,9 @@ function publica(a, { logs, ahora = Date.now(), lee = leeJson, escribe = escribe
   const retenidosIds = (a.hilos || []).filter((h) => h.retenido).flatMap((h) => (h.git || []).map((b) => b.id).filter(Boolean));   // v591: para el vigía y el guardián
   const cooNo = Object.keys(sinRespuesta).length ? { cooNoContesta: sinRespuesta } : {};   // v661 b): «Coo no ha contestado», para las IAs
   const txt = JSON.stringify([temas, delegados, delegadosIds, retenidosIds, cooNo]);
+  const f = path.join(logs, "temas-sin-dueno.json"), ultimoEscrito = ultimosEscritos.get(f) || { txt: "", t: 0 };
   if (txt !== ultimoEscrito.txt || ahora - ultimoEscrito.t > MIN) {
-    const f = path.join(logs, "temas-sin-dueno.json");
-    if (escribe(f, JSON.stringify({ t: ahora, temas, delegados, delegadosIds, retenidosIds, ...cooNo })) !== false) ultimoEscrito = { txt, t: ahora };
+    if (escribe(f, JSON.stringify({ t: ahora, temas, delegados, delegadosIds, retenidosIds, ...cooNo })) !== false) ultimosEscritos.set(f, { txt, t: ahora });
   }
   return temas;
 }
