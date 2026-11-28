@@ -4,7 +4,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os"), http = require("http"), { spawn, spawnSync } = require("child_process");
 const PUB = path.join(__dirname, "..", "public");
-const NAVS = ["C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"];
+const { NAVS, sinVentana } = require("./navegadores.js");   // v648: nunca Edge (sale en Alt+Tab aunque vaya headless)
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function estado() {
@@ -27,7 +27,7 @@ module.exports = async ({ prueba, igual }) => {
     fs.readFile(f, (e, b) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, { "Content-Type": f.endsWith(".html") ? "text/html; charset=utf-8" : f.endsWith(".js") ? "text/javascript; charset=utf-8" : "application/octet-stream" }); r.end(b); });
   });
   await new Promise((ok) => web.listen(0, "127.0.0.1", ok));
-  const pr = spawn(nav, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + perfil, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--mute-audio", "--window-size=1280,900", "about:blank"], { stdio: "ignore", windowsHide: true });
+  const pr = spawn(nav, [...sinVentana(nav), "--remote-debugging-port=0", "--user-data-dir=" + perfil, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--mute-audio", "--window-size=1280,900", "about:blank"], { stdio: "ignore", windowsHide: true });
   let ws = null, cierraNav = async () => {};
   try {
     let linea = ""; for (let i = 0; i < 120 && !linea; i++) { await espera(150); try { linea = fs.readFileSync(path.join(perfil, "DevToolsActivePort"), "utf8"); } catch (e) {} }
@@ -130,12 +130,13 @@ module.exports = async ({ prueba, igual }) => {
     await prueba("v610: en móvil, deslizar sobre el Refugio acaba moviendo la página", async () => {
       await manda("Emulation.setDeviceMetricsOverride", { width: 375, height: 812, deviceScaleFactor: 1, mobile: true }, S); await manda("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }, S);
       try {
+        await ev("localStorage.setItem('oficina-movil','clasico')");   // v633: el móvil sale ya en la A (el Refugio es la pantalla); esto es el Refugio dentro de la oficina clásica
         await reabre(); await ev("(()=>{const d=document.createElement('div');d.style.height='2600px';document.body.appendChild(d);document.getElementById('rv-vista').scrollIntoView({block:'center'})})()"); await espera(250); const a = await ev("scrollY");
         const toque = (type, y) => manda("Input.dispatchTouchEvent", { type, touchPoints: type === "touchEnd" ? [] : [{ x: 187, y, id: 0 }] }, S);
         for (let v = 0; v < 4; v++) { await toque("touchStart", 620); for (let i = 1; i <= 12; i++) { await toque("touchMove", 620 - i * 36); await espera(16); } await toque("touchEnd"); await espera(120); }
         const b = await ev("scrollY"); if (!(b > a + 100)) throw new Error(`la página no se mueve: ${a} -> ${b}`);
         igual(await ev("document.documentElement.scrollWidth<=innerWidth"), true, "sin scroll horizontal");
-      } finally { await manda("Emulation.setTouchEmulationEnabled", { enabled: false }, S); await manda("Emulation.clearDeviceMetricsOverride", {}, S); }
+      } finally { await ev("localStorage.removeItem('oficina-movil')").catch(() => {}); await manda("Emulation.setTouchEmulationEnabled", { enabled: false }, S); await manda("Emulation.clearDeviceMetricsOverride", {}, S); }
     });
     await prueba("v593c: el cambio de diseño no deja errores de JavaScript", async () => { igual(errores.filter((e) => !/ResizeObserver/.test(e)).slice(0, 2), [], "errores"); });
   } finally {

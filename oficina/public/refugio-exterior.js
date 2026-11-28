@@ -304,9 +304,28 @@ function crea({W,ROCA,ASC,pisos,salas}){
     for(let i=i0;i<=i1;i+=paso) for(let j=0;j<2;j++){ const f=(h(i)*alto+j*alto/2+t*(310+((i%4)+4)%4*34))%alto, x=i*sp+h(i+7)*sp-f*.08, y=top+f; if(y<vy0-20||y>vy1||y>alt(x)) continue; const ly=Math.min(13/Math.min(1.2,z),alt(x)-y); g.moveTo(x,y); g.lineTo(x-ly*.11,y+ly); } g.stroke();
   }
   // La hierba y la tierra de la cumbre se oscurecen con la franja; el subsuelo conserva su luz
-  function veloFranja(g,vx0,vx1){
-    const m=meteo; if(!m||m.fr==="dia") return; const col=m.fr==="noche"?"12,18,42":"74,40,70", al=m.fr==="noche"?.5:.2, a=Math.max(vx0,B.x0), b=Math.min(vx1,B.x1), gr=g.createLinearGradient(0,minAlt,0,Y+64); gr.addColorStop(0,`rgba(${col},${al})`); gr.addColorStop(.72,`rgba(${col},${al*.9})`); gr.addColorStop(1,`rgba(${col},0)`); g.fillStyle=gr;
-    g.beginPath(); g.moveTo(a,alt(a)-130); for(let x=a;x<=b+16;x+=16) g.lineTo(x,alt(x)-130); for(let x=b+16;x>=a-16;x-=16) g.lineTo(x,alt(x)+58); g.closePath(); g.fill();
+  // v639 (26/11, Humano, captura de las 20:26: «el corte entre el cielo y la franja de árboles y colinas»): el borde de arriba de este velo,
+  // alt(x)-130, cae en pleno cielo y empezaba de golpe con su alfa (0,5 de noche, 0,2 al atardecer): una línea más oscura siguiendo la cresta.
+  // Ahora se pinta por columnas de ~3 px de lienzo (rectángulos alineados al píxel: sin costuras de antialias entre tiras), cada una con su
+  // degradado: transparente en ese borde y su alfa de siempre ~40 px de pantalla más abajo (FUNDE_VELO); de ahí abajo, igual que antes
+  // (anclado en minAlt, hasta Y+64). «z» es el zoom de la cámara: con la transformación da los px de lienzo por px de pantalla.
+  const FUNDE_VELO=40;
+  function veloFranja(g,vx0,vx1,z){
+    const m=meteo; if(!m||m.fr==="dia") return; const col=m.fr==="noche"?"12,18,42":"74,40,70", al=m.fr==="noche"?.5:.2, a=Math.max(vx0,B.x0), b=Math.min(vx1,B.x1); if(b<=a) return;
+    const y1=Y+64, y72=minAlt+.72*(y1-minAlt), alfa=y=>y<=minAlt?al:y<=y72?al-(al*.1)*(y-minAlt)/(y72-minAlt):y<y1?al*.9*(y1-y)/(y1-y72):0, rgba=v=>`rgba(${col},${Math.max(0,v).toFixed(4)})`;
+    const T=g.getTransform(), k=T.a, H=g.canvas.height, dpr=z>0?k/z:(window.devicePixelRatio||1);   // k: px de lienzo por unidad de mundo
+    const Fd=Math.max(6,Math.min(110*k,FUNDE_VELO*dpr)), PASO=Math.max(1,Math.round(3*dpr/2)), xd0=Math.max(0,Math.floor(a*k+T.e)), xd1=Math.min(g.canvas.width,Math.ceil(b*k+T.e));
+    g.save(); g.setTransform(1,0,0,1,0,0);
+    for(let xd=xd0;xd<xd1;xd+=PASO){
+      const xw=(xd+PASO/2-T.e)/k, top=(alt(xw)-130)*k+T.f, bot=(alt(xw)+58)*k+T.f; if(bot<=0||top>=H) continue;
+      const tw=alt(xw)-130, fw=tw+Fd/k, botW=alt(xw)+58, gr=g.createLinearGradient(0,top,0,bot), u=yw=>Math.max(0,Math.min(1,(yw-tw)/(botW-tw)));
+      gr.addColorStop(0,rgba(0)); gr.addColorStop(u(fw),rgba(alfa(fw)));
+      if(y72>fw&&y72<botW) gr.addColorStop(u(y72),rgba(alfa(y72)));
+      if(y1>fw&&y1<botW) gr.addColorStop(u(y1),rgba(0));
+      gr.addColorStop(1,rgba(alfa(botW)));
+      g.fillStyle=gr; g.fillRect(xd,Math.round(top),PASO,Math.round(bot)-Math.round(top));
+    }
+    g.restore();
   }
   return {bordes:B,Y,alt,X0,PUERTA,cajaEntrada:{x:EX-70,y:Y-EH-125,w:EW+102,h:EH+151},navegacion:{x0:X0,m0:PUERTA.m0,m1:PUERTA.m1,y:Y},fondo,tierra,entradaAtras,entradaDelante,delante,clima,veloFranja,leeTiempo,
     info:()=>({losas:losas.size,cola:colaL.size,mapaPx:mapa.width*mapa.height})};

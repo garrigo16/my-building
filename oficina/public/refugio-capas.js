@@ -68,26 +68,37 @@ const ESCALAS=[.5,.75,1,1.5,2,3,4,5,6,8];
 const escala=zd=>ESCALAS.find(e=>e>=zd-.02)||8;
 
 // Caché por sala, capa, estado y escala. Si falta la nítida se pinta la mejor que haya y se rehace con presupuesto, sin tirones.
-function creaCache({maxPx=46e6,maxLado=4096}={}){
+/* v636 (Humano: «¿no puede ser una transición suave en vez de cargar el pop-in de golpe?»): al acercar, la capa nítida (más escala y más
+   detalle) entraba de golpe unos segundos después, sala a sala. Ahora (1) en reposo se precarga la escala SIGUIENTE de lo que se ve, en
+   tiempo libre (requestIdleCallback, una capa por hueco y nunca dentro de un fotograma), y (2) cuando una capa cambia de mapa de bits
+   (la de reserva por la nítida, o la del gesto por la de reposo), la nueva entra con un fundido de FUNDE_MS sobre la vieja.
+   Solo las capas quietas (paredes, muebles, texturas): la gente se pinta aparte y nunca se funde (v623: el fundido les dejaba «sombra»). */
+const FUNDE_MS=250;
+function creaCache({maxPx=46e6,maxPre=24e6,maxLado=4096,reloj=()=>performance.now()}={}){
   const m=new Map(), cola=new Map(), porBase=new Map(), sinCaja=new Map(), cajas=new Map(); let px=0, tic=0, hechas=0, lecturas=0;
+  const ultimo=new Map(), funden=new Map(), ocio=new Map(); let fundidos=0, reservas=0, precargadas=0, ocioPedido=false, prePx=0;
+  // lo que se devuelve para cada base: si cambia de mapa de bits respecto al que se pintó hace nada, empieza un fundido
+  const sale=(base,c)=>{ const u=ultimo.get(base); if(u&&u.c!==c&&u.c.width>0&&u.tic>=tic-2){ funden.set(base,{de:u.c,t0:reloj()}); fundidos++; } if(u){ u.c=c; u.tic=tic; } else { if(ultimo.size>3000) ultimo.clear(); ultimo.set(base,{c,tic}); } return c; };
+  function fundido(base){ const f=funden.get(base); if(!f) return null; const u=(reloj()-f.t0)/FUNDE_MS; if(u>=1||!f.de.width){ funden.delete(base); return null; } return {de:f.de,a:u*u*(3-2*u)}; }
   // v623: la caja útil de cada base@escala se guarda aunque se tire el lienzo: al rehacerlo (la caché va llena al acercar) se pinta lo
   // mismo y la caja es la misma, sin volver a leer píxeles (cada lectura espera a la GPU: con CPU lenta, tirones al hacer zoom).
   const midela=(c,k)=>{ let bb=cajas.get(k); if(!bb){ bb=cajaUtil(c); lecturas++; if(cajas.size>=4000) cajas.clear(); cajas.set(k,bb); } c._bb=bb; };
   const area=c=>c.width*c.height;
-  const borra=k=>{ const e=m.get(k); if(e){ sinCaja.delete(e.c); px-=area(e.c); e.c.width=e.c.height=0; m.delete(k); const b=porBase.get(e.base); if(b){ b.delete(e); if(!b.size) porBase.delete(e.base); } } };
+  const borra=k=>{ const e=m.get(k); if(e){ sinCaja.delete(e.c); if(e.pre) prePx-=area(e.c); else px-=area(e.c); e.c.width=e.c.height=0; m.delete(k); const b=porBase.get(e.base); if(b){ b.delete(e); if(!b.size) porBase.delete(e.base); } } };
   // v617: nunca se tira lo pintado en el fotograma anterior (t>=tic-1): trabaja() sube tic antes de pintar, y con «=== tic» se iban las capas
   // de la sala que está en pantalla; el siguiente fotograma la pintaba con otra escala (borrosa) hasta rehacerla. El tope pasa a ser blando.
-  const recorta=()=>{ if(px<=maxPx) return; [...m.entries()].sort((a,b)=>a[1].t-b[1].t).some(([k,e])=>{ if(e.t>=tic-1) return true; borra(k); return px<=maxPx; }); };
-  function hace(base,S,w,h,pinta){
+  const recorta=()=>{ if(px<=maxPx) return; [...m.entries()].sort((a,b)=>a[1].t-b[1].t).some(([k,e])=>{ if(e.pre) return false; if(e.t>=tic-1) return true; borra(k); return px<=maxPx; }); };   // v636: las precargas van aparte
+  function hace(base,S,w,h,pinta,pre){
     const Sr=Math.min(S,maxLado/Math.max(w,h)), c=document.createElement("canvas"); c.width=Math.ceil(w*Sr); c.height=Math.ceil(h*Sr);
     const q=c.getContext("2d"); q.scale(Sr,Sr); pinta(q); hechas++;   /* v609: la caja útil obliga a leer píxeles: se mide luego, en reposo */
-    const k=base+"@"+S; if(cajas.has(k)) c._bb=cajas.get(k); else sinCaja.set(c,k); borra(k); const en={c,base,S,t:tic}; m.set(k,en); if(!porBase.has(base)) porBase.set(base,new Set()); porBase.get(base).add(en); px+=area(c); recorta(); return c;
+    const k=base+"@"+S; if(cajas.has(k)) c._bb=cajas.get(k); else sinCaja.set(c,k); borra(k); const en={c,base,S,t:tic,pre:!!pre}; m.set(k,en); if(!porBase.has(base)) porBase.set(base,new Set()); porBase.get(base).add(en); if(pre) prePx+=area(c); else px+=area(c); recorta(); return c;
   }
-  function pide(base,S,w,h,pinta,enMovimiento){
-    const k=base+"@"+S, e=m.get(k); if(e){ e.t=tic; return e.c; }
+  // v636: «clave» (por defecto, la base) es lo que se funde: el modo cámara y el reposo guardan la misma capa con bases distintas
+  function pide(base,S,w,h,pinta,enMovimiento,clave=base){
+    const k=base+"@"+S, e=m.get(k); if(e){ e.t=tic; if(e.pre){ e.pre=false; prePx-=area(e.c); px+=area(e.c); recorta(); } return sale(clave,e.c); }   // v636: la precarga que se usa pasa a la caché de siempre
     let mejor=null; for(const v of porBase.get(base)||[]) if(!mejor||Math.abs(v.S-S)<Math.abs(mejor.S-S)) mejor=v;
-    if(!mejor) return hace(base,Math.min(S,1.5),w,h,pinta);   // primera vez: una versión barata ya
-    mejor.t=tic; if(!enMovimiento) cola.set(k,{base,S,w,h,pinta}); return mejor.c;
+    if(!mejor) return sale(clave,hace(base,Math.min(S,1.5),w,h,pinta));   // primera vez: una versión barata ya
+    mejor.t=tic; if(!enMovimiento){ cola.set(k,{base,S,w,h,pinta}); reservas++; } return sale(clave,mejor.c);
   }
   // v609: el modo cámara solo usa lo que ya está hecho; en reposo se deja encargado, sin pintar nada en este fotograma
   const tiene=base=>porBase.has(base);
@@ -95,9 +106,22 @@ function creaCache({maxPx=46e6,maxLado=4096}={}){
   function prepara(base,S,w,h,pinta,siCabe){ const k=base+"@"+S, e=m.get(k); if(e){ e.t=tic; return; } if(!cola.has(k)) cola.set(k,{base,S,w,h,pinta,siCabe}); }
   // Rehace lo pendiente sin pasarse de presupuesto en este fotograma
   function trabaja(ms=3){ tic++; if(ms<=0) return; const t0=performance.now(); for(const [c,k] of sinCaja){ sinCaja.delete(c); midela(c,k); if(performance.now()-t0>1) break; } for(const [k,j] of cola){ cola.delete(k); if(m.has(k)) continue; if(j.siCabe){ const Sr=Math.min(j.S,maxLado/Math.max(j.w,j.h)); if(px+Math.ceil(j.w*Sr)*Math.ceil(j.h*Sr)>maxPx) continue; } hace(j.base,j.S,j.w,j.h,j.pinta); if(performance.now()-t0>ms) break; } }
-  const vacia=()=>{ [...m.keys()].forEach(borra); cola.clear(); cajas.clear(); px=0; };
+  // v636: precarga en tiempo libre. Solo si cabe sin tirar nada; una capa por hueco libre (cada una cuesta pocos ms) y más solo si sobra
+  // hueco: con el bucle de fotogramas en marcha los huecos son cortos (~2 ms medidos a 60 Hz), así que la primera entra con >1 ms libre.
+  const rIC=typeof requestIdleCallback==="function"?f=>requestIdleCallback(f,{timeout:400}):f=>setTimeout(()=>f({timeRemaining:()=>8,didTimeout:true}),60);
+  function enOcio(dl){ ocioPedido=false; let n=0;
+    for(const [k,j] of ocio){ if(!dl.didTimeout&&dl.timeRemaining()<(n?4:1)) break; ocio.delete(k); if(m.has(k)) continue; n++;
+      const Sr=Math.min(j.S,maxLado/Math.max(j.w,j.h)); if(!hueco(Math.ceil(j.w*Sr)*Math.ceil(j.h*Sr))) continue; hace(j.base,j.S,j.w,j.h,j.pinta,true); precargadas++; if(dl.didTimeout) break; }
+    if(ocio.size&&!ocioPedido){ ocioPedido=true; rIC(enOcio); } }
+  // Las precargas tienen su propio tope (maxPre): ni quitan sitio a lo que se ve ni la caché de siempre las tira. Si no caben, se sueltan
+  // precargas de otra vista (las de la vista actual se renuevan cada vez que se piden); si ni así, no se precarga (sin tirar y rehacer).
+  function hueco(a){ if(prePx+a<=maxPre) return true; const viejas=[...m.entries()].filter(([,e])=>e.pre&&e.t<tic-120).sort((x,y)=>x[1].t-y[1].t); let libre=0; for(const [,e] of viejas){ if(prePx+a-libre<=maxPre) break; libre+=area(e.c); }
+    if(prePx+a-libre>maxPre) return false; for(const [k] of viejas){ if(prePx+a<=maxPre) break; borra(k); } return true; }
+  function precarga(base,S,w,h,pinta){ const k=base+"@"+S, e=m.get(k); if(e){ if(e.pre) e.t=tic; return; } if(ocio.has(k)) return; if(ocio.size>400) return; ocio.set(k,{base,S,w,h,pinta}); if(!ocioPedido){ ocioPedido=true; rIC(enOcio); } }
+  const hay=(base,S)=>m.has(base+"@"+S);
+  const vacia=()=>{ [...m.keys()].forEach(borra); cola.clear(); ocio.clear(); cajas.clear(); funden.clear(); ultimo.clear(); px=0; prePx=0; };
   const olvida=pre=>{ [...m.keys()].filter(k=>k.startsWith(pre)).forEach(borra); for(const k of [...cajas.keys()]) if(k.startsWith(pre)) cajas.delete(k); };
-  return {pide,tiene,prepara,trabaja,vacia,olvida,info:()=>({capas:m.size,mpx:+(px/1e6).toFixed(1),pendientes:cola.size,hechas,lecturas})};
+  return {pide,tiene,prepara,trabaja,precarga,hay,fundido,vacia,olvida,info:()=>({capas:m.size,mpx:+(px/1e6).toFixed(1),preMpx:+(prePx/1e6).toFixed(1),pendientes:cola.size,hechas,lecturas,ocio:ocio.size,precargadas,reservas,fundidos,fundiendo:funden.size,reparto:()=>{ const o={}; for(const e of m.values()){ const k="S"+e.S+(e.pre?"p":"")+(e.t>=tic-30?"v":""); o[k]=+(((o[k]||0)+area(e.c)/1e6).toFixed(1)); } return o; }})};
 }
 /* v615: láminas. Lo que cambia poco y se dibujaba pieza a pieza en cada fotograma (el casco y las puertas de cada sala, el ascensor parado)
    se pinta una vez en un lienzo alineado con los píxeles de la pantalla y se copia entero con un solo drawImage.
@@ -135,5 +159,5 @@ function creaLaminas({maxPx=12e6,margen=.2,tol=.75,tolMax=2.5}={}){
   const vacia=()=>{ [...m.keys()].forEach(suelta); px=0; };
   return {pinta,fotograma,vacia,info:()=>({laminas:m.size,mpx:+(px/1e6).toFixed(2),tope:maxPx/1e6,rehechas,exactas,movidas,vivas})};
 }
-window.RefugioCapas={planoInclinado,K,get FUGA(){ return FUGA; },ponCamara,prof,fuga,proy,pie,plano,enPlano,nivel,escala,creaCache,creaLaminas};
+window.RefugioCapas={FUNDE_MS,ESCALAS,planoInclinado,K,get FUGA(){ return FUGA; },ponCamara,prof,fuga,proy,pie,plano,enPlano,nivel,escala,creaCache,creaLaminas};
 })();

@@ -37,6 +37,9 @@ if [ "$QUIEN" != "Humano" ] && ! FRENO_POR=$(bash "$AQUI/freno.sh" cursor "$HILO
   fi
   exit 12
 fi
+# v638 (auditoría 25/11, punto 3): lo que nace de un mensaje de Humano no cuenta como lanzamiento automático en freno.sh (el primer
+# salto: la IA a la que esta IA pase el recado); un recado de una IA sí cuenta.
+if [ "$QUIEN" = "Humano" ]; then export CANAL_ORIGEN_HUMANO=1; else unset CANAL_ORIGEN_HUMANO; fi
 cursor_personal || true   # v580: con clave personal en este equipo, esa manda
 [ -n "${CURSOR_API_KEY:-}" ] && [ -n "${SLACK_BOT_TOKEN:-}" ] || { echo "falta CURSOR_API_KEY o SLACK_BOT_TOKEN"; exit 8; }
 
@@ -211,11 +214,13 @@ if ! HILO_F="$TMP/hilo.json" RES="$TMP/res.txt" MODO="$MODO" QUIEN="$PARA_GIT" H
 fi
 EST="$HOME/.publicar-canal-principal.leido"
 NOTAF=""; [ -s "$TMP/nota.txt" ] && NOTAF="$TMP/nota.txt"   # solo con otra IA: despierta a quien preguntó
-# códigos 7 (falló la nota), 10 (falló lanzar a Cursor) y 11 (falló la verificación) = el bloque YA está publicado
+# códigos 7 (falló la nota), 10 (falló lanzar a Cursor), 11 (falló la verificación), 13 (falló lanzar a Claude) y 14 (falló lanzar a
+# Grok) = el bloque YA está publicado. v638 (auditoría 25/11, punto 1): 13 y 14 se reintentaban y el bloque salía otra vez; y si el
+# push da error aunque el commit entró, el reintento lo para publicar-canal.sh por el id del bloque («YA PUBLICADO», código 0).
 publica() { local prev rc; prev=$(cat "$EST" 2>/dev/null || true)
   NOTA="$NOTAF" REAPLICAR_SIN_LEER=1 bash "$AQUI/publicar-canal.sh" principal "$TMP/bloque.md" "$1"; rc=$?
   [ -n "$prev" ] && printf '%s\n' "$prev" > "$EST"
-  case $rc in 0|7|10|11) return 0 ;; *) echo "publicar-canal.sh salió con $rc"; return 1 ;; esac; }
+  case $rc in 0|7|10|11|13|14) return 0 ;; *) echo "publicar-canal.sh salió con $rc"; return 1 ;; esac; }
 OKG=0; AVISO=""
 if [ -s "$TMP/bloque.md" ]; then
   MSGC="[skip ci] Canal: Cursor (vía API) responde a $QUIEN desde Slack"

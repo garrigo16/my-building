@@ -5,7 +5,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os"), http = require("http"), { spawn, spawnSync } = require("child_process");
 const PUB = process.env.REFUGIO_PUB || path.join(__dirname, "..", "public");   // (REFUGIO_PUB: para sacar el «antes» con otra copia de public)
-const NAVS = ["C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"];
+const { NAVS, sinVentana } = require("./navegadores.js");   // v648: nunca Edge (sale en Alt+Tab aunque vaya headless)
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const Real = global.FechaReal || Date;
 const PROY = ["Salesforce", "Oficina", "Relevo", "Ventas", "Datos"], IAS = ["Claude", "Cursor", "Coo", "Charla", "Gus"], ESTS = ["marcha", "marcha", "humano", "parado", "espera_ia", "pausa"];
@@ -29,7 +29,7 @@ async function abre(nav, movil) {
   });
   await new Promise((ok) => web.listen(0, "127.0.0.1", ok));
   const W = movil ? 375 : 1920, H = movil ? 812 : 1080;
-  const pr = spawn(nav, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + perfil, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", ...(process.env.REFUGIO_SIN_GPU ? ["--disable-gpu"] : []), "--mute-audio", "--window-size=" + W + "," + H, "about:blank"], { stdio: "ignore", windowsHide: true });
+  const pr = spawn(nav, [...sinVentana(nav), "--remote-debugging-port=0", "--user-data-dir=" + perfil, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", ...(process.env.REFUGIO_SIN_GPU ? ["--disable-gpu"] : []), "--mute-audio", "--window-size=" + W + "," + H, "about:blank"], { stdio: "ignore", windowsHide: true });
   let ws = null;
   const cierra = async () => {
     if (ws) { await Promise.race([manda0("Browser.close").catch(() => {}), espera(2000)]); await espera(500); try { ws.close(); } catch (e) {} }

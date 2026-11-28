@@ -26,6 +26,7 @@ fi
 
 bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/freno.sh" cursor || {
   echo "$(date -Is) FRENO: no lanzo a Cursor para $CANAL ${SHA:0:10}" >> "$HOME/.canal-logs/freno.log"; exit 12; }
+unset CANAL_ORIGEN_HUMANO   # v638: «viene de Humano» vale para este salto; lo siguiente ya cuenta en el freno
 
 CFG="$HOME/.config/canal-slack.env"
 if [ -z "${CURSOR_API_KEY:-}" ] && [ -f "$CFG" ]; then set -a; . <(tr -d '\r' < "$CFG"); set +a; fi   # sin CR: el Bloc de notas guarda CRLF

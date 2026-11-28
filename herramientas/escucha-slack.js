@@ -41,6 +41,7 @@ const vistos = new Set();
 const activos = new Map();
 const cursorNativo = new Map();
 const cooPreguntaACursor = new Map();
+const sinAccesoHilo = new Map();  // v643: hilo -> ms de la última vez que un «no tengo acceso» se le pasó a Claude
 setInterval(() => {
   if (vistos.size > 5000) for (const k of vistos) { vistos.delete(k); if (vistos.size <= 4000) break; }
   const viejo = Date.now() - 2 * 3600e3;
@@ -151,6 +152,25 @@ async function conectar() {
         { detached: true, stdio: "ignore", windowsHide: true }).unref();
       toqueOficina({ hilo, ia: "Coo" });   // v506
     }
+    // v643 (reprueba de v638, 26/11 08:31): Humano, a mano en Slack, a Coo y a otra IA a la vez → a Coo le llega la misma orden que desde
+    // la oficina (avisar-coo.sh con «varias»: decir YA quién está en ello y la hora de la respuesta conjunta, y luego darla él)
+    let varias = null; try { varias = require(path.join(AQUI, "varias-coo.js")).variasParaCoo(e, c, esOkCorto); } catch (x) {}
+    if (varias && !vistos.has(`varias:${e.ts}`)) {
+      vistos.add(`varias:${e.ts}`);
+      log(`Humano escribe a Coo y a ${varias} en el hilo ${hilo}: aviso a Coo por webhook (respuesta conjunta)`);
+      spawn(BASH, [path.join(AQUI, "avisar-coo.sh"), e.channel, hilo, "Humano", e.ts, varias], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+      toqueOficina({ hilo, ia: "Coo" });   // v506, como los otros avisos a Coo
+    }
+    // v643 (26/11 08:31): Coo o Cursor dicen «no tengo acceso a la org» y se lo devuelven a Humano → el encargo va a Claude en el PC
+    // (sf de Humano, solo lectura), que le pasa el dato a Coo por el canal. Una vez por hilo cada 30 min, y no si ya hay un Claude en él.
+    let sinAcc = null; try { sinAcc = require(path.join(AQUI, "sin-acceso.js")).encargoSinAcceso(e, c); } catch (x) {}
+    if (sinAcc && !vistos.has(`sinacceso:${e.ts}`)) {
+      vistos.add(`sinacceso:${e.ts}`);
+      if (activos.has(`atender-slack.sh:${hilo}`)) log(`${sinAcc.ia} dice que no tiene acceso en el hilo ${hilo}: ya hay un Claude en él, no abro otro`);
+      else if (Date.now() - (sinAccesoHilo.get(hilo) || 0) < 30 * 60000) log(`${sinAcc.ia} dice que no tiene acceso en el hilo ${hilo}: ya se le pasó a Claude hace poco`);
+      else { sinAccesoHilo.set(hilo, Date.now()); log(`${sinAcc.ia} dice que no tiene acceso en el hilo ${hilo}: se lo paso a Claude (PC, solo lectura)`); lanzar(e, "atender-slack.sh", "Coo", sinAcc.encargo); }
+      return;
+    }
     let script = null, quien = null;
     const APP_OFI = c.OFICINA_APP_ID || (() => { try { return require("./config.js").config().oficina.appId; } catch (err) { return ""; } })() || "AOFICINA001";
     const meNombraTxt = /(^|[\s(*_])@claude\b|siguiente:?\s*[*_]*\s*claude\b|le toca a claude\b|(p[ií]do|p[ií]dele|encargo)\s+a\s+claude\b|\[\s*lo hace\s*:?\s*[*_]*claude\b|(^|\n)\s*[*_>]*\s*claude\s*[:—–]|\bpara claude\b/i.test(txtM)
@@ -177,13 +197,26 @@ async function conectar() {
       if (e.type === "app_mention") script = "atender-slack.sh";
       else if (normal && /(^|\s)@grok\b/i.test(txt)) script = "atender-grok.sh";
       else if (normal && /\bclaude\b/i.test(txt)) script = "atender-slack.sh";
-      else if (normal && e.thread_ts && esOkCorto(txtM)) {
-        const vk = `okclaude:${e.ts}`; if (vistos.has(vk)) return; vistos.add(vk);
-        okParaClaudeEnHilo(c, e).then((pre) => {
-          if (!pre) return;
-          log(`OK de Humano (${e.ts}) a una pregunta de ${pre.quien} que hace Claude: se lo paso a Claude`);
-          lanzar(e, "atender-slack.sh", "Humano", `${txt}\n(Es el OK de Humano a lo que propuso ${pre.quien} en este hilo: «${pre.texto}». Lo haces tú, Claude.)`, { ok_reenviado: true });
-        }).catch((x) => log(`no he podido mirar el hilo para el OK: ${x.message}`));
+      else if (normal && e.thread_ts) {
+        // v632 (P1, Humano 25/11 noche: «P1 = SÍ»): si no, tu respuesta en un hilo SIN nombrar a ninguna IA la coge la IA que
+        // llevaba ese hilo (lleva-hilo.js: Claude o Cursor; Coo ya te oye solo; Charla y Gus, en Grok, no). Un tema retenido, no.
+        const ok = esOkCorto(txtM), vk = `${ok ? "okclaude" : "p1"}:${e.ts}`; if (vistos.has(vk)) return; vistos.add(vk);
+        let LH = null; try { LH = require("./lleva-hilo.js"); } catch (x) {}
+        if (!ok && (!LH || LH.nombraIA(txtM, [YO, COO, CURSOR]))) return;
+        leeHilo(c, e).then(async (msgs) => {
+          const pre = ok && msgs ? await okParaClaudeEnHilo(c, e, msgs) : null;
+          if (pre) {
+            log(`OK de Humano (${e.ts}) a una pregunta de ${pre.quien} que hace Claude: se lo paso a Claude`);
+            return lanzar(e, "atender-slack.sh", "Humano", `${txt}\n(Es el OK de Humano a lo que propuso ${pre.quien} en este hilo: «${pre.texto}». Lo haces tú, Claude.)`, { ok_reenviado: true });
+          }
+          if (!LH || !msgs) return;
+          const previos = msgs.filter((m) => parseFloat(m.ts) < parseFloat(e.ts)).map((m) => ({ quien: LH.quienSlack(m, c), texto: m.text || "" }));
+          const ia = LH.despiertaP1({ texto: txtM, enHilo: true, msgs: previos, idsIA: [YO, COO, CURSOR] });
+          if (!ia) return log(`Humano contesta en el hilo ${hilo} sin nombrar a nadie y ninguna IA lo lleva (Claude o Cursor): no despierto a nadie`);
+          if (retenido(hilo)) return log(`tema retenido ${hilo}: tu respuesta sin nombrar a nadie no despierta a ${ia} (nómbrala para despertarla)`);
+          log(`Humano contesta en el hilo ${hilo} sin nombrar a nadie: lo lleva ${ia}, se lo paso (P1)`);
+          lanzar(e, ia === "Cursor" ? "atender-cursor-slack.sh" : "atender-slack.sh", "Humano", txt, { p1: ia });
+        }).catch((x) => log(`no he podido mirar el hilo ${hilo}: ${x.message}`));
         return;
       }
     } else if (IAS[e.user] && meNombra && (e.type === "app_mention" || normal)) {
@@ -205,7 +238,8 @@ async function conectar() {
     if (vistos.has(id)) return; vistos.add(id);
     if (yaRelanzado(hilo, e.ts)) { log(`la oficina ya relanzó el mensaje ${e.ts} del hilo ${hilo}: no lo lanzo otra vez`); return; }   // v224
     const clave = `${script}:${hilo}`;
-    if (script === "atender-cursor-slack.sh" && Date.now() - (cursorNativo.get(hilo) || 0) < 15 * 60000) {
+    // (v632: con P1 no: tu respuesta sin mención no la oye la app de Cursor, así que no hay duplicado)
+    if (script === "atender-cursor-slack.sh" && !(extra && extra.p1) && Date.now() - (cursorNativo.get(hilo) || 0) < 15 * 60000) {
       log(`Cursor ya está en el hilo ${hilo} con su app: no lo lanzo por API`); return;
     }
     if (script !== "atender-grok.sh" && activos.has(clave)) {
@@ -236,12 +270,22 @@ function haceIA(t, ia) {
   return new RegExp(`\\[\\s*lo hace\\s*:?\\s*[*_]*${ia}\\b`, "i").test(String(t || "")) && !/\[\s*te toca\b/i.test(String(t || ""));
 }
 // v155: el último mensaje de una IA antes de este en el hilo, si pide un OK para algo que hace CLAUDE → {quien, texto}
-async function okParaClaudeEnHilo(c, e) {
+// v632: el hilo se lee UNA vez para las dos preguntas (el OK para Claude y P1). Sin token, null.
+async function leeHilo(c, e) {
   if (!c.SLACK_BOT_TOKEN) return null;
   const r = await fetch("https://slack.com/api/conversations.replies?" + new URLSearchParams({ channel: e.channel, ts: e.thread_ts, limit: "200" }), { headers: { Authorization: "Bearer " + c.SLACK_BOT_TOKEN } });
   const j = await r.json(); if (!j.ok) throw new Error(j.error);
+  return j.messages || [];
+}
+async function okParaClaudeEnHilo(c, e, mensajes) {
+  if (!mensajes) {   // (v632: si no le pasan el hilo ya leído, lo lee)
+    if (!c.SLACK_BOT_TOKEN) return null;
+    const r = await fetch("https://slack.com/api/conversations.replies?" + new URLSearchParams({ channel: e.channel, ts: e.thread_ts, limit: "200" }), { headers: { Authorization: "Bearer " + c.SLACK_BOT_TOKEN } });
+    const j = await r.json(); if (!j.ok) throw new Error(j.error);
+    mensajes = j.messages || [];
+  }
   const COO = c.SLACK_COO_ID || "UCOO0000001", YO = c.SLACK_CLAUDE_ID || "UCLAUDE0001", CUR = c.SLACK_CURSOR_ID || "UCURSOR0001";
-  const ant = (j.messages || []).filter((m) => parseFloat(m.ts) < parseFloat(e.ts) && !(m.user === c.SLACK_HUMANO_ID && !m.app_id)).pop();
+  const ant = mensajes.filter((m) => parseFloat(m.ts) < parseFloat(e.ts) && !(m.user === c.SLACK_HUMANO_ID && !m.app_id)).pop();
   if (!ant) return null;
   const t = String(ant.text || "");
   const etq = /\[\s*lo hace\s*:?\s*[*_]*claude\b/i.test(t), sinEtq = !/\[\s*(te toca|lo hace|hecho|espera)\b/i.test(t);   // v399: + [espera]

@@ -12,8 +12,8 @@ const { navegador, oficinaFalsa, abreNavegador, estadoBase, hilo, espera, PUB } 
 module.exports = async ({ prueba, igual }) => {
   console.log("vistas del móvil (A Burbuja, B Cinta, C Faros): el edificio es la pantalla, escrituras de verdad");
   const html = fs.readFileSync(path.join(PUB, "index.html"), "utf8");
-  await prueba("v625 vistas del móvil: un solo ajuste (MOVIL_POR_DEFECTO, hoy «clasico») y el fichero de las vistas, sin envíos propios", async () => {
-    igual((html.match(/const MOVIL_POR_DEFECTO="(\w+)"/) || [])[1], "clasico", "por defecto, la clásica");
+  await prueba("v625 vistas del móvil: un solo ajuste (MOVIL_POR_DEFECTO, desde v633 «a») y el fichero de las vistas, sin envíos propios", async () => {
+    igual((html.match(/const MOVIL_POR_DEFECTO="(\w+)"/) || [])[1], "a", "por defecto, la A (v633: Humano la eligió)");
     let js = ""; try { js = fs.readFileSync(path.join(PUB, "movil-vistas.js"), "utf8"); } catch (e) {}
     igual([!!js, /<script src="movil-vistas\.js"><\/script>/.test(html), fs.existsSync(path.join(PUB, "movil-propuestas.html"))], [true, true, true], "movil-vistas.js cargado y /movil-propuestas");
     igual([/fetch\(/.test(js), /\/api\//.test(js)], [false, false], "las vistas no envían nada por su cuenta: usan las funciones de index.html");
@@ -36,8 +36,8 @@ module.exports = async ({ prueba, igual }) => {
       await toca("#p-enviar"); await hasta("/Enviado/.test(document.getElementById('p-res').textContent)", "enviado");
     };
 
-    await prueba("v625 vistas: sin elegir nada, el móvil sigue con la clásica (y el PC también)", async () => {
-      await va(of.url); igual(await estado(), { mv: "", lleno: false, tema: null, cab: true, pagina: true }, "clásica");
+    await prueba("v625 vistas: sin elegir nada, el móvil sale en la A (v633; antes, la clásica)", async () => {
+      await va(of.url, listo); igual(await estado(), { mv: "mv-a", lleno: true, tema: null, cab: false, pagina: true }, "la A");
     });
 
     await prueba("v625 A · Burbuja: ?movil=a se guarda, el Refugio es la pantalla y la burbuja cuenta lo que te toca", async () => {
@@ -116,7 +116,7 @@ module.exports = async ({ prueba, igual }) => {
       igual(await ev("[...document.querySelectorAll('a.op')].map(a=>a.getAttribute('href'))"), ["/?movil=a", "/?movil=b", "/?movil=c", "/?movil=clasico"], "enlaces");
       igual(await ev("document.getElementById('ahora-v').textContent"), "C · Faros", "dice la de este dispositivo");
       await va(of.url + "?movil=clasico"); igual([(await estado()).mv, await ev("localStorage.getItem('oficina-movil')")], ["", "clasico"], "clásica elegida");
-      await va(of.url + "?movil=defecto"); igual([(await estado()).mv, await ev("localStorage.getItem('oficina-movil')")], ["", null], "por defecto");
+      await va(of.url + "?movil=defecto", listo); igual([(await estado()).mv, await ev("localStorage.getItem('oficina-movil')")], ["mv-a", null], "por defecto (la A)");
     });
 
     await prueba("v625 vistas: el PC, sin elegir nada, nunca la cambia", async () => {

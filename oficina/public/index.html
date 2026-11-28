@@ -29,7 +29,7 @@
    «a» Burbuja, «b» Cinta, «c» Faros; «clasico» = la oficina de siempre. Cada dispositivo puede elegir la suya con /?movil=a|b|c|clasico
    (se guarda en ese dispositivo; /movil-propuestas las enlaza; /?movil=defecto vuelve a la de por defecto). Sin elección guardada, un
    MÓVIL usa MOVIL_POR_DEFECTO y el PC, siempre la clásica. ▶ CUANDO HUMANO ELIJA: cambiar solo MOVIL_POR_DEFECTO. */
-const MOVIL_POR_DEFECTO="clasico";
+const MOVIL_POR_DEFECTO="a";   // v633: Humano (25/11), «La A sin lugar a dudas»
 (function(){
   const r=document.documentElement, MODOS=["a","b","c","clasico"], CLAVE="oficina-movil";
   const lee=()=>{ try{ return localStorage.getItem(CLAVE)||""; }catch(e){ return ""; } };
@@ -46,7 +46,8 @@ html.mv body{background:#0e0d0c}
 html.mv body>header,html.mv body>footer,html.mv #movil-nav,html.mv main>*:not(#det-torre),html.mv .saltar{display:none!important}
 </style>
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#fb923c">
+<meta name="theme-color" content="#0b1026">
+<script src="/pwa.js"></script><!-- v637: app borde a borde (safe-area) y «📲 Instalar» en el móvil -->
 <link rel="apple-touch-icon" href="/icono-192.png">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Oficina de las IAs</title>
@@ -1017,6 +1018,10 @@ header h1{font-size:17px}
 #deti .d-resto:not(.todo) .d-extra{display:none}#deti .d-ver-mas{margin:var(--s2) 0 0;border:0;background:none;padding:4px 0;font:600 var(--t-s) var(--fuente);color:var(--ink-2);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 #deti.calma{padding:var(--s4) var(--s5);background:var(--panel);border-color:var(--line);box-shadow:var(--sombra)}
 #deti .vacio{font-size:var(--t-l);font-weight:650;color:var(--ink)}
+/* v635: fuera de tu horario, una línea discreta en vez de «Te toca» */
+.hl-cola{margin:0 0 8px;color:var(--muted);font-size:var(--t-s,13px)}
+.hl-cola .hl-ver{background:none;border:0;padding:0 2px;min-height:0;color:inherit;text-decoration:underline;cursor:pointer;font:inherit}
+.hl-cola .hl-lista{margin:6px 0 0;padding-left:18px}.hl-cola .hl-lista li{margin:2px 0}.hl-cola .hl-lista a{color:inherit}
 #deti .vacio::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--marcha);align-self:center}
 #deti .vacio small{font-size:var(--t-s)}
 #deti .deti.enviando{opacity:.55;pointer-events:none}
@@ -1348,6 +1353,12 @@ body.ligero .eq-ia.trabaja .eq-av::after{animation:none;opacity:.35}
 #solo-lectura .sl-que{flex:none}#solo-lectura .sl-como{overflow:hidden;text-overflow:ellipsis;min-width:0;margin-left:6px}
 .sub .vivo.ro{background:var(--pausa)}
 @media (max-width:640px){#solo-lectura .sl-como{display:none}#solo-lectura{padding:8px 12px;font-size:var(--t-s)}}
+/* v634: «Atender desde aquí» en la franja (coge el turno desde la página: POST /api/turno) */
+#solo-lectura{align-items:center}
+#solo-lectura .sl-atender{flex:none;margin-left:auto;min-height:36px;padding:0 14px;border-radius:99px;border:1px solid var(--humano);background:var(--humano);color:var(--on-humano,#fff);font:inherit;font-weight:700;cursor:pointer}
+#solo-lectura .sl-atender:disabled{opacity:.6;cursor:progress}
+#solo-lectura .sl-atender:focus-visible{outline:3px solid var(--humano);outline-offset:2px}
+@media (max-width:640px){#solo-lectura .sl-atender{min-height:40px;padding:0 12px;margin-left:8px}}
 body.solo-lectura :is(#p-enviar,#deti .ok-bot .btn,#p-bots .btn,[data-p-pausa],[data-kg-pausa],[data-kg-nuevo],[data-ext-hecho]){opacity:.45;cursor:not-allowed;box-shadow:none}
 .p-escribir{display:none;order:1;align-self:flex-start;background:none;border:0;padding:4px 0;font:600 var(--t-s) var(--fuente);color:var(--ink-2);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 @media (max-width:640px){
@@ -1635,6 +1646,8 @@ html.apaisado.teclado body #panel .p-resp textarea{flex:1 1 auto;min-height:56px
   <!-- v566: una línea discreta: «🍳 Update en cocina: …», «⬆ Versión nueva lista: vNNN (…)» con «Actualizar ahora», «⬆ Actualizando…» -->
   <div id="update" role="status" aria-live="polite" hidden></div>
   <h2 class="sec-tit" id="deti-tit" aria-hidden="true">🙋 Te toca <span class="sec-n" id="deti-n"></span></h2>
+  <div id="hl-cola" class="hl-cola" role="status" hidden></div>
+  <div id="relevos-auto" class="hl-cola" role="status" hidden></div>
   <section class="caja" id="deti" aria-labelledby="deti-h"><h2 id="deti-h">Te toca</h2><div id="deti-lista" class="deti-lista"></div></section>
   <h2 class="sec-tit" id="equipo-h">⚙️ Trabajando</h2>
   <section id="equipo" aria-labelledby="equipo-h"></section>
@@ -3003,14 +3016,30 @@ document.getElementById("aviso-btn").onclick=async()=>{
   if(avisos.on&&"Notification" in window&&Notification.permission==="default"){ try{ await Notification.requestPermission(); }catch(e){} }
   guarda.set("oficina-avisos",avisos.on?"1":"0"); pintaCampana(); if(avisos.on) campanita();
 };
+// v646 (26/11: la app instalada en Brave llenaba el Alt+Tab de Humano de entradas fantasma, ~45 y creciendo, «Oficina de las IAs»,
+// «(3) Oficina…», «(5) …», con un solo hwnd real). Antes, cada repaso ponía el título dos veces («Oficina…» y luego «● Oficina…»).
+// Ahora se calcula UNA vez y solo se asigna si cambia. Como app instalada (display-mode standalone/fullscreen) el título no se toca
+// nunca, siempre «Oficina de las IAs»: lo pendiente va al globo del icono (navigator.setAppBadge(n), un punto si solo hay novedades,
+// clearAppBadge si nada). En una pestaña normal del navegador, igual que antes: «(N) …» o «● …».
+const tituloV646={pend:0,nov:0,globo:null};
+function pintaTitulo(){
+  const p=tituloV646.pend||0, n=tituloV646.nov||0, app=!!(window.oficinaPWA&&oficinaPWA.esApp&&oficinaPWA.esApp());
+  const t=app?"Oficina de las IAs":(p?`(${p}) `:n?"● ":"")+"Oficina de las IAs";
+  if(document.title!==t) document.title=t;
+  if(!app||!navigator.setAppBadge) return;
+  const g=p?p:n?0:-1; if(g===tituloV646.globo) return; tituloV646.globo=g;
+  try{ const r=g<0?navigator.clearAppBadge():g?navigator.setAppBadge(g):navigator.setAppBadge(); if(r&&r.catch) r.catch(()=>{}); }catch(e){}
+}
 function revisaAvisos(j){
   const ahora={};
   j.hilos.forEach(h=>{ if(h.estado==="humano"||h.estado==="parado") ahora["h:"+h.ts]={h,est:h.estado}; });
   j.deTi.forEach(d=>{ if(d.tipo!=="hilo") ahora["d:"+(d.url||d.texto)]={d}; });
   const pendientes=j.hilos.filter(h=>h.estado==="humano").length+j.deTi.filter(d=>d.tipo!=="hilo").length;
-  document.title=(pendientes?`(${pendientes}) `:"")+"Oficina de las IAs";
+  tituloV646.pend=pendientes; pintaTitulo();   // v646: el título (y en la app, el globo del icono), en un solo sitio
+  const fueraH=!!(j.horarioLaboral&&j.horarioLaboral.fuera);   // v635: fuera de tu horario no suena ni avisa nada que no sea urgente de PROD
   if(avisos.previo){
     Object.entries(ahora).forEach(([k,v])=>{
+      if(fueraH&&!((v.h&&v.h.urgenteProd)||(v.d&&v.d.urgenteProd))) return;
       const antes=avisos.previo[k];
       if(v.h&&(!antes||antes.est!==v.est)){
         if(v.est==="humano") avisar("🙋 Te esperan: "+v.h.titulo,(v.h.ult.quien+": "+v.h.ult.texto),v.h.ts);
@@ -3021,6 +3050,48 @@ function revisaAvisos(j){
   avisos.previo=ahora;
 }
 pintaCampana();
+// ---- v635: tu horario (L-J 8:30-18:00 y V 8:30-15:30 por defecto; «horarioLaboral» en config.local.json) ----
+// Fuera de él, el servidor deja en cola lo que se te pide (j.horarioLaboral.cola) y aquí solo queda una línea discreta. «ver» lo
+// enseña sin que cuente como aviso (abrir un tema es mirar: sin OK, porque va en pausa hasta que abra tu horario).
+let hlVer=false;
+function lineaHorario(hl,abierta){
+  if(!hl||!hl.fuera||!hl.n) return "";
+  const n=hl.n, cuando=("a "+(hl.abreTxt||"mañana 8:30")).replace(/^a el /,"al ");
+  const lista=abierta?`<ul class="hl-lista">${(hl.cola||[]).map(c=>`<li>${c.hilo?`<a href="#" data-hl-abrir="${esc(c.hilo)}">${esc(c.titulo||"")}</a>`:`<span>${esc(c.titulo||"")}</span>`}${c.texto?` <small>· ${esc(String(c.texto).slice(0,140))}</small>`:""}</li>`).join("")}</ul>`:"";
+  return `<div class="hl-linea">🌙 Fuera de tu horario: ${n===1?"1 cosa espera":n+" cosas esperan"} ${esc(cuando)} (<button type="button" class="hl-ver" data-hl-ver aria-expanded="${abierta?"true":"false"}">${abierta?"ocultar":"ver"}</button>)</div>${lista}`;
+}
+// lo que la página añade por su cuenta (p. ej. «📌 lo marcaste como pendiente») también espera, salvo lo urgente de PROD
+function aplicaHorario(j){
+  const hl=j&&j.horarioLaboral; if(!hl||!hl.fuera||!Array.isArray(j.hilos)) return j;
+  hl.cola=Array.isArray(hl.cola)?hl.cola:[]; const ya=new Set(hl.cola.map(c=>c.hilo).filter(Boolean)), urg=new Set();
+  j.hilos.forEach(h=>{ if(h.estado!=="humano") return; if(h.urgenteProd){ urg.add(h.ts); return; }
+    if(!ya.has(h.ts)){ hl.cola.push({tipo:"hilo",hilo:h.ts,titulo:h.titulo,texto:(h.ult&&h.ult.texto)||h.motivo||""}); ya.add(h.ts); }
+    h.enCola={estado:h.estado,caja:h.caja,motivo:h.motivo}; h.estado="pausa"; h.caja="esperando"; h.motivo="🌙 Fuera de tu horario: te lo enseño "+(hl.abreTxt||"mañana 8:30"); });
+  if(Array.isArray(j.deTi)) j.deTi=j.deTi.filter(d=>{ if(d.urgenteProd||(d.hilo&&urg.has(d.hilo))) return true;
+    if(!d.hilo||!ya.has(d.hilo)){ hl.cola.push({tipo:d.tipo||"timbre",hilo:d.hilo,titulo:d.titulo,texto:d.texto||""}); if(d.hilo) ya.add(d.hilo); } return false; });
+  hl.n=hl.cola.length; return j;
+}
+function pintaHorario(j){ const el=document.getElementById("hl-cola"); if(!el) return; const html=lineaHorario(j&&j.horarioLaboral,hlVer); el.hidden=!html; if(el.innerHTML!==html) el.innerHTML=html; }
+document.addEventListener("click",e=>{ const v=e.target.closest&&e.target.closest("[data-hl-ver]"); if(v){ e.preventDefault(); hlVer=!hlVer; if(J) pintaHorario(J); return; }
+  const a=e.target.closest&&e.target.closest("[data-hl-abrir]"); if(a){ e.preventDefault(); abrir(a.dataset.hlAbrir); } });
+
+// ---- v639: relevo automático de los hilos enormes (oficina/relevo-auto.js) ----
+// A Humano le llega UNA línea por hilo relevado: «🧵 «Tema» relevado → <hilo nuevo>» (con publicarComoHumano encendido) o, apagado,
+// «🧵 «Tema»: relevo escrito → abrir» (abre el hilo viejo, donde «🧵 Abrir «Tema · parte N» y cerrar este» lo hace con un clic). En el
+// móvil, la misma línea sale una vez como aviso. Al quedar relevado, el hilo viejo queda por hecho (como el botón de v111).
+function lineaRelevoAuto(x){
+  const t=esc(x.tema||x.titulo||"Tema");
+  if(x.fase==="relevado"&&x.nuevo&&urlSegura(x.nuevo.url)) return `<div class="hl-linea ra-linea">🧵 «${t}» relevado → <a href="${urlSegura(x.nuevo.url)}" target="_blank" rel="noopener">${esc(x.nuevo.titulo||"hilo nuevo")}</a></div>`;
+  return `<div class="hl-linea ra-linea">🧵 «${t}»: relevo escrito → <a href="#" data-ra-abrir="${esc(x.viejo)}">abrir</a></div>`;
+}
+function pintaRelevosAuto(j){
+  const el=document.getElementById("relevos-auto"), xs=(j&&Array.isArray(j.relevosAuto)?j.relevosAuto:[]).filter(x=>!(x.fase==="preparado"&&(()=>{ try{ return !!hilosHechos()[x.viejo]; }catch(e){ return false; } })()));
+  const html=xs.map(lineaRelevoAuto).join(""); if(el){ el.hidden=!html; if(el.innerHTML!==html) el.innerHTML=html; }
+  for(const x of xs){ const k="relevo-auto-visto:"+x.viejo+"|"+x.fase; let ya=false; try{ ya=!!localStorage.getItem(k); if(!ya) localStorage.setItem(k,"1"); }catch(e){ ya=true; }
+    if(!ya&&document.documentElement.classList.contains("mv")) toast(x.fase==="relevado"?`🧵 «${x.tema}» relevado`:`🧵 «${x.tema}»: relevo escrito`);
+    if(x.fase==="relevado"&&!soloLectura()){ let h={}; try{ h=hilosHechos(); }catch(e){} if(!h[x.viejo]){ h[x.viejo]=Date.now(); setTimeout(()=>{ try{ guardaApuntes(); }catch(e){} },0); } } }
+}
+document.addEventListener("click",e=>{ const a=e.target.closest&&e.target.closest("[data-ra-abrir]"); if(a){ e.preventDefault(); abrir(a.dataset.raAbrir); } });
 
 // ---- atajos de teclado ----
 let selK=null;
@@ -4952,7 +5023,7 @@ function temasVista64(j,interior){
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-vista]"); if(!b) return; vistaTemas=b.dataset.vista; guarda.set("oficina-vista-temas",vistaTemas); if(J) pintaTemas(J); });
 // título de la pestaña: los mensajes sin leer también cuentan
 const revisaAvisosV23=revisaAvisos;
-revisaAvisos=function(j){ revisaAvisosV23(j); const n=j.hilos.filter(h=>tieneNovedad(h)&&!["cerrado","olvidado"].includes(h.estado)).length; if(n&&!/^\(/.test(document.title)) document.title=`● ${document.title.replace(/^● /,"")}`; else if(!n) document.title=document.title.replace(/^● /,""); };
+revisaAvisos=function(j){ tituloV646.nov=j.hilos.filter(h=>tieneNovedad(h)&&!["cerrado","olvidado"].includes(h.estado)).length; revisaAvisosV23(j); };
 
 const VISIT_DEF=(typeof window!=="undefined"&&window.EDIFICIO&&Array.isArray(window.EDIFICIO.visitantes))?window.EDIFICIO.visitantes:[];
 const visitantes=()=>(AP.ajustes&&AP.ajustes.visitantes)||VISIT_DEF;
@@ -7224,8 +7295,8 @@ function pintaTurno(j){
   const ro=!!(j&&j.turno&&j.turno.mio===false), t=(j&&j.turno)||{}; document.body.classList.toggle("solo-lectura",ro);
   let f=document.getElementById("solo-lectura");
   if(ro){ if(!f){ f=document.createElement("div"); f.id="solo-lectura"; f.setAttribute("role","status"); document.querySelector("main").prepend(f); }
-    const html=`<span class="sl-que">👀 <b>Solo lectura</b> · el turno lo tiene <b>${esc(t.de||"otro equipo")}</b></span><span class="sl-como">· para contestar aquí, «Atender desde aquí.cmd»</span>`;
-    if(f.innerHTML!==html){ f.innerHTML=html; f.title=textoTurno(t)+" Para contestar desde este equipo, «Atender desde aquí.cmd»."; f.setAttribute("aria-label","Solo lectura: el turno lo tiene "+(t.de||"otro equipo")+". Para contestar desde aquí, Atender desde aquí.cmd."); }
+    const html=`<span class="sl-que">👀 <b>Solo lectura</b> · el turno lo tiene <b>${esc(t.de||"otro equipo")}</b></span><span class="sl-como">· para contestar aquí, «Atender desde aquí»</span><button type="button" class="sl-atender" data-atender-aqui>Atender desde aquí</button>`;
+    if(f.innerHTML!==html){ f.innerHTML=html; f.title=textoTurno(t)+" Para contestar desde este equipo, «Atender desde aquí»."; f.setAttribute("aria-label","Solo lectura: el turno lo tiene "+(t.de||"otro equipo")+". Para contestar desde aquí, Atender desde aquí."); }
     const pa=document.getElementById("p-act"); if(pa&&j.t) pa.innerHTML=`<span class="vivo ro"></span>solo lectura · ${hora(j.t)}`; }
   else if(f) f.remove();
   const b=document.getElementById("p-enviar"); if(b){ if(ro){ b.disabled=true; b.dataset.ro="1"; b.title=textoTurno(t); } else if(b.dataset.ro){ b.disabled=false; delete b.dataset.ro; b.title=""; } }
@@ -7236,6 +7307,19 @@ function pintaTurno(j){
   if(pr){ let n=pr.querySelector(".p-solo"); if(ro){ const tx=`👀 Solo lectura: aquí no se contesta. El turno lo tiene «${t.de||"otro equipo"}»; para contestar desde este equipo, «Atender desde aquí.cmd».`;
       if(!n){ n=document.createElement("p"); n.className="p-solo"; pr.prepend(n); } if(n.textContent!==tx) n.textContent=tx; } else if(n) n.remove(); }
 }
+// v634: «Atender desde aquí» desde la página (franja de solo lectura y vistas del móvil): el servidor hace lo de turno.sh y contesta
+// en una línea («Hecho: el turno es de casa» o el error); al acabar se recarga el estado (la franja y el botón se van solos).
+let atendiendo=false;
+async function atiendeAqui(b){
+  if(atendiendo) return; atendiendo=true; const bs=[...document.querySelectorAll("[data-atender-aqui]")];
+  bs.forEach(x=>{ x.disabled=true; x.dataset.tx0=x.dataset.tx0||x.textContent; x.textContent="Cogiendo el turno…"; });
+  let linea="";
+  try{ const r=await fetch("/api/turno",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:J&&J.envio&&J.envio.k})});
+    const j=await r.json().catch(()=>({})); linea=j.linea||j.error||("Error "+r.status); toast((j.ok?"✅ ":"⚠️ ")+linea); if(j.ok) await carga(); }
+  catch(e){ toast("⚠️ No he podido hablar con la oficina: "+((e&&e.message)||e)); }
+  finally{ atendiendo=false; document.querySelectorAll("[data-atender-aqui]").forEach(x=>{ x.disabled=false; if(x.dataset.tx0) x.textContent=x.dataset.tx0; }); window.__turnoLinea=linea; }
+}
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-atender-aqui]"); if(!b) return; e.preventDefault(); e.stopPropagation(); atiendeAqui(b); },true);
 const AVISO_TIT={update:"Una actualización no ha arrancado",turno:"Nadie atiende Slack",escucha:"Tus mensajes no despiertan a nadie",escuchaParada:"La escucha de Slack se para sola",
   claude:"Claude no puede entrar",vigia:"El vigía no pasa",canal:"Las IAs no pueden hablar entre ellas",colgado:"Un Claude parece colgado",respuesta:"Una respuesta para ti no llegó a Slack",codigo:"Este equipo no está al día",repo:"Este equipo no puede subir al repo",slack:"No se puede leer Slack: lo de aquí puede estar viejo",
   lanzar:"No se pudo lanzar una IA",analisis:"La oficina no ha podido repasar el estado"};
@@ -7320,8 +7404,11 @@ function abrir(ts){
 function pinta(j){
   aplicaPausas(j);
   aplicaCierres(j);
+  aplicaHorario(j);
   marcaRadarYCaducados(j);
   pintaBase(j);
+  pintaHorario(j);
+  try{ pintaRelevosAuto(j); }catch(e){ console.error(e); }
   chismesNuevos(j);
   pintaHoy(j); pintaSemana(j); revisaAvisos(j); marcaK(); trasPintar(j);
   visitasDeTemasNuevos(j);
@@ -7543,7 +7630,7 @@ function quitaCaida(){
     const clave=tx.replace(/^\{"listo":true,"t":\d+,/,"{").replace(/"proximo":\d+/g,"").replace(/,"version":[\d.]+\}$/,"}");
     if(clave===ultClave&&!estadoLocalSucio&&Date.now()-ultT<60e3){ try{ quizaRecarga(j); }catch(e){} return; }
     if(document.hidden&&window.__primeraPinta){ ultClave=clave; ultT=Date.now(); pintaAlVolver=true;
-      try{ aplicaPausas(j); aplicaCierres(j); marcaRadarYCaducados(j); revisaAvisos(j); }catch(e){} try{ quizaRecarga(j); }catch(e){} return; }
+      try{ aplicaPausas(j); aplicaCierres(j); aplicaHorario(j); marcaRadarYCaducados(j); revisaAvisos(j); }catch(e){} try{ quizaRecarga(j); }catch(e){} return; }
     pintaAlVolver=false;
     if(!window.__primeraPinta){ window.__primeraPinta=true; const t0=Date.now(); while(!AP.listo&&Date.now()-t0<1500) await new Promise(r=>setTimeout(r,60)); }
     ultClave=clave; ultT=Date.now(); estadoLocalSucio=false;
@@ -7879,6 +7966,7 @@ carga();setInterval(carga,15000);
 <script src="refugio-exterior.js"></script>
 <script src="refugio-personajes.js"></script>
 <script src="refugio-vivo.js"></script>
+<script src="feedback.js"></script>
 <script>/* ATRÁS en el móvil (24/11, Humano, con la oficina instalada como app: dentro de un tema, el gesto o el botón ATRÁS de Android
    cerraba la app entera en vez de volver a la lista). Cada vista que se abre encima (el tema, la ficha de una IA, el buscador, el
    kanban, los informes, los muñecos, las fechas, la ayuda, los ajustes y la pantalla completa del Refugio) deja UNA entrada en el
@@ -7930,7 +8018,10 @@ carga();setInterval(carga,15000);
 })();
 </script>
 <script src="movil-vistas.js"></script>
-<script>/* v621: app instalable (PWA) en el móvil por Tailscale (https); en el PC (http local) no hace nada */
-if(location.protocol==="https:"&&"serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(()=>{});</script>
+<script src="tocan-pc.js"></script><!-- v639: «N te tocan» flotante en el PC -->
+<script src="aviso-reunion.js"></script><!-- v639: aviso fijo de reunión arriba (móvil y PC) -->
+<script>/* v621: app instalable (PWA) en el móvil por Tailscale (https); v637: también un móvil por http local (127.0.0.1/localhost,
+   que cuenta como seguro: así se prueba). En el PC (http local) sigue sin hacer nada */
+if("serviceWorker" in navigator&&window.isSecureContext&&(location.protocol==="https:"||(window.oficinaMovil&&oficinaMovil.esMovil))) navigator.serviceWorker.register("/sw.js").catch(()=>{});</script>
 </body>
 </html>

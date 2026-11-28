@@ -16,12 +16,36 @@ if tr -d '\000' < "$BLOQUE" | cmp -s - "$BLOQUE"; then :; else echo "el bloque t
 # Cursor 478 (huecos 1 y 6): todo se valida ANTES del push. Si algo falla, no se publica nada.
 case "$MSG" in *"[skip ci]"*) ;; *) echo "el mensaje de commit no lleva [skip ci]" >&2; exit 2 ;; esac
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# v643 (reprueba de v638, 26/11 08:31, «¿cuántas cuentas hay en QA?»): Claude pasó NOTA="Account QA: 13373" (un TEXTO, no un
+# fichero) → «nota vacia»; al reintentar sin NOTA, su bloque «para: Coo» entró sin timbre y Coo nunca se enteró (avisar-coo.log sin
+# nada del 26/11). Ahora: si NOTA es un texto, o no viene y el bloque es para Coo (Coo no tiene otro aviso que el timbre), la nota se
+# escribe aquí con el «para:» de la cabecera. NOTA="" (vacía a propósito) sigue sin nota.
+PARA_CAB=$(tr -d '\r' < "$BLOQUE" | grep -m1 '^<!-- para:' | sed -n 's/^<!-- para:[[:space:]]*\([^|>]*\).*$/\1/p' | sed 's/[[:space:]]*$//;s/-*$//;s/[[:space:]]*$//')
+NOTA_HECHA=""
+nota_minima() {   # $1 = texto de la nota («Coinciden:»)
+  NOTA_HECHA=$(mktemp); local t; t=$(printf '%s' "$1" | tr -d '\r' | tr '\n' ' ' | cut -c1-200)
+  { echo "para: ${PARA_CAB:-Coo}"
+    printf '%s\n' "$PARA_CAB" | grep -qi 'cursor' && echo "@cursor"
+    echo "Coinciden: ${t:-lo del bloque}"; echo "No coinciden: nada"; echo "Tu OK: no hace falta"; echo "Tercera lectura: no"; } > "$NOTA_HECHA"
+  NOTA=$NOTA_HECHA; trap 'rm -f "$NOTA_HECHA"' EXIT
+}
+if [ -n "${NOTA:-}" ] && [ ! -f "$NOTA" ]; then
+  echo "AVISO: NOTA no es un fichero; uso su texto como nota (para: ${PARA_CAB:-Coo})" >&2; nota_minima "$NOTA"
+elif [ -z "${NOTA+x}" ] && printf '%s\n' "$PARA_CAB" | grep -qiE '(^|[^[:alnum:]])coo([^[:alnum:]]|$)'; then
+  echo "AVISO: sin NOTA= y el bloque es para Coo: pongo la nota mínima para que le llegue el timbre" >&2
+  nota_minima "$(tr -d '\r' < "$BLOQUE" | grep -v '^<!--' | grep -v '^#' | grep -m1 -v '^[[:space:]]*$')"
+fi
+# la nota hecha aquí no puede tumbar el bloque: si su texto no pasa (p. ej. una palabra que parece un secreto), va sin él
+if [ -n "$NOTA_HECHA" ] && ! bash "$AQUI/validar-nota.sh" "$NOTA" 2>/dev/null; then rm -f "$NOTA_HECHA"; nota_minima "ver el bloque en el canal"; fi
 if [ -n "${NOTA:-}" ]; then bash "$AQUI/validar-nota.sh" "$NOTA" || exit 2; fi
 CFG_SEC="$HOME/.config/canal-slack.env"
 if [ -f "$CFG_SEC" ]; then
   for f in "$BLOQUE" "${@%%:*}"; do
     [ -f "$f" ] || continue
-    while IFS='=' read -r _ v; do
+    # v643 (reprueba 26/11 13:52): el bloque de Cursor con el usuario de la consulta («juan.avilac@…com.qa») no salía porque
+    # JIRA_EMAIL y BITBUCKET_EMAIL valen lo mismo; un correo o un ID de Slack no son secretos (los tokens y claves siguen mirándose)
+    while IFS='=' read -r k v; do
+      case "$k" in *_EMAIL|*_ID) continue ;; esac
       [ ${#v} -ge 12 ] || continue
       if grep -qF -- "$v" "$f"; then echo "$f contiene un valor secreto de $CFG_SEC; no publico" >&2; exit 2; fi
     done < <(tr -d '\r' < "$CFG_SEC" | grep -E '^[A-Z_]+=')
@@ -32,6 +56,37 @@ cd "$WT"
 git diff --quiet && git diff --cached --quiet || { echo "worktree $WT sucio; no publico" >&2; exit 3; }
 
 traer() { timeout 90 git -c gc.auto=0 fetch -q origin "+refs/heads/$RAMA:refs/remotes/origin/$RAMA" || true; }
+
+# v638 (auditoría 25/11, punto 1: el bloque de Cursor «Cursor-slack-mww7utyr» entró TRES veces en el canal, 15:28, 15:29 y 15:30): un
+# push que da error aunque el commit ya haya entrado (red lenta, verificación que falla, la nota o un lanzamiento que fallan después)
+# hacía que quien llama (o el bucle de abajo, con REAPLICAR_SIN_LEER=1) lo volviera a publicar. El id de la cabecera manda: si ese
+# bloque ya está en el canal (rama remota), no se publica otra vez y se da por publicado (código 0, sin nota: ya salió con el primero).
+# Los ids genéricos («id: Coo», «id: Claude»…) no cuentan: no distinguen un bloque de otro.
+ID_BLOQUE=$(tr -d '\r' < "$BLOQUE" | grep -m1 '^<!--' | sed -n 's/^.*[|[:space:]]id:[[:space:]]*\([^|[:space:]]*\).*$/\1/p')
+case "$ID_BLOQUE" in ''|[Cc]oo|[Cc]laude|[Cc]ursor|[Gg]rok|[Cc]harla|[Gg]us|[Jj]uanjo|[Jj][Jj]) ID_BLOQUE="" ;; esac
+ya_esta() {   # 0 si el bloque con ese id ya está en origin/$RAMA (en una cabecera, no citado en el texto)
+  [ -n "$ID_BLOQUE" ] || return 1
+  git show "refs/remotes/origin/$RAMA:$FICH" 2>/dev/null | tr -d '\r' | grep '^<!--' | grep -qE "[|[:space:]]id:[[:space:]]*$(printf '%s' "$ID_BLOQUE" | sed 's/[.[\*^$()+?{}|]/\&/g')([[:space:]]|\||-->|$)" || return 1
+  # v642 (un mismo código entró dos veces en el canal, con un minuto de diferencia, y eran dos bloques DISTINTOS): el
+  # id ya está, pero ¿es ESTE bloque (un reintento) u otro con el mismo id? Si es otro, no se publica (dos bloques con un id) ni se da
+  # por publicado (se perdería en silencio): código 15, «ID REPETIDO». Sin node,
+  # como en v638 (solo el id).
+  local tit rc=0
+  tit=$(git show "refs/remotes/origin/$RAMA:$FICH" 2>/dev/null | node "$AQUI/mismo-bloque.js" "$BLOQUE" "$ID_BLOQUE" 2>/dev/null) || rc=$?
+  if [ "$rc" = 3 ]; then
+    echo "ID REPETIDO: el id $ID_BLOQUE ya lo lleva otro bloque en $RAMA («$tit»); no publico el tuyo. Ponle un id nuevo (el siguiente libre) y vuelve a lanzar el mismo comando" >&2
+    git checkout -q --detach "refs/remotes/origin/$RAMA" 2>/dev/null || true
+    exit 15
+  fi
+  return 0
+}
+ya_publicado() {
+  echo "YA PUBLICADO: el bloque $ID_BLOQUE ya está en $RAMA ($(git rev-parse --short "refs/remotes/origin/$RAMA")); no lo repito"
+  [ -n "${CANAL_PUB_MARCA:-}" ] && { echo "$CANAL ya" >> "$CANAL_PUB_MARCA"; } 2>/dev/null || true
+  git checkout -q --detach "refs/remotes/origin/$RAMA" 2>/dev/null || true
+  git rev-parse "refs/remotes/origin/$RAMA" > "$HOME/.publicar-canal-$CANAL.leido" 2>/dev/null || true
+  exit 0
+}
 
 traer
 VISTO=$(git rev-parse "origin/$RAMA")
@@ -46,6 +101,8 @@ if [ -n "$LEIDO" ] && [ "$LEIDO" != "$VISTO" ] && [ "${REAPLICAR_SIN_LEER:-0}" !
   git log --format='  %h %cd %s' --date=format:%H:%M "$LEIDO..origin/$RAMA" >&2 || true
   echo "$VISTO" > "$ESTADO"; exit 6
 fi
+# (v638: después de lo de «no has leído»: quien no ha leído el canal sigue parando aunque su bloque ya esté)
+if ya_esta; then ya_publicado; fi
 for intento in $(seq 1 "$MAX"); do
   git checkout -q --detach "refs/remotes/origin/$RAMA"
   DESDE=$(git rev-parse HEAD)   # tip remoto sobre el que va este bloque: el "Desde:" de la nota
@@ -56,13 +113,21 @@ for intento in $(seq 1 "$MAX"); do
   done
   # Git Bash en Windows no trae zoneinfo: TZ=Europe/Madrid da UTC sin avisar. Hora de Madrid a mano:
   # +2 h del último domingo de marzo al último domingo de octubre; +1 h el resto del año.
-  Y=$(date -u +%Y); M=$(date -u +%m); D=$(date -u +%d)
+  # v638 (punto 6): la hace hora-madrid.js (Europe/Madrid de verdad y el cambio de hora a la 01:00 UTC del domingo, no al día
+  # siguiente), que además corrige en el título una hora UTC escrita a mano. Si node falla, lo de siempre. PUBLICAR_AHORA=<epoch>
+  # fija el reloj (pruebas).
+  AHORA_S=${PUBLICAR_AHORA:-$(date -u +%s)}
+  Y=$(date -u -d "@$AHORA_S" +%Y); M=$(date -u -d "@$AHORA_S" +%m); D=$(date -u -d "@$AHORA_S" +%d)
   dom_mar=$(( 31 - $(date -u -d "$Y-03-31" +%w) )); dom_oct=$(( 31 - $(date -u -d "$Y-10-31" +%w) ))
   hoy=$((10#$M * 100 + 10#$D))
   if [ $hoy -gt $((300 + dom_mar)) ] && [ $hoy -lt $((1000 + dom_oct)) ]; then OFF=2; else OFF=1; fi
-  H=$(date -u -d "+$OFF hour" +%H:%M)
+  H=$(date -u -d "@$((AHORA_S + OFF * 3600))" +%H:%M)
   printf '\n---\n\n' >> "$FICH"
-  tr -d '\r' < "$BLOQUE" | sed "s/· HORA ·/· $H ·/" >> "$FICH"
+  CUERPO=$(tr -d '\r' < "$BLOQUE" | node "$AQUI/hora-madrid.js" "$AHORA_S" 2>/dev/null) || CUERPO=""
+  [ -n "$CUERPO" ] || CUERPO=$(tr -d '\r' < "$BLOQUE" | sed "s/· HORA ·/· $H ·/")
+  # v642: el separador lo pone este script; un bloque que empieza por líneas en blanco o «---» dejaba dos seguidos
+  CUERPO=$(printf '%s\n' "$CUERPO" | sed '/^<!--/,$!{/^[[:space:]]*$/d;/^[[:space:]]*-\{3,\}[[:space:]]*$/d}')
+  printf '%s\n' "$CUERPO" >> "$FICH"
   for f in "$FICH" "${ANEXOS[@]}"; do
     if grep -q $'\r' "$f"; then echo "CR en $f" >&2; exit 4; fi
   done
@@ -81,6 +146,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" -- "$FICH" "${ANEXOS[@]
     if [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$RAMA")" ]; then
       git rev-parse HEAD > "$ESTADO"
       echo "PUBLICADO $(git rev-parse --short HEAD) en $RAMA (intento $intento)"
+      # v643 (reprueba real 6): quien lanza a una IA puede saber si publicó (atender-slack.sh con la respuesta única de Coo)
+      [ -n "${CANAL_PUB_MARCA:-}" ] && { echo "$CANAL $(git rev-parse --short HEAD)" >> "$CANAL_PUB_MARCA"; } 2>/dev/null || true
       if [ -f "$HOME/.canal-logs/oficina.pid" ]; then
         curl -s -m 2 -o /dev/null -X POST -H 'Content-Type: application/json' --data '{"git":true}' "http://127.0.0.1:${OFICINA_PORT:-4317}/api/toque" >/dev/null 2>&1 || true
       fi
@@ -111,6 +178,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" -- "$FICH" "${ANEXOS[@]
   # el motivo del rechazo (hook del servidor, permisos, rama protegida) se enseña: antes se tiraba a /dev/null
   [ -z "$PUSHERR" ] || echo "git push dijo: $(printf %s "$PUSHERR" | tr -d '\015' | head -5)" >&2
   traer
+  # v638: el push «falló» pero el commit entró (o lo metió un intento anterior): ya está, no se reaplica
+  if ya_esta; then ya_publicado; fi
   NUEVOS=$(git log --format='  %h %cd %s' --date=format:%H:%M "$VISTO..origin/$RAMA" || true)
   # Si entró algo de otra IA, se PARA: la norma es leerlo antes de publicar (no reaplicar a ciegas).
   if [ -n "$NUEVOS" ] && [ "${REAPLICAR_SIN_LEER:-0}" != 1 ]; then

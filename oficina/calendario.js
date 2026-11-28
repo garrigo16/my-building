@@ -1,16 +1,19 @@
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os");
 
-function confCalendario() {
+const CONF_F = () => path.join(os.homedir(), ".config", "oficina-calendario.env");
+function confDeTexto(txt) {
   const o = {};
-  try {
-    for (const l of fs.readFileSync(path.join(os.homedir(), ".config", "oficina-calendario.env"), "utf8").split("\n")) {
-      const x = l.replace("\r", "").trim(), i = x.indexOf("=");
-      if (i > 0 && !x.startsWith("#")) o[x.slice(0, i)] = x.slice(i + 1).trim().replace(/^["']|["']$/g, "");
-    }
-  } catch (e) {}
+  for (const l of String(txt || "").split("\n")) {
+    const x = l.replace("\r", "").trim(), i = x.indexOf("=");
+    if (i > 0 && !x.startsWith("#")) o[x.slice(0, i)] = x.slice(i + 1).trim().replace(/^["']|["']$/g, "");
+  }
   return o;
 }
+function confCalendario() { let t = ""; try { t = fs.readFileSync(CONF_F(), "utf8"); } catch (e) {} return confDeTexto(t); }
+// v640 (25/11 13:29: «readFileSync oficina-calendario.env tardó 4.7 s» y la oficina sin contestar): la oficina lee la agenda cada
+// 10 min; su config y el token del bot, en asíncrono (fs.promises), que no paran la oficina con el disco atascado
+const leeAsync = (f) => fs.promises.readFile(f, "utf8").catch(() => "");
 function urlCalendario() { return confCalendario().CALENDARIO_ICS || null; }
 
 function fecha(v) {
@@ -126,12 +129,12 @@ const tope = () => AbortSignal.timeout(20e3);
 async function leerReuniones() {
   // v114: si la empresa no deja la dirección secreta iCal, la agenda llega de un Apps Script de Humano
   // (herramientas/agenda-apps-script.gs): CALENDARIO_JSON=<url /exec> y CALENDARIO_CLAVE=<clave>
-  const c = confCalendario();
+  const c = confDeTexto(await leeAsync(CONF_F()));   // v640: sin bloquear
   // v115: la agenda llega a un canal privado de Slack (el Apps Script la manda por webhook) y se lee con el bot
   if (c.CALENDARIO_CANAL) {
     let bot = "";
-    try { for (const l of fs.readFileSync(path.join(os.homedir(), ".config", "canal-slack.env"), "utf8").split("\n")) {
-        const x = l.replace("\r", "").trim(); if (x.startsWith("SLACK_BOT_TOKEN=")) bot = x.slice(16).trim().replace(/^["']|["']$/g, ""); } } catch (e) {}
+    for (const l of (await leeAsync(path.join(os.homedir(), ".config", "canal-slack.env"))).split("\n")) {   // v640: sin bloquear
+      const x = l.replace("\r", "").trim(); if (x.startsWith("SLACK_BOT_TOKEN=")) bot = x.slice(16).trim().replace(/^["']|["']$/g, ""); }
     if (!bot) throw new Error("agenda: falta SLACK_BOT_TOKEN");
     const r = await fetch("https://slack.com/api/conversations.history", { method: "POST",
       headers: { Authorization: "Bearer " + bot, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ channel: c.CALENDARIO_CANAL, limit: "20" }), signal: tope() });
@@ -153,7 +156,7 @@ async function leerReuniones() {
     if (!Array.isArray(j)) throw new Error("agenda: " + (j && j.error || "error"));
     return normaliza(j);
   }
-  const url = urlCalendario();
+  const url = c.CALENDARIO_ICS || null;   // v640: la config ya leída (antes, otra lectura síncrona)
   if (!url) { const vacias = Object.keys(c).filter((k) => /^CALENDARIO_/.test(k) && !c[k]);
     if (vacias.length) throw new Error(`agenda sin configurar: ${vacias.join(", ")} está vacío en ~/.config/oficina-calendario.env (falta el ID «C…» del canal #agenda-humano)`);
     return null; }

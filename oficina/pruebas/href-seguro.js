@@ -4,7 +4,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os"), http = require("http"), { spawn } = require("child_process");
 const PUB = path.join(__dirname, "..", "public");
-const NAVS = ["C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe"];
+const { NAVS, sinVentana } = require("./navegadores.js");   // v648: nunca Edge (sale en Alt+Tab aunque vaya headless)
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const MAL = ["javascript:window.__xssUrl=1", "data:text/html,<script>1</script>", " JaVa	ScRiPt:alert(1)", "vbscript:x", "//evil.invalid/x", "file:///C:/x"];
 const BUENAS = ["https://ejemplo.slack.com/archives/C1/p1", "http://127.0.0.1/ok", "slack://channel?id=C1"];
@@ -64,7 +64,7 @@ module.exports = async ({ prueba, igual }) => {
     fs.readFile(f, (e, b) => { if (e) { r.writeHead(404); return r.end(); } r.writeHead(200, { "Content-Type": f.endsWith(".html") ? "text/html; charset=utf-8" : "text/javascript; charset=utf-8" }); r.end(b); });
   });
   await new Promise((ok) => web.listen(0, "127.0.0.1", ok));
-  const pr = spawn(nav, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + perfil, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "about:blank"], { stdio: "ignore" });
+  const pr = spawn(nav, [...sinVentana(nav), "--remote-debugging-port=0", "--user-data-dir=" + perfil, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1", "about:blank"], { stdio: "ignore" });
   let ws = null, cierraNav = async () => {};
   try {
     let linea = ""; for (let i = 0; i < 120 && !linea; i++) { await espera(150); try { linea = fs.readFileSync(path.join(perfil, "DevToolsActivePort"), "utf8"); } catch (e) {} }

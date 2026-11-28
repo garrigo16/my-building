@@ -57,7 +57,8 @@ function apuntaLinea(d, linea, ahora = Date.now()) {
     if (hoy.arranques.length > TOPE_ARRANQUES) hoy.arranques.splice(0, hoy.arranques.length - TOPE_ARRANQUES);
     return true;
   }
-  if (!esFallo(l)) return false;
+  // v634: coger el turno (solo, porque el otro dejó de latir, o desde la página) también se apunta: viaja con el turno y se ve en el otro equipo
+  if (!esFallo(l) && !/^turno cogido (solo|desde la página)/i.test(l)) return false;
   const h = huella(l), ya = hoy.avisos.find((x) => x.h === h);
   if (ya) { ya.veces = (ya.veces || 1) + 1; ya.ult = ahora; d.sucio = true; return ahora - (d.t || 0) >= JUNTA_MIN; }
   if (hoy.avisos.length >= TOPE_AVISOS) { hoy.masAvisos = (hoy.masAvisos || 0) + 1; return false; }

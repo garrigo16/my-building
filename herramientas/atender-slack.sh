@@ -88,6 +88,9 @@ if [ "$QUIEN" != "Humano" ] && ! bash "$AQUI/freno.sh" slack "$HILO" 2>/dev/null
   fi
   rm -f "$TXTF"; exit 12
 fi
+# v638 (auditoría 25/11, punto 3): lo que nace de un mensaje de Humano no cuenta como lanzamiento automático en freno.sh (el primer
+# salto: la IA a la que esta IA pase el recado); un recado de una IA sí cuenta.
+if [ "$QUIEN" = "Humano" ]; then export CANAL_ORIGEN_HUMANO=1; else unset CANAL_ORIGEN_HUMANO; fi
 
 CERROJO_H="$HOME/.canal-logs/hilo-ocupado-$HILO"
 quita_cerrojo() { rm -f "$CERROJO_H/pid" 2>/dev/null; rmdir "$CERROJO_H" 2>/dev/null; }
@@ -155,12 +158,19 @@ try { const j = JSON.parse(require("fs").readFileSync(process.env.F, "utf8")); c
   if (l.length) process.stdout.write("CONTEXTO DEL TEMA: el mismo asunto tiene también estos hilos en #canal-humano (pueden traer el correo, el chat o el Jira que te falta). LÉELOS (conversations.replies) ANTES de contestar, pedir un OK o pararte; no te pares por falta de algo que esté ahí:\n"
     + l.slice(0, 6).map((x) => "- «" + x.titulo + "»" + (x.origen ? " (" + x.origen + ")" : "") + (x.por === "persona" ? " [misma persona]" : "") + ": ts " + x.ts + ", último mensaje " + x.hora).join("\n"));
 } catch (e) {}' 2>/dev/null)
-REGLA_CANAL="REGLA: lo TÉCNICO entre IAs (análisis, cifras, veredictos, encargos a Coo o a Cursor) va por el CANAL GIT, no por Slack: LEIDO=<sha> NOTA=<nota> bash $AQUI/publicar-canal.sh principal|<segundo-canal> <bloque.md> \"[skip ci] Canal: ...\" (formato de la nota en la cabecera de $AQUI/nota-slack.sh; para: Cursor/Claude/Coo y @cursor si toca a Cursor; en la cabecera del bloque, al final, «| estado: lo hace: <IA> — <qué>», «| estado: te toca: <pregunta a Humano>» o «| estado: hecho», y en el título la etiqueta del tema entre corchetes). La publicación despierta sola a quien va dirigida y deja una línea en el hilo de timbre de Slack. NO menciones a Coo ni a Cursor en Slack para hablar de trabajo. En Slack, a HUMANO solo le llega: (a) una decisión que solo puede tomar él, y ANTES cruzada con Coo y Cursor en el canal (si no la habéis hablado los tres, no es decisión suya todavía); (b) un OK de escritura; (c) el resultado final de lo que pidió, en 3 líneas como máximo. Nada de estados intermedios, acuses ni preguntas que podáis resolver entre vosotros. Si Humano te pregunta algo directamente, contéstale en el hilo, corto."
+REGLA_CANAL="REGLA: lo TÉCNICO entre IAs (análisis, cifras, veredictos, encargos a Coo o a Cursor) va por el CANAL GIT, no por Slack: LEIDO=<sha> NOTA=<fichero de nota, no un texto> bash $AQUI/publicar-canal.sh principal|<segundo-canal> <bloque.md> \"[skip ci] Canal: ...\" (formato de la nota en la cabecera de $AQUI/nota-slack.sh; para: Cursor/Claude/Coo y @cursor si toca a Cursor; en la cabecera del bloque, al final, «| estado: lo hace: <IA> — <qué>», «| estado: te toca: <pregunta a Humano>» o «| estado: hecho», y en el título la etiqueta del tema entre corchetes). La publicación despierta sola a quien va dirigida y deja una línea en el hilo de timbre de Slack. NO menciones a Coo ni a Cursor en Slack para hablar de trabajo. En Slack, a HUMANO solo le llega: (a) una decisión que solo puede tomar él, y ANTES cruzada con Coo y Cursor en el canal (si no la habéis hablado los tres, no es decisión suya todavía); (b) un OK de escritura; (c) el resultado final de lo que pidió, en 3 líneas como máximo. Nada de estados intermedios, acuses ni preguntas que podáis resolver entre vosotros. Si Humano te pregunta algo directamente, contéstale en el hilo, corto."
 SIN_SLACK=(); REGLA_IA=""   # v250: lo propio de un mensaje de una IA, aparte de la regla fija del canal
 # v618 (24/11, «usuario congelado en PROD»): Coo encargó a Claude una LECTURA en PROD que pidió Humano; Claude la dejó en el canal
 # git, el hilo no recibió nada y Humano no la vio. Un encargo de SOLO LECTURA de una IA (solo-lectura.js) se entrega en
 # ESTE hilo en el mismo turno, con responder-slack.sh (la vía de siempre del resultado para Humano); el resto de Slack sigue cerrado.
-if [ "$QUIEN" != "Humano" ] && [ "$OK_LECTURA" = 1 ]; then
+# v643 (reprueba real de v638, 26/11 13:51): Humano pidió a Coo, Claude y Cursor una respuesta conjunta; Coo encargó la lectura a Claude y
+# ese Claude, por v618, contestó en Slack: tres respuestas. Si en este hilo hay una respuesta conjunta en marcha (avisar-coo.sh la
+# apunta en conjunta.js), lo que te encarga una IA se lo das a Coo por el canal git: la respuesta a Humano la da Coo.
+HORA_CJ=""; [ "$QUIEN" != "Humano" ] && HORA_CJ=$(node "$AQUI/conjunta.js" activa "$HILO" Claude 2>/dev/null) || HORA_CJ=""
+if [ -n "$HORA_CJ" ]; then
+  SIN_SLACK=( "Bash(*responder-slack.sh*)" "Bash(*chat.postMessage*)" "PowerShell(*slack.com*)" )
+  REGLA_IA=" ESTE MENSAJE ES DE $QUIEN, UNA IA, en un hilo donde Humano pidió UNA respuesta conjunta que da Coo (hacia las $HORA_CJ). No puedes escribir en Slack (está bloqueado). Haz tu parte (si es una lectura, solo lectura: no escribas en ningún org) y pásale el resultado a Coo por el canal git con NOTA= (para: Coo). Coo junta y contesta a Humano. Al terminar, escribe exactamente NADA en el fichero de respuesta."
+elif [ "$QUIEN" != "Humano" ] && [ "$OK_LECTURA" = 1 ]; then
   SIN_SLACK=( "Bash(*chat.postMessage*)" "PowerShell(*slack.com*)" )
   REGLA_IA=" ESTE MENSAJE ES DE $QUIEN, UNA IA, y es un encargo de SOLO LECTURA: no hay nada que aprobar ni ningún OK que pedir (no pidas OK de escritura ni escribas en ningún org). Haz la lectura, deja el detalle en el canal git con NOTA= (para: Coo) y ENTREGA el resultado en este hilo en el mismo turno, en 3 líneas como máximo: escríbelo en el fichero de respuesta y mándalo con responder-slack.sh. Si de la lectura sale un cambio que proponer, dilo en una línea al final como propuesta; si es de seguridad en PROD (descongelar, desbloquear, contraseñas, activar o desactivar usuarios, permisos, tokens, sesiones, MFA), que Humano lo escriba él con una frase explícita."
 elif [ "$QUIEN" != "Humano" ]; then
@@ -173,7 +183,12 @@ FORMATO_J=$(tr -d '\r' < "$AQUI/formato-para-humano.txt" 2>/dev/null)
 REGLA_OK="OK DE HUMANO (manda sobre todo lo anterior): para pedirle un OK pregunta solo «¿Doy el OK a X?»; si X toca un org, nombra en esa pregunta exactamente UN entorno (QA o UAT; PROD lo tiene que escribir él), o su ok no abrirá escritura. Cualquier «ok / vale / adelante / dale / sí» suyo vale: NUNCA le pidas una frase concreta («contesta “ok perfil”»). Cuando un mensaje suyo es su OK, haz YA todo lo que propusiste (escribir en el org, abrir la PR, contestar por privado…) y contesta con el resultado; no vuelvas a preguntar lo mismo. Si aun así te falta un permiso, dilo en una línea, sin repetir la propuesta."
 REGLA_UNA=""
 if [ "$QUIEN" = "Humano" ] && [ "$CON_COO" = 1 ] && [ "$ES_OK" = 0 ]; then
-  REGLA_UNA="UNA SOLA RESPUESTA: Humano ha escrito a varias IAs a la vez y Coo va entre ellas. NO le contestes en Slack: haz tu parte y déjasela a Coo en el canal git (bloque con NOTA y «para: Coo»); escribe exactamente NADA en el fichero de respuesta. Coo le da a Humano UNA respuesta que junta la de todos."
+  # v643 (reprueba real 6, 26/11 15:27): Claude dejó su parte solo en el fichero de respuesta (no en el canal git, así que a Coo no le
+  # llegó) y pidió un OK para responder-slack.sh: el punto 8 le seguía diciendo «CONTESTA SIEMPRE en Slack». Ahora la regla manda sobre
+  # el punto 8, dice que Slack está cerrado a propósito y, si aun así no publica, lo publica este script por él (abajo, CANAL_PUB_MARCA).
+  REGLA_UNA="UNA SOLA RESPUESTA (manda sobre el punto 8): Humano ha escrito a varias IAs a la vez y Coo va entre ellas. NO le contestes en Slack: Slack está cerrado A PROPÓSITO en este turno (no es un fallo de permisos), así que NO pidas ningún OK ni permiso para responder-slack.sh. Haz tu parte y PUBLÍCALA en el canal git para Coo (publicar-canal.sh con NOTA= y «para: Coo» en la nota): es la única vía por la que le llega. Luego escribe exactamente NADA en el fichero de respuesta. Si no has podido publicar, deja en el fichero tu parte en 3 líneas y la oficina se la pasa a Coo por el canal git. Coo le da a Humano UNA respuesta que junta la de todos."
+  # v643 (reprueba real 5, 26/11 15:09): con solo la regla, Claude contestó él en el hilo (responder-slack.sh). Slack cerrado de verdad.
+  SIN_SLACK+=( "Bash(*responder-slack.sh*)" "PowerShell(*responder-slack.sh*)" "Bash(*chat.postMessage*)" "PowerShell(*slack.com*)" )
 fi
 REGLA_AHORRO="AHORRO: la lectura PESADA (recorrer muchos ficheros o metadatos, logs largos, diffs grandes, comparar orgs) no la hagas tú: encárgasela a Cursor por el canal git (para: Cursor, con @cursor) pidiéndole un resumen corto con rutas y líneas, y trabaja sobre ese resumen. Lo puntual, con un subagente Haiku. Lee por trozos (Grep, offset/limit), nunca ficheros enteros grandes."
 INSTR_NAV="NAVEGADOR: en este turno tienes un navegador (herramientas mcp__navegador__*): Edge con el perfil de las IAs, donde Humano ha iniciado sesión en las webs que usáis. Úsalo SOLO para LEER (mirar, buscar, copiar datos). Prohibido pulsar nada que guarde, despliegue, borre, envíe o cambie configuración, salvo que el mensaje de Humano empiece por «ok» y sea exactamente lo que propusiste. Si una web te pide usuario, contraseña o un código, para y dile a Humano que entre él con «Navegador de las IAs.cmd». No escribas contraseñas nunca. Ver páginas gasta muchos tokens: ve directo a lo que necesitas y cierra el navegador al acabar (browser_close). Para MuleSoft, antes que el navegador, usa mule.sh."
@@ -206,7 +221,8 @@ fi
 [ "$OK_PR" = 1 ] && printf 'En este mensaje Humano da su OK para ABRIR la PR que pide (solo abrirla).\n'
 [ "$OK_PRIV" = 1 ] && printf 'En este mensaje Humano da su OK para CONTESTAR por privado lo que pide (solo eso).\n'
 [ "$NAVEGADOR" = 1 ] && printf '%s\n' "$INSTR_NAV"
-printf 'Contesta igual que antes, en el fichero %s y con: bash %s/responder-slack.sh %s %s %s (o NADA si no es para ti).\n' "$RESPF" "$AQUI" "$CH" "$HILO" "$RESPF"
+if [ -n "$REGLA_UNA" ]; then printf 'NO contestes en Slack (respuesta única de Coo, Slack cerrado a propósito: no pidas OK para eso): publica tu parte en el canal git para Coo y escribe NADA en el fichero %s.\n' "$RESPF"
+else printf 'Contesta igual que antes, en el fichero %s y con: bash %s/responder-slack.sh %s %s %s (o NADA si no es para ti).\n' "$RESPF" "$AQUI" "$CH" "$HILO" "$RESPF"; fi
 [ "$ES_OK" = 1 ] && [ "$QUIEN" = "Humano" ] && printf 'Este mensaje es el «ok» de Humano: en este turno las escrituras en org están habilitadas. Ejecuta EXACTAMENTE lo que propusiste y él ha aprobado, nada más.\n'
 } > "$PROMPTF"
 else
@@ -240,9 +256,8 @@ $( [ "$ROTA" = 1 ] && printf '7c. Este hilo ya tenía una sesión tuya, cerrada 
 7d. $FORMATO_J
 $( [ -n "$REGLA_UNA" ] && printf '7f. %s' "$REGLA_UNA" )
 7e. $REGLA_OK$( [ "$ES_OK" = 1 ] && [ "$QUIEN" = "Humano" ] && printf ' ESTE MENSAJE ES SU OK: las escrituras en org, abrir la PR y contestar por privado están habilitadas en este turno. Haz ya lo que propusiste y él ha aprobado, nada más.' )
-8. CONTESTA SIEMPRE en Slack (salvo el punto 3, o si lo técnico ya lo has dejado en el canal y no hay nada para Humano: entonces NADA), con el formato del punto 7d: escribe tu respuesta en el fichero $RESPF y envíala con
-   bash $AQUI/responder-slack.sh $CH $HILO $RESPF
-   Si la tarea es larga, manda primero UNA línea con lo que vas a hacer y al final el resultado (también escueto).
+$( if [ -n "$REGLA_UNA" ]; then printf '8. NO contestes en Slack en este turno (punto 7f, respuesta única de Coo; Slack cerrado a propósito, no pidas OK para eso): tu parte va al canal git para Coo y en el fichero %s escribes exactamente NADA.' "$RESPF"; else
+printf '8. CONTESTA SIEMPRE en Slack (salvo el punto 3, o si lo técnico ya lo has dejado en el canal y no hay nada para Humano: entonces NADA), con el formato del punto 7d: escribe tu respuesta en el fichero %s y envíala con\n   bash %s/responder-slack.sh %s %s %s\n   Si la tarea es larga, manda primero UNA línea con lo que vas a hacer y al final el resultado (también escueto).' "$RESPF" "$AQUI" "$CH" "$HILO" "$RESPF"; fi )
 9. ANTES DE TERMINAR, vuelve a leer el hilo: mientras trabajabas no se abre otro Claude para este hilo, así que si Humano, Coo o Cursor te han escrito algo nuevo, atiéndelo tú en tu respuesta.
 EOF
 } > "$PROMPTF"
@@ -319,6 +334,8 @@ if [ "$MIRADA" = 1 ]; then
     "Bash(*git push*)" "PowerShell(*git push*)" "Bash(*chat.postMessage*)" "PowerShell(*slack.com*)" )
 fi
 echo "$(date -Is) hilo $HILO modelo=$MODELO tope=$TOPE_USD$([ "$MIRADA" = 1 ] && printf ' mirada=1')" >> "$HOME/.canal-logs/sesiones-slack.log"
+# v643: publicar-canal.sh apunta aquí lo que publique este Claude (la respuesta única de Coo lo mira al final)
+CANAL_PUB_MARCA="$HOME/.canal-logs/publicado-$TS.txt"; rm -f "$CANAL_PUB_MARCA"; export CANAL_PUB_MARCA
 llama_claude() {   # (v491: la misma llamada para la mirada y para la segunda fase)
   "$CLI" -p "${SES[@]}" --model "$MODELO" --effort "$ESFUERZO" --permission-mode acceptEdits --strict-mcp-config "${MCP_ARGS[@]}" \
     --tools "Bash,Read,Grep,Glob,Edit,Write,Agent,PowerShell" --disable-slash-commands \
@@ -388,13 +405,48 @@ if [ "$MIRADA" = 0 ] && [ "$OK_PIDE" = 1 ] && { [ "$ES_NADA" = 1 ] || [ "$QUIEN"
   bash "$AQUI/responder-slack.sh" "$CH" "$HILO" "$AV" >/dev/null 2>&1 || true; rm -f "$AV"
 fi
 # v618: una lectura encargada por una IA que acaba sin entregar nada en el hilo se dice (no se pide ningún OK)
-if [ "$MIRADA" = 0 ] && [ "$QUIEN" != "Humano" ] && [ "$OK_LECTURA" = 1 ] && { [ "$ES_NADA" = 1 ] || [ ! -s "$RESPF" ]; }; then
+# v643 (reprueba real 4, 26/11 14:49): con una respuesta conjunta en marcha (HORA_CJ) la lectura va a Coo por el canal git y acabar en
+# NADA es lo correcto: el aviso era un bloque de más en el hilo. Ahí no sale.
+if [ "$MIRADA" = 0 ] && [ "$QUIEN" != "Humano" ] && [ "$OK_LECTURA" = 1 ] && [ -z "$HORA_CJ" ] && { [ "$ES_NADA" = 1 ] || [ ! -s "$RESPF" ]; }; then
   AV=$(mktemp); printf '⚠️ He terminado la lectura sin dejar el resultado en este hilo: si está, estará en el canal git. Es solo lectura: no hace falta ningún OK.' > "$AV"
   bash "$AQUI/responder-slack.sh" "$CH" "$HILO" "$AV" >/dev/null 2>&1 || true; rm -f "$AV"
+fi
+# v643 (reprueba real 6, 26/11 15:27): con la respuesta única de Coo, Claude dejó su parte SOLO en el fichero de respuesta (13.442) y no
+# en el canal git: a Coo no le llegó y no contestó. Si Claude no ha publicado nada en este turno (CANAL_PUB_MARCA, lo apunta
+# publicar-canal.sh) y el fichero trae algo, lo publica este script en el canal git para Coo. A Slack no va nunca.
+if [ -n "$REGLA_UNA" ] && [ -s "$RESPF" ] && [ "$(tr -d '[:space:]' < "$RESPF")" != "NADA" ]; then
+  if [ -s "$CANAL_PUB_MARCA" ]; then
+    echo "$(date -Is) hilo $HILO respuesta única: Claude ya publicó para Coo ($(tr '\n' ' ' < "$CANAL_PUB_MARCA")); el fichero no va a Slack" >> "$HOME/.canal-logs/sesiones-slack.log"
+  else
+    PUBD=$(mktemp -d)
+    RESPF="$RESPF" CH="$CH" HILO="$HILO" OUT="$PUBD" node -e '
+      const fs=require("fs"), e=process.env, t=fs.readFileSync(e.RESPF,"utf8").replace(/\r/g,"").trim();
+      const hoy=new Date().toLocaleDateString("es-ES",{day:"2-digit",month:"2-digit",timeZone:"Europe/Madrid"}), id="Claude-una-"+Date.now().toString(36);
+      const url="https://ocaglobal-grupo.slack.com/archives/"+e.CH+"/p"+e.HILO.replace(".","");
+      const linea=(s)=>s.replace(/[|<>]/g," ").replace(/\s+/g," ").trim().slice(0,90);
+      fs.writeFileSync(e.OUT+"/bloque.md",[`<!-- para: Coo | cc: JJ | responde-a: Slack (hilo ${e.HILO}) | id: ${id} | accion: informa | estado: hecho -->`,
+        `### Claude · ${hoy} · HORA · [SLACK→CANAL] Parte de Claude para la respuesta única de Coo`,`Hilo de Slack: ${url}`,``,t,``,`— Claude (lo publica la oficina: Claude lo dejó en su fichero de respuesta) ·`,``].join("\n"));
+      fs.writeFileSync(e.OUT+"/nota.txt",["para: Coo",`Coinciden: parte de Claude para tu respuesta única a Humano (${linea(t.split("\n")[0]||"")})`,"No coinciden: nada","Tu OK: no hace falta","Tercera lectura: no"].join("\n")+"\n");' 2>/dev/null
+    EST="$HOME/.publicar-canal-principal.leido"; PREV=$(cat "$EST" 2>/dev/null || true)
+    R="NO publicado (sin bloque)"
+    if [ -s "$PUBD/bloque.md" ]; then
+      NOTA="$PUBD/nota.txt" REAPLICAR_SIN_LEER=1 bash "$AQUI/publicar-canal.sh" principal "$PUBD/bloque.md" "[skip ci] Canal: Claude, su parte para la respuesta única de Coo (hilo $HILO)" >> "$LOGF" 2>&1; PRC=$?
+      case $PRC in 0|7|10|11|13|14) R="publicado (rc $PRC)" ;; *) R="NO publicado (rc $PRC)" ;; esac   # (7-14: el bloque ya está, falló algo después)
+    fi
+    [ -n "$PREV" ] && printf '%s\n' "$PREV" > "$EST"
+    rm -rf "$PUBD"
+    echo "$(date -Is) hilo $HILO respuesta única: Claude no publicó; su fichero va a Coo por el canal git: $R" >> "$HOME/.canal-logs/sesiones-slack.log"
+  fi
+  bash "$AQUI/responder-slack.sh" --reaccion "$CH" "$TS" white_check_mark >/dev/null 2>&1 || true
+  exit 0
 fi
 if [ -s "$RESPF" ] && [ "$(tr -d '[:space:]' < "$RESPF")" = "NADA" ]; then
   echo "$(date -Is) hilo $HILO terminó: NADA" >> "$HOME/.canal-logs/sesiones-slack.log"; exit 0; fi
 
+# v643 (reprueba real 3, 26/11 14:19): con la respuesta única de Coo (REGLA_UNA) Claude dejó su parte en el canal git pero no escribió
+# NADA en el fichero, y la red de seguridad soltó en el hilo «No he terminado de contestarte… repítemelo»: ahí no se contesta nunca.
+if [ ! -s "$RESPF" ] && [ "$QUIEN" = "Humano" ] && [ -n "$REGLA_UNA" ]; then
+  echo "$(date -Is) hilo $HILO terminó sin respuesta: la da Coo (respuesta única)" >> "$HOME/.canal-logs/sesiones-slack.log"; exit 0; fi
 # Red de seguridad: si el Claude no llegó a contestar en Slack, contesta este script.
 if [ ! -s "$RESPF" ] && [ "$QUIEN" = "Humano" ]; then  # a una IA no se le contesta en Slack
   # v146: escueto también aquí (antes pegaba 1500 caracteres del log)

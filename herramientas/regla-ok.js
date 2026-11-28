@@ -85,7 +85,23 @@ function okHeredado({ encargo, canal, ts, mensajes, humanoId }) {
   if (pedido.some((x) => !alcance.includes(x))) return no(`ese OK vale para ${alcance.join(", ")}, no para ${pedido.join(", ")}`);
   return { verificado: true, ref, alcance: pedido, causa: "" };
 }
-module.exports = { esOk, alcanceDe, alcanceDePregunta, decideEscritura, okHeredado };
+// v641 (auditoría 25/11, punto 5: a las 17:27 «Cámbialo…» con «enviaselo» y Coo volvió a pedir el OK): la tarjeta «Cámbialo…» de
+// la oficina escribe «@X cámbialo: <lo de Humano>». Si lo de Humano SOLO aprueba (enviaselo, envíalo, mándalo, adelante, ok, sí,
+// dale, tal cual, perfecto…: cada palabra, de aprobar), es su OK y sale como «@X ok, <lo suyo>». Cualquier otra palabra (un cambio,
+// «pero», «sin», «no», una pregunta, a quién) es cámbialo: ante la duda, cámbialo. Devuelve el texto nuevo, o «» si no toca.
+const FRASES_OK = /\b(tal cual|sin cambios|tal y como esta|asi esta bien|asi vale|asi mismo|esta bien|me vale|me parece bien|todo bien|de acuerdo|lo que has puesto)\b/g;
+const PALABRAS_OK = new Set(["ok", "okey", "okay", "oki", "vale", "si", "sip", "dale", "venga", "adelante", "hazlo", "perfecto", "genial", "correcto", "bien", "listo", "estupendo", "claro", "bueno", "pues", "y", "ya",
+  "envialo", "enviaselo", "enviaselos", "envialos", "enviala", "enviasela", "envialas", "envia", "enviar", "mandalo", "mandaselo", "mandala", "mandasela", "manda", "mandar", "subelo", "sube", "publicalo", "publica"]);
+function okDeCambialo(t) {
+  const m = String(t || "").match(/^(\s*(?:@[\w.-]+[\s,:]*)*)c[aá]mbialo\s*:\s*([\s\S]*)$/i);
+  if (!m || /[?¿\n]/.test(m[2])) return "";
+  const resto = m[2].trim(), llano = resto.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[.,;:!¡]+/g, " ").replace(FRASES_OK, " ok ").trim();
+  const ps = llano.split(/\s+/).filter(Boolean);
+  if (!ps.length || resto.length > 80 || !ps.every((p) => PALABRAS_OK.has(p))) return "";
+  const menc = m[1].trim();
+  return `${menc ? menc + " " : ""}ok${/^(ok|okey|okay)$/i.test(resto.replace(/[.!]+$/, "")) ? "" : ", " + resto}`;
+}
+module.exports = { esOk, okDeCambialo, alcanceDe, alcanceDePregunta, decideEscritura, okHeredado };
 
 // atender-slack.sh: texto por stdin, datos por entorno; una línea «ok|alcance|pide|causa»
 if (require.main === module && process.argv[2] === "--decide") {

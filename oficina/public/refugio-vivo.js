@@ -52,6 +52,10 @@ body:not(.tv) .torre-caja.rv-on #maqueta-btn{display:none}
 #rv-salir:hover{background:#3a302a}
 #rv-pizarra{flex:none;min-height:32px;padding:3px 10px;border:1px solid #6a5a4c;border-radius:6px;background:transparent;color:${C.hueso};font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
 #rv-pizarra:hover{background:#3a302a}
+#rv-fb{flex:none;min-height:32px;padding:3px 10px;border:1px solid #6a5a4c;border-radius:6px;background:transparent;color:${C.hueso};font:inherit;font-weight:700;cursor:pointer;white-space:nowrap}
+#rv-fb:hover{background:#3a302a}
+#rv-pizarra:focus-visible,#rv-fb:focus-visible{outline:3px solid #fff;outline-offset:1px}
+@media (pointer:coarse),(max-width:700px){#rv-pizarra,#rv-fb,#rv-salir{min-height:44px}}
 body.rv-lleno{overflow:hidden}
 body.rv-lleno header,body.rv-lleno .pie-atajos,body.rv-lleno main>*:not(#det-torre),body.rv-lleno #movil-nav{display:none!important}
 body.rv-lleno:not(.tv) main #det-torre{display:block!important}   /* v620: la portada lo esconde sin «Ver todo» (index.html v399) */
@@ -88,7 +92,12 @@ body.rv-lleno .torre-cab{display:none}
 .rv-globo svg{position:absolute;inset:0;width:100%;height:100%;fill:#fff;stroke:#201a15;stroke-width:1.6}
 .rv-globo b{position:absolute;left:0;right:0;top:calc(4px*var(--e,1));text-align:center;color:#c2410c;font-size:calc(17px*var(--e,1));font-weight:900;line-height:calc(22px*var(--e,1))}
 @keyframes rv-flota{50%{transform:translateY(-4px)}}
-.rv-sala.lejos .rv-nom,.rv-sala.lejos .rv-est,.rv-sala.lejos .rv-tiempo em{display:none}
+.rv-sala.lejos .rv-tiempo em{display:none}
+/* v636 (Humano, capturas del móvil: «en los pisos de tres salas no se ve la etiqueta de ninguna»): «lejos» (sala de menos de 110 px en
+   pantalla) escondía también el NOMBRE, y en el móvil toda sala de un piso de tres mide ~92 px con el zoom de partida. Ahora el nombre
+   se queda, recortado con «…» como en las demás, y el estado se reduce a un punto de su color para dejarle sitio. */
+.rv-sala.lejos .rv-nom{padding:0 calc(4px*var(--e,1))}
+.rv-sala.lejos .rv-est{width:calc(9px*var(--e,1));height:calc(9px*var(--e,1));padding:0;font-size:0;border-radius:50%;background:var(--c,#a8a29e);box-shadow:0 0 0 1.5px #fbf9f4,0 1px 0 1.5px rgba(0,0,0,.5)}
 .rv-mandos{position:absolute;z-index:4;right:10px;bottom:10px;display:flex;gap:3px;padding:3px;background:#141311;border-radius:9px;box-shadow:0 0 0 2px #3b3631,0 5px 14px rgba(0,0,0,.5)}
 .rv-mandos button{width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:6px;background:#26231f;color:${C.hueso};cursor:pointer}
 .rv-mandos button:hover{background:#3a3631}
@@ -99,7 +108,7 @@ body.rv-lleno .torre-cab{display:none}
 
 /* ---------- la página ---------- */
 const rv=document.createElement("div"); rv.id="rv";
-rv.innerHTML=`<div class="rv-barra"><button type="button" class="rv-toca" id="rv-toca"><b id="rv-n">0</b><span id="rv-txt">Nada te espera</span></button><button type="button" id="rv-pizarra" title="Tu pizarra: el kanban de tu despacho, con ＋ Nuevo tema" aria-label="Tu pizarra: kanban y añadir tarea">📋 Pizarra ＋</button><div class="rv-cuenta" id="rv-cuenta"></div><button type="button" id="rv-salir" hidden>Salir (Esc)</button></div>
+rv.innerHTML=`<div class="rv-barra"><button type="button" class="rv-toca" id="rv-toca"><b id="rv-n">0</b><span id="rv-txt">Nada te espera</span></button><button type="button" id="rv-pizarra" title="Tu pizarra: el kanban de tu despacho, con ＋ Nuevo tema" aria-label="Tu pizarra: kanban y añadir tarea">📋 Pizarra ＋</button><button type="button" id="rv-fb" title="Feedback: un error, una idea o algo raro de la oficina" aria-label="Feedback: apuntar un error, una sugerencia o algo raro" aria-haspopup="dialog">💬 Feedback</button><div class="rv-cuenta" id="rv-cuenta"></div><button type="button" id="rv-salir" hidden>Salir (Esc)</button></div>
 <div class="rv-vista" id="rv-vista" role="group" tabindex="0" aria-label="Refugio: cada sala es un tema; pulsa una para abrir su hilo. Flechas para moverte, más y menos para acercar."><canvas id="rv-lienzo" aria-hidden="true"></canvas><div class="rv-salas-marco" id="rv-salas-marco"><div class="rv-salas" id="rv-salas"></div></div>
 <div class="rv-mandos" role="group" aria-label="Cámara"><button type="button" data-z="1" aria-label="Acercar"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button><button type="button" data-z="-1" aria-label="Alejar"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button><button type="button" data-z="0" aria-label="Ver todo el Refugio"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button><button type="button" id="rv-lleno" aria-pressed="false" aria-label="Pantalla completa" title="Pantalla completa"><svg viewBox="0 0 24 24"><path d="M3 5h18v14H3zM8 9h8v6H8z"/></svg></button></div></div>`;
 cab.insertAdjacentElement("afterend",rv);
@@ -650,9 +659,9 @@ function colocaSalas(){
     b.style.transformOrigin="0 0"; b.style.transform=`translate(${px.toFixed(1)}px,${py.toFixed(1)}px)`; if(b._w!==w||b._h!==h){ b._w=w; b._h=h; b.style.width=w.toFixed(1)+"px"; b.style.height=h.toFixed(1)+"px"; }
     const lej=w<110; if(b.classList.contains("lejos")!==lej) b.classList.toggle("lejos",lej); });
 }
-function mide(){
+function mide(){   // v637: a pantalla completa, sin la franja de arriba que deja la barra de estado (pwa.js: padding-top = safe-area)
   const ancho=vista.clientWidth||rv.clientWidth; if(!ancho) return;
-  const movil=innerWidth<=860, barra=rv.querySelector(".rv-barra"), alto=Math.round((ext?mundo.yEd1-mundo.yEd0:mundo.h)*ancho/(ext?EDIF_W:mundo.w)), tope=apaisado()?Math.max(160,innerHeight-barra.offsetHeight):movil?Math.max(340,innerHeight-150):Math.max(420,innerHeight-96), objetivo=(lleno?Math.max(apaisado()?160:200,innerHeight-barra.offsetHeight):movil||apaisado()?tope:Math.min(alto,tope))+"px";   // v625: apaisado, la caja cabe en la pantalla
+  const movil=innerWidth<=860, barra=rv.querySelector(".rv-barra"), alto=Math.round((ext?mundo.yEd1-mundo.yEd0:mundo.h)*ancho/(ext?EDIF_W:mundo.w)), tope=apaisado()?Math.max(160,innerHeight-barra.offsetHeight):movil?Math.max(340,innerHeight-150):Math.max(420,innerHeight-96), objetivo=(lleno?Math.max(apaisado()?160:200,innerHeight-barra.offsetHeight-(parseFloat(getComputedStyle(cajaT).paddingTop)||0)):movil||apaisado()?tope:Math.min(alto,tope))+"px";   // v625: apaisado, la caja cabe en la pantalla
   if(vista.style.height!==objetivo) vista.style.height=objetivo;
   const nw=vista.clientWidth, nh=vista.clientHeight, nd=Math.min(2,devicePixelRatio||1); if(!nw||!nh) return;
   if(nw!==vw||nh!==vh||nd!==dpr){ vw=nw; vh=nh; dpr=nd; lienzo.width=Math.round(vw*dpr); lienzo.height=Math.round(vh*dpr); }
@@ -693,7 +702,7 @@ function entraSala(id){
 }
 
 /* ---------- dibujar ---------- */
-const Cp=window.RefugioCapas, Ar=window.RefugioArte, capas=Cp.creaCache(), laminas=Cp.creaLaminas(); let extCache=new Map(), ultZoom=0, zPrev=0;
+const Cp=window.RefugioCapas, Ar=window.RefugioArte, capas=Cp.creaCache({reloj:()=>ahoraMs(),maxPre:innerWidth<=860?30e6:40e6}), laminas=Cp.creaLaminas(); let extCache=new Map(), ultZoom=0, zPrev=0;
 // v626 (pruebas sin GPU): reloj de fotogramas fijo. Solo lo enciende una prueba con refugioVivo.relojFijo(ms): cada fotograma cuenta ms
 // (1000/60) para el motor (paso, cámara, modo cámara, rueda y arrastre) aunque el equipo pinte a 6 fps. Por defecto 0: el reloj real.
 let relojFijo=0, tFijo=0, nBucle=0; const ahoraMs=()=>relojFijo?tFijo:performance.now();
@@ -727,7 +736,9 @@ const trabajo={camSi:0,camNo:0,vivas:0};   // v623: salas en modo cámara con y 
 // v620: durante el gesto el nivel de detalle y la escala de las capas se quedan en los del principio: antes, al cruzar un umbral
 // (z 0,62 / 1,1 / 1,75) o al pasar a otra escala ya hecha, la sala cambiaba de dibujo de golpe a media rueda. Al parar, el detalle
 // nuevo entra al parar (v623: sin fundido, ver modoCamara).
-let lodCam=1, Scam=1, lodPintado=1, luzA=1; const LUZ_Z0=Math.log(.44), LUZ_Z1=Math.log(.68);
+let lodCam=1, Scam=1, lodPintado=1, luzA=1;
+// v636: al cambiar el nivel de detalle (sobre todo al parar un zoom) el casco nuevo entra fundido sobre el de antes en FUNDE_MS
+let lodVisto=-1, lodDe=1, tLod=-1e9; const fundeLod=l=>{ const a=ahoraMs(); if(l!==lodVisto){ if(lodVisto>=0){ lodDe=lodVisto; tLod=a; } lodVisto=l; } const u=Math.min(1,(a-tLod)/Cp.FUNDE_MS); return u*u*(3-2*u); }; const LUZ_Z0=Math.log(.44), LUZ_Z1=Math.log(.68);
 function modoCamara(t,mov){
   const a=ahoraMs(); if(camPrev&&(Math.abs(cam.x-camPrev.x)>.02||Math.abs(cam.y-camPrev.y)>.02||Math.abs(cam.z-camPrev.z)>.0005)) ultCam=a;
   camPrev={x:cam.x,y:cam.y,z:cam.z}; const on=mov&&a-ultCam<CAM_MS;
@@ -750,8 +761,16 @@ function capaCam(s,est,d,def,run,S,encarga,siCabe){
   const base=s.id+"|cam:"+run.map(b=>b.id).join("+")+"|"+est+"|"+(s.tipo==="despacho"?d.pila||0:0)+"|"+s.w+"x"+s.h;
   if(encarga){ const lod=Cp.nivel(S/dpr), pr=run[run.length-1].p, vx=s.w/2, vy=s.h*.36;
     capas.prepara(base,S,s.w,s.h,q=>{ for(const b of run){ const k=Cp.K(b.p)/Cp.K(pr); q.save(); q.translate(vx*(1-k),vy*(1-k)); q.scale(k,k); if(b.luz){ if(est==="cerrado"){ q.restore(); continue; } q.globalCompositeOperation="lighter"; } b.pinta(q,{s,w:s.w,h:s.h,H:s.h-5,lod,on:est!=="cerrado",est}); q.restore(); } },siCabe); return null; }
-  return capas.tiene(base)?capas.pide(base,S,s.w,s.h,()=>{},true):null;
+  return capas.tiene(base)?capas.pide(base,S,s.w,s.h,()=>{},true,run.length===1?baseDe(s,est,d,run[0]):base):null;
 }
+// v636: una capa quieta (pared, muebles, texturas) que acaba de cambiar de mapa de bits entra fundida sobre la vieja en FUNDE_MS.
+// La normal: la vieja entera y la nueva encima con alfa creciente (sin hueco a media transición). La luz, que suma, se reparte.
+// v636: cuántas capas de las salas que se verían con zoom z (centrado donde mira la cámara) ya están hechas a la escala de ese zoom
+function precargado(z){ const S=Cp.escala(z*dpr), x0=cam.x-vw/2/z, x1=cam.x+vw/2/z, y0=cam.y-vh/2/z, y1=cam.y+vh/2/z; let si=0, no=0;
+  for(const s of salas){ if(s.x>x1||s.x+s.w<x0||s.y>y1||s.y+s.h<y0) continue; const d=datos[s.id]||{}, est=visV2(s,d), def=defDe(s,est); for(const b of def.capas) capas.hay(baseDe(s,est,d,b),S)?si++:no++; }
+  return {S,lod:Cp.nivel(z),si,no}; }
+function planoF(clave,bmp,pinta,suma){ const f=capas.fundido(clave); if(!f){ pinta(bmp); return; } const a0=g.globalAlpha;
+  g.globalAlpha=a0*(suma?1-f.a:1); pinta(f.de); g.globalAlpha=a0*f.a; pinta(bmp); g.globalAlpha=a0; }
 const pozoY=()=>(ext?ext.Y:pisos[0]-126)-70;
 function capaExt(S){
   if(extCache.has(S)) return extCache.get(S);
@@ -822,13 +841,13 @@ function dibuja(t,mov){
   // v624 (Humano: «las luces siguen fallando»): la luz entra y sale con el zoom (fundido suave entre z 0,44 y 0,68, en escala logarítmica como el zoom), no con el nivel de detalle:
   // antes iba con el del principio del gesto y al parar se encendía o apagaba de golpe toda la luz del edificio
   { const u=clampN((Math.log(z)-LUZ_Z0)/(LUZ_Z1-LUZ_Z0),0,1); luzA=u*u*(3-2*u); }
-  const S=Cp.escala(z*dpr), lod=lodPintado=camara?lodCam:Cp.nivel(z), x0=cam.x-vw/2/z-4, x1=cam.x+vw/2/z+4, y0=cam.y-vh/2/z-4, y1=cam.y+vh/2/z+4;
+  const S=Cp.escala(z*dpr), lod=lodPintado=camara?lodCam:Cp.nivel(z), aLod=fundeLod(lod), x0=cam.x-vw/2/z-4, x1=cam.x+vw/2/z+4, y0=cam.y-vh/2/z-4, y1=cam.y+vh/2/z+4;
   const T={a:dpr*z,ox:(vw/2-cam.x*z)*dpr,oy:(vh/2-cam.y*z)*dpr,W:lienzo.width,H:lienzo.height}, movL=moviendo&&!!raf; laminas.fotograma(movL?0:raf?(ivFrame<9?1:3):Infinity);   // v615: un dibujo suelto (menos movimiento, arrastre sin bucle) siempre exacto
   // v622: con la cámara en marcha no se rehace ninguna lámina: el ojo es el mismo para todas las salas y se mueve en cada fotograma, así que
   // una lámina rehecha ya no vale en el siguiente (pintar el casco en vivo es más barato que rehacerlo y copiarlo). Se rehacen al parar,
   // v623: unas pocas por fotograma (1 con monitor rápido, 3 a 60 Hz); las demás se pintan en vivo mientras tanto. Antes, al parar se
   // rehacían todas en el mismo fotograma: un tirón.
-  if(ext){ ext.tierra(g,z,dpr,x0,y0,x1,y1,moviendo); ext.veloFranja(g,x0,x1); }
+  if(ext){ ext.tierra(g,z,dpr,x0,y0,x1,y1,moviendo); ext.veloFranja(g,x0,x1,z); }   // v639: con el zoom, para que el fundido de arriba mida ~40 px en pantalla
   { const Sp=Math.min(2,Math.ceil(z*dpr)), cp=capaExt(Sp), py=pozoY(), a=Math.max(x0,0), b=Math.max(y0,py), c=Math.min(x1,ROCA+ASC+4), d=Math.min(y1,pisos[pisos.length-1]+16); if(c>a&&d>b) g.drawImage(cp,a*Sp,(b-py)*Sp,(c-a)*Sp,(d-b)*Sp,a,b,c-a,d-b); }
   if(ext){ const noche=meteo&&meteo.fr==="noche";   // v615: en modo cámara la boca, la polea y la veleta están quietas: una lámina
     ext.entradaAtras(g,tAmb,mov,asc.y,noche); }   // v623: la boca, la polea y la veleta siguen moviéndose también con la cámara en marcha
@@ -847,23 +866,24 @@ function dibuja(t,mov){
     // v615: casco y puertas en perspectiva en una lámina por sala (un drawImage en vez de unas 15 órdenes); lleva su propio recorte,
     // así que va antes del recorte de la sala para no recortar dos veces el borde suavizado
     let ap=""; const pus=puertasDe(s); for(const [pu] of pus) ap+=puertaV(pu.id).a.toFixed(3)+",";
-    const fam=s.id+"|"+s.tipo+"|"+est+"|"+lod+"|"+s.w+"x"+s.h+"|"+ap;
-    laminas.pinta(g,T,"casco:"+s.id,fam,fam+"|"+v.x.toFixed(3)+","+v.y.toFixed(3),v,s,q=>{ q.save(); q.beginPath(); q.rect(s.x,s.y,s.w,s.h); q.clip(); Ar.casco(q,s,v,def.tono,lod); for(const [pu,lado] of pus) Ar.puertaLateral(q,s,v,lado,puertaV(pu.id).a,def.tono,lod); q.restore(); },{moviendo:movL,err:vo=>Math.hypot(vo.x-v.x,vo.y-v.y)*(1-Cp.K(1))*T.a});
+    const casco=(id,lv)=>{ const fam=s.id+"|"+s.tipo+"|"+est+"|"+lv+"|"+s.w+"x"+s.h+"|"+ap;
+      laminas.pinta(g,T,id+s.id,fam,fam+"|"+v.x.toFixed(3)+","+v.y.toFixed(3),v,s,q=>{ q.save(); q.beginPath(); q.rect(s.x,s.y,s.w,s.h); q.clip(); Ar.casco(q,s,v,def.tono,lv); for(const [pu,lado] of pus) Ar.puertaLateral(q,s,v,lado,puertaV(pu.id).a,def.tono,lv); q.restore(); },{moviendo:movL,err:vo=>Math.hypot(vo.x-v.x,vo.y-v.y)*(1-Cp.K(1))*T.a}); };
+    if(aLod<1){ casco("cascoV:",lodDe); g.globalAlpha=aLod; casco("casco:",lod); g.globalAlpha=1; } else casco("casco:",lod);   // v636: el casco del nivel nuevo entra fundido
     g.save(); g.beginPath(); g.rect(s.x,s.y,s.w,s.h); g.clip();
     let ig=0; const hasta=p=>{ while(ig<gente.length&&gente[ig].a.p>=p) pintaActor(gente[ig].a,gente[ig++]); };
     const bandas=def.capas, vivaDe=b=>def.vivas&&def.vivas[b.id];
     const grupos=camara?tramos(bandas,gente,def.vivas):null, Sx=camara?Scam:S; let hechoCam=false;
     if(camara){ const mapas=new Map(); hechoCam=grupos.every(r=>{ const b=capaCam(s,est,d,def,r,Scam); if(b) mapas.set(r,b); return !!b; });
       trabajo[hechoCam?"camSi":"camNo"]++;
-      if(hechoCam) for(const r of grupos){ hasta(r[0].p); const bu=r[r.length-1], fv=vivaDe(bu); if(bu.luz&&r.length===1){ if(luzA>0&&est!=="cerrado"){ g.save(); g.globalCompositeOperation="lighter"; g.globalAlpha=luzA; Cp.planoInclinado(g,s,v,pLampara(def),bu.p,mapas.get(r)); g.restore(); } } else Cp.plano(g,s,v,bu.p,mapas.get(r),vis); if(fv) trabajo.vivas++, enMundo(g,v,bu.p,()=>fv(g,{s,H:s.h-5,t:mov?t:1.3,mov,lod,est,run:(d.gente||[]).some(p=>p.est==="trabaja"),fallo:est==="fallo"})); }   // v623: en vivo, con su reloj (antes, una foto quieta por gesto)
+      if(hechoCam) for(const r of grupos){ hasta(r[0].p); const bu=r[r.length-1], fv=vivaDe(bu), cl=r.length===1?baseDe(s,est,d,bu):""; if(bu.luz&&r.length===1){ if(luzA>0&&est!=="cerrado"){ g.save(); g.globalCompositeOperation="lighter"; g.globalAlpha=luzA; planoF(cl,mapas.get(r),b=>Cp.planoInclinado(g,s,v,pLampara(def),bu.p,b),true); g.restore(); } } else planoF(cl,mapas.get(r),b=>Cp.plano(g,s,v,bu.p,b,vis)); if(fv) trabajo.vivas++, enMundo(g,v,bu.p,()=>fv(g,{s,H:s.h-5,t:mov?t:1.3,mov,lod,est,run:(d.gente||[]).some(p=>p.est==="trabaja"),fallo:est==="fallo"})); }   // v623: en vivo, con su reloj (antes, una foto quieta por gesto)
     }
     if(!hechoCam) for(let bi=0;bi<bandas.length;bi++){
       let band=bandas[bi]; hasta(band.p);
       if(band.luz&&(est==="cerrado"||luzA<=0)) continue;
       if(TRAMO_P>=0&&lod===0&&!band.luz){ let u=bi; while(u+1<bandas.length&&!bandas[u+1].luz&&!vivaDe(bandas[u])&&!gente.some(c=>c.a.p<bandas[u].p&&c.a.p>=bandas[u+1].p)) u++;
         if(u>bi){ Cp.plano(g,s,v,bandas[u].p,capaRun(s,est,d,bandas.slice(bi,u+1),Sx,moviendo),vis); bi=u; band=bandas[u]; const fv=vivaDe(band); if(fv) enMundo(g,v,band.p,()=>fv(g,{s,H:s.h-5,t:mov?t:1.3,mov,lod,est,run:(d.gente||[]).some(p=>p.est==="trabaja"),fallo:est==="fallo"})); continue; } }
-      const bmp=capaDe(s,est,d,band,Sx,moviendo);
-      if(band.luz){ g.save(); g.globalCompositeOperation="lighter"; g.globalAlpha=luzA; Cp.planoInclinado(g,s,v,pLampara(def),band.p,bmp); g.restore(); } else Cp.plano(g,s,v,band.p,bmp,vis);
+      const bmp=capaDe(s,est,d,band,Sx,moviendo), cl=baseDe(s,est,d,band);
+      if(band.luz){ g.save(); g.globalCompositeOperation="lighter"; g.globalAlpha=luzA; planoF(cl,bmp,b=>Cp.planoInclinado(g,s,v,pLampara(def),band.p,b),true); g.restore(); } else planoF(cl,bmp,b=>Cp.plano(g,s,v,band.p,b,vis));
       const f=def.vivas&&def.vivas[band.id]; if(f) trabajo.vivas++, enMundo(g,v,band.p,()=>f(g,{s,H:s.h-5,t:mov?t:1.3,mov,lod,est,run:(d.gente||[]).some(p=>p.est==="trabaja"),fallo:est==="fallo"}));
     }
     hasta(-9);
@@ -882,7 +902,10 @@ function dibuja(t,mov){
   // v617: las que no se ven, a escala de vista general (cualquier escala vale para el modo cámara, que coge la más cercana): a la escala del
   // zoom de cerca, todas juntas pasaban del tope de la caché, que tiraba las capas de la sala que se está viendo y se veía borrosa cada ~2 s.
   // Y solo si caben sin tirar nada (si no, se hacían y tiraban sin parar).
-  if(!camara&&nDibujos%10===0){ const Sl=Math.min(S,Cp.escala(Math.min(z,1)*dpr)); for(const s of salas){ const d=datos[s.id]||{}, est=visV2(s,d), def=defDe(s,est), ve=!(s.x>x1||s.x+s.w<x0||s.y>y1||s.y+s.h<y0); tramos(def.capas,porSala.get(s.id)||[],def.vivas).forEach(r=>capaCam(s,est,d,def,r,ve?S:Sl,true,!ve)); } }
+  if(!camara&&nDibujos%10===0){ const Sl=Math.min(S,Cp.escala(Math.min(z,1)*dpr)), Sn=Cp.ESCALAS[Math.min(Cp.ESCALAS.length-1,Cp.ESCALAS.indexOf(S)+1)], zn=z*Sn/S, xn0=cam.x-vw/2/zn, xn1=cam.x+vw/2/zn, yn0=cam.y-vh/2/zn, yn1=cam.y+vh/2/zn; for(const s of salas){ const d=datos[s.id]||{}, est=visV2(s,d), def=defDe(s,est), ve=!(s.x>x1||s.x+s.w<x0||s.y>y1||s.y+s.h<y0); tramos(def.capas,porSala.get(s.id)||[],def.vivas).forEach(r=>capaCam(s,est,d,def,r,ve?S:Sl,true,!ve));
+      // v636: lo que se vería al acercar (sobre el centro) hasta la escala SIGUIENTE, también a esa escala y en tiempo libre: al cruzar el
+      // umbral ya está hecha. Va en un tope aparte (maxPre: 30 Mpx en el móvil, 40 en el PC): es lo que ocupará lo que se vea al llegar.
+      if(!moviendo&&Sn!==S&&!(s.x>xn1||s.x+s.w<xn0||s.y>yn1||s.y+s.h<yn0)) for(const b of def.capas) capas.precarga(baseDe(s,est,d,b),Sn,s.w,s.h,pintaBanda(s,est,b,Cp.nivel(Sn/dpr))); } }
   { const ly=asc.y, yPn=pisos[pisos.length-1], top=ext?ext.Y-153:pisos[0]-126, sube=asc.estado==="mueve"?Math.sign(yDe(asc.destino)-ly):0;
     if(asc.dentro.length) pintaAscensor(g,lod,mov,x0,y0,x1,y1);   // con gente dentro va en vivo: se mueven y parpadean
     else { const xa=Math.min(ROCA,LX-36)-2, xb=Math.max(ROCA+ASC,LX+36)+2, ya=Math.min(top,ly-62)-4, yb=Math.max(yPn+20,ly+12), k="asc|"+ly.toFixed(2)+"|"+asc.puerta.toFixed(3)+"|"+asc.estado+"|"+sube+"|"+lod+"|"+(mov?1:0)+"|"+(x1>ROCA&&x0<ROCA+ASC?1:0);
@@ -1020,6 +1043,8 @@ rv.addEventListener("click",e=>{
   // v629 (25/11, Humano: «he perdido la opción de poder añadir tareas desde mi pizarra de mi despacho»): el kanban del despacho (v94,
   // con «＋ Nuevo tema») solo se abría pulsando la pizarra del dibujo antiguo; el Refugio no la tenía. Botón propio en la barra.
   if(e.target.closest("#rv-pizarra")){ ponLleno(false); if(typeof abreKanban==="function") abreKanban(); return; }
+  // v631 (25/11: «mete un botón de feedback arriba para que puedan poner cosillas ellos también»): public/feedback.js
+  if(e.target.closest("#rv-fb")){ if(window.feedbackOficina) window.feedbackOficina.abre(e.target.closest("#rv-fb")); return; }
   if(e.target.closest("#rv-lleno")){ ponLleno(!lleno); return; }
   if(e.target.closest("#rv-toca")){ ponLleno(false); if(typeof abrir==="function") abrir("__temas"); return; }
   const b=e.target.closest(".rv-sala"); if(!b||arrastrado) return; const s=salas[+b.dataset.i]; if(s) entraSala(s.id);
@@ -1083,7 +1108,7 @@ let tvAntes=document.body.classList.contains("tv");
 new MutationObserver(()=>{ const tv=document.body.classList.contains("tv"); if(tv!==tvAntes){ tvAntes=tv; aplicaModo(); } }).observe(document.body,{attributes:true,attributeFilter:["class"]});
 
 /* ---------- entrada: la llama pintaTorre al acabar; y cada 2 s se mira el estado (avisada, arrancando y sin señal no repintan el corte) ---------- */
-window.refugioVivo={ fuera:()=>usaVivo()?hostFuera:null, manda:usaVivo, tieneGeo:()=>!!geoFuera, tomaGeo:()=>{ geoFuera=extraeSalas(hostFuera); hostFuera.innerHTML=""; }, motor:()=>({vivo:usaVivo(),raf:!!raf,dibujos:nDibujos,fotogramas:nBucle,camara:enCam,lod:lodPintado,capas:capas.info(),laminas:laminas.info(),trabajo:{...trabajo},lienzo:[lienzo.width,lienzo.height],nodosTorre:torre.querySelectorAll("*").length,lleno}), ajustes:abreAjustes, pinta:j=>{ setTimeout(()=>{ try{ sincroniza(j); }catch(e){ console.error("refugio vivo:",e); } },0); }, censo:()=>actores.filter(e=>!e.yendo).map(e=>({ia:e.ia,sala:e.sala.titulo,salaId:e.sala.id,est:e.est,pose:e.q.length?(e.pose==="walk"?"anda":e.pose):e.pose,gesto:window.RefugioPersonajes?window.RefugioPersonajes.gestoDe(e.pose,{est:e.est,habla:e.habla,enAsc:e.enAsc},window.RefugioPersonajes.figura(e.ia)):"",enRuta:e.q.length>0,x:Math.round(e.x),fila:e.r,filaSala:e.sala.r,a:e.a||""})), salas:()=>salas.map(s=>({id:s.id,titulo:s.titulo,tipo:s.tipo,...(datos[s.id]||{})})), enfoca:id=>{ const s=salas.find(x=>x.id===id); if(!s) return false; obj.z=zMax(); obj.x=s.x+Math.min(s.w,vw/obj.z)/2; obj.y=s.y+s.h/2; ajusta(obj); ajustaYa(); return true; }, mueve:(dx,dy)=>{ obj.x+=dx/obj.z; obj.y+=dy/obj.z; ajusta(obj); ajustaYa(); }, lectura:genteDeHilos, transito:()=>actores.filter(e=>e.q.length).map(e=>({ia:e.ia,puerta:e.puerta||null,enAsc:!!e.enAsc,carpeta:!!e.lleva,yendo:!!e.yendo,x:Math.round(e.x),y:Math.round(e.y)})), coste:()=>+costeMs.toFixed(2), relojFijo:ms=>{ ms=Math.max(0,+ms||0); if(ms&&!relojFijo){ tFijo=performance.now(); ult=tFijo; } else if(!ms&&relojFijo) ult=performance.now(); relojFijo=ms; return relojFijo; }, mira:(x,y,z)=>{ obj.z=z; obj.x=x; obj.y=y; ajusta(obj); Object.assign(cam,obj); colocaSalas(); despierta(); }, exterior:()=>ext&&{Y:ext.Y,X0:ext.X0,bordes:ext.bordes,...ext.info()}, llegada:ia=>{ const e=actores.find(x=>x.ia===ia); return e?{r:e.r,x:Math.round(e.x),enRuta:e.q.length>0,est:e.est,sala:e.sala.id}:null; }, camara:()=>({cam:{...cam},obj:{...obj},zMin:zMin(),zMax:zMax(),vw,vh}), capas:()=>capas.info(), nav:()=>nav, simula:(seg,dt=.03)=>{ let mal=0, n=0; for(let i=0;i<seg/dt;i++){ paso(dt); n++; for(const a of actores){ if(a.enAsc||!nav) continue; const h=nav.enMuro(a.r,a.x); if(h&&(a.puerta!==h.id||puertaV(h.id).a<.5)) mal++; } } return {pasos:n,mal,actores:actores.length}; }, manda_a:(ia,id)=>{ const e=actores.find(x=>x.ia===ia), s=salas.find(x=>x.id===id); if(!e||!s) return false; suelta(e); e.q=plan(e,s.r,s.x+s.w/2); return e.q.length; }, ascensor:()=>({puerta:asc.puerta,estado:asc.estado,y:Math.round(asc.y),dentro:asc.dentro.length,cola:asc.q.length}) };
+window.refugioVivo={ fuera:()=>usaVivo()?hostFuera:null, manda:usaVivo, tieneGeo:()=>!!geoFuera, tomaGeo:()=>{ geoFuera=extraeSalas(hostFuera); hostFuera.innerHTML=""; }, motor:()=>({vivo:usaVivo(),raf:!!raf,dibujos:nDibujos,fotogramas:nBucle,camara:enCam,lod:lodPintado,capas:capas.info(),laminas:laminas.info(),trabajo:{...trabajo},lienzo:[lienzo.width,lienzo.height],nodosTorre:torre.querySelectorAll("*").length,lleno}), ajustes:abreAjustes, pinta:j=>{ setTimeout(()=>{ try{ sincroniza(j); }catch(e){ console.error("refugio vivo:",e); } },0); }, censo:()=>actores.filter(e=>!e.yendo).map(e=>({ia:e.ia,sala:e.sala.titulo,salaId:e.sala.id,est:e.est,pose:e.q.length?(e.pose==="walk"?"anda":e.pose):e.pose,gesto:window.RefugioPersonajes?window.RefugioPersonajes.gestoDe(e.pose,{est:e.est,habla:e.habla,enAsc:e.enAsc},window.RefugioPersonajes.figura(e.ia)):"",enRuta:e.q.length>0,x:Math.round(e.x),fila:e.r,filaSala:e.sala.r,a:e.a||""})), salas:()=>salas.map(s=>({id:s.id,titulo:s.titulo,tipo:s.tipo,...(datos[s.id]||{})})), enfoca:id=>{ const s=salas.find(x=>x.id===id); if(!s) return false; obj.z=zMax(); obj.x=s.x+Math.min(s.w,vw/obj.z)/2; obj.y=s.y+s.h/2; ajusta(obj); ajustaYa(); return true; }, mueve:(dx,dy)=>{ obj.x+=dx/obj.z; obj.y+=dy/obj.z; ajusta(obj); ajustaYa(); }, lectura:genteDeHilos, transito:()=>actores.filter(e=>e.q.length).map(e=>({ia:e.ia,puerta:e.puerta||null,enAsc:!!e.enAsc,carpeta:!!e.lleva,yendo:!!e.yendo,x:Math.round(e.x),y:Math.round(e.y)})), coste:()=>+costeMs.toFixed(2), precargado, relojFijo:ms=>{ ms=Math.max(0,+ms||0); if(ms&&!relojFijo){ tFijo=performance.now(); ult=tFijo; } else if(!ms&&relojFijo) ult=performance.now(); relojFijo=ms; return relojFijo; }, mira:(x,y,z)=>{ obj.z=z; obj.x=x; obj.y=y; ajusta(obj); Object.assign(cam,obj); colocaSalas(); despierta(); }, exterior:()=>ext&&{Y:ext.Y,X0:ext.X0,bordes:ext.bordes,alt:ext.alt,...ext.info()}, llegada:ia=>{ const e=actores.find(x=>x.ia===ia); return e?{r:e.r,x:Math.round(e.x),enRuta:e.q.length>0,est:e.est,sala:e.sala.id}:null; }, camara:()=>({cam:{...cam},obj:{...obj},zMin:zMin(),zMax:zMax(),vw,vh}), capas:()=>capas.info(), nav:()=>nav, simula:(seg,dt=.03)=>{ let mal=0, n=0; for(let i=0;i<seg/dt;i++){ paso(dt); n++; for(const a of actores){ if(a.enAsc||!nav) continue; const h=nav.enMuro(a.r,a.x); if(h&&(a.puerta!==h.id||puertaV(h.id).a<.5)) mal++; } } return {pasos:n,mal,actores:actores.length}; }, manda_a:(ia,id)=>{ const e=actores.find(x=>x.ia===ia), s=salas.find(x=>x.id===id); if(!e||!s) return false; suelta(e); e.q=plan(e,s.r,s.x+s.w/2); return e.q.length; }, ascensor:()=>({puerta:asc.puerta,estado:asc.estado,y:Math.round(asc.y),dentro:asc.dentro.length,cola:asc.q.length}) };
 setInterval(()=>{ if(!document.hidden&&activo()&&typeof J!=="undefined"&&J) sincroniza(J); },2000);
 addEventListener("oficina-apaisado",()=>setTimeout(()=>{ encuadrada=false; mide(); },80));   // v625: al girar el móvil, se encuadra de nuevo
 aplicaModo();

@@ -2,6 +2,12 @@
 set -euo pipefail
 QUIEN=${1:?quien}; HILO=${2:--}
 LOG="$HOME/.canal-lanzamientos.log"
+# v638 (auditoría 25/11, punto 3: «no consigo despertar a Claude» a las 15:49, 16:07 y 17:54 con Humano trabajando a tope): lo que
+# nace de un mensaje de HUMANO no es un lanzamiento automático. Quien lo lanza por él (atender-slack.sh, atender-cursor-slack.sh,
+# avisar-coo.sh con quien=Humano) exporta CANAL_ORIGEN_HUMANO=1; el primer salto pasa siempre y NO se apunta en el log que cuenta
+# (queda aparte, en .canal-lanzamientos-humano.log, para verlo). Los lanzadores lo quitan antes de seguir: el siguiente salto (una IA
+# que despierta a otra) vuelve a contar, así que el ping-pong entre IAs sigue frenado.
+if [ "${CANAL_ORIGEN_HUMANO:-0}" = 1 ]; then echo "$(date +%s) $QUIEN $HILO humano" >> "$HOME/.canal-lanzamientos-humano.log" 2>/dev/null; exit 0; fi
 MAX=${FRENO_MAX:-40}; MAX_HILO=${FRENO_MAX_HILO:-6}
 # Cursor 484 (hueco 6): cerrojo para que dos lanzamientos a la vez no pasen los dos (mkdir es atómico).
 CERROJO="$LOG.cerrojo"

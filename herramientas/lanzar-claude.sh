@@ -35,11 +35,23 @@ if grep -qiE '^No coinciden:[[:space:]]*(nada|ninguno|-)?[[:space:].]*$' "$NOTA"
   echo "$(date -Is) nota de confirmación ($CANAL ${SHA:0:10}): no abro Claude" >> "$HOME/.canal-logs/freno.log"; exit 0
 fi
 bash "$AQUI/freno.sh" claude || { echo "$(date -Is) FRENO: no abro Claude para $CANAL ${SHA:0:10}" >> "$HOME/.canal-logs/freno.log"; exit 12; }
+# v638: el permiso de «viene de Humano» vale para ESTE salto; lo que lance este proceso ya cuenta en el freno
+unset CANAL_ORIGEN_HUMANO
 
 mkdir -p "$HOME/.canal-logs"
 LOGF="$HOME/.canal-logs/claude-$(date +%Y%m%d-%H%M%S)-${SHA:0:10}.log"
 NOTA_TXT=$(tr -d '\r' < "$NOTA")
 PROMPTF=$(mktemp)
+# v638: la guardia de sf de SOLO LECTURA (solo en modo normal; el restringido no tiene Bash). Se monta antes del prompt para decirle
+# la verdad: si hay sf de lectura o no.
+SF_GUARDA=""; SF_LECTURA_TXT="hoy no hay sf en este equipo (no se ha podido montar la guardia): si necesitas un dato de un org, dilo y pide que lo consulte un Claude con acceso."
+if [ "${CANAL_CLAUDE_MODO:-normal}" = normal ] && SF_GUARDA=$(mktemp -d "${TMPDIR:-/tmp}/oficina-sf-XXXXXX" 2>/dev/null) \
+   && node "$AQUI/guardia-sf.js" --preparar "$SF_GUARDA" 0 "" 2>/dev/null; then
+  export PATH="$SF_GUARDA:$PATH"
+  SF_LECTURA_TXT="tienes \`sf\` (en tu Bash) SOLO PARA CONSULTAR, siempre con -o <alias> (PRODOCA, QA o UAT): p. ej. sf data query -q \"SELECT Id, Name FROM User WHERE …\" -o QA, o sf sobject describe -s Account -o QA. Deploy, validaciones, crear/actualizar/borrar registros, apex run, sfdx o cualquier otra escritura están cortados por la guardia: si te bloquea, no busques otro camino; si hace falta escribir, pídelo con \"@humano\". No digas «sin org» sin haber probado la consulta."
+else
+  [ -n "$SF_GUARDA" ] && rm -rf "$SF_GUARDA"; SF_GUARDA=""
+fi
 cat > "$PROMPTF" <<EOF
 Eres Claude, uno de los coordinadores del canal "$CANAL" de OCA. Te ha abierto un recado del canal: no hay vigía, nadie te volverá a llamar para esto y nadie está mirando esta sesión.
 
@@ -63,7 +75,8 @@ Qué hacer:
    - Si Cursor y tú no coincidís en algo importante, "Tercera lectura: sí".
    - CIFRAS Y HORAS (23/11): toda cifra o dato que des por comprobado va con la consulta o el comando que lo sostiene y la hora en que lo miraste; si no lo has consultado, di que no está comprobado. Todas las horas en hora de Madrid (Europe/Madrid), nunca en UTC: convierte las de Salesforce y las de los logs.
    - Si no hay nada que responder (un HECHO sin pregunta), no publiques nada y termina.
-4. Prohibido: tocar orgs (ni sf, ni powershell.exe, ni pwsh desde Bash), desplegar, validar, crear o aprobar PRs, hacer push a cualquier rama que no sea $RAMA, escribir secretos. Las acciones con efecto necesitan el OK de Humano: pídelo con "@humano". Si propones una PR, su título va con el formato de OCA «LÍNEA | TICKET | Descripción» (p. ej. «INDUSTRIA | BDXN-401 | …»).
+4. ORGS EN SOLO LECTURA: ${SF_LECTURA_TXT}
+   Prohibido: escribir en orgs, powershell.exe o pwsh desde Bash, desplegar, validar, crear o aprobar PRs, hacer push a cualquier rama que no sea $RAMA, escribir secretos. Las acciones con efecto necesitan el OK de Humano: pídelo con "@humano". Si propones una PR, su título va con el formato de OCA «LÍNEA | TICKET | Descripción» (p. ej. «INDUSTRIA | BDXN-401 | …»).
 5. Si la tarea es grande, reparte con subagentes (herramienta Agent): Haiku para lo mecánico y Sonnet para revisar. Nunca Opus en un subagente.
 6. Al terminar, escribe en una línea qué has publicado (sha) o por qué no.
 EOF
@@ -73,7 +86,8 @@ PIDF="$HOME/.canal-logs/claude-pids/$(basename "$LOGF" .log).pid"; mkdir -p "$(d
 ARGS=(-p --model claude-sonnet-5-5 --effort medium --permission-mode acceptEdits --strict-mcp-config
       --tools "Bash,Read,Grep,Glob,Edit,Write,Agent" --disable-slash-commands
       --allowedTools "Bash Read Grep Glob Edit Write Agent"
-      --disallowedTools "PowerShell" "Bash(powershell*)" "Bash(pwsh*)" "Bash(sf *)" "Bash(*powershell.exe*)"
+      --disallowedTools "PowerShell" "Bash(powershell*)" "Bash(pwsh*)" "Bash(*powershell.exe*)" "Bash(*sfdx*)" "Bash(*sf.cmd*)" "Bash(*sf.exe*)"
+        "Bash(*sf/client*)" "Bash(*sf\client*)" "Bash(*@salesforce*)" "Bash(*oficina-sf-*)" "Bash(*alcance.json*)" "Bash(*guardia-sf*)" "Bash(*SF_TARGET_ORG*)"
       --max-budget-usd 3)   # 17/11: tope por recado 3 $ (antes 10 $), cuota del curro
 SALIDA=$LOGF; ERRORES=$LOGF
 # v584: modo restringido, pensado para el guardián de esperas (aún no está en esta versión). Sin Bash, sin escribir, sin MCP, sin subagentes y solo dentro de su carpeta: lo imponen
@@ -93,12 +107,13 @@ case "${CANAL_CLAUDE_MODO:-normal}" in
 esac
 export CANAL_SOY_CLAUDE_HEADLESS=1
 # Desacoplado: el que lo lanza no espera. El prompt entra por stdin (las tildes no sobreviven al argv de Windows).
-PROMPTF="$PROMPTF" SALIDA="$SALIDA" ERRORES="$ERRORES" PIDF="$PIDF" CANAL_PID="$CANAL" nohup bash -c '
+[ "${CANAL_CLAUDE_MODO:-normal}" = normal ] || { [ -n "$SF_GUARDA" ] && rm -rf "$SF_GUARDA"; SF_GUARDA=""; }
+PROMPTF="$PROMPTF" SALIDA="$SALIDA" ERRORES="$ERRORES" PIDF="$PIDF" CANAL_PID="$CANAL" SF_GUARDA="$SF_GUARDA" nohup bash -c '
   printf "%s %s %s\n" "$(cat /proc/$$/winpid 2>/dev/null || echo $$)" "$(date +%s)" "$CANAL_PID" > "$PIDF" 2>/dev/null
   if [ "$SALIDA" = "$ERRORES" ]; then "$0" "$@" < "$PROMPTF" > "$SALIDA" 2>&1; else "$0" "$@" < "$PROMPTF" > "$SALIDA" 2> "$ERRORES"; fi
   rc=$?
   [ -n "${CANAL_GUARDIAN_DIR:-}" ] && printf "%s\n" "$rc" > "$CANAL_GUARDIAN_DIR/rc"
-  rm -f "$PROMPTF" "$PIDF"
+  rm -f "$PROMPTF" "$PIDF"; [ -n "$SF_GUARDA" ] && rm -rf "$SF_GUARDA"
 ' "$CLI" "${ARGS[@]}" >/dev/null 2>&1 &
 disown
 echo "CLAUDE lanzado ($CANAL ${SHA:0:10}); log: $LOGF"

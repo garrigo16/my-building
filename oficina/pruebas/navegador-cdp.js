@@ -5,7 +5,7 @@
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os"), http = require("http"), { spawn, spawnSync } = require("child_process");
 const PUB = path.join(__dirname, "..", "public");
-const NAVS = ["C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe", "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe", "/usr/bin/google-chrome", "/usr/bin/chromium", "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"];
+const { NAVS, sinVentana } = require("./navegadores.js");   // v648: nunca Edge (sale en Alt+Tab aunque vaya headless)
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const Real = global.FechaReal || Date;
 const navegador = () => NAVS.find((f) => fs.existsSync(f));
@@ -43,7 +43,7 @@ async function oficinaFalsa(estado, respuesta = () => ({ ok: true })) {
 async function abreNavegador({ ancho = 375, alto = 812, movil = true } = {}) {
   const nav = navegador(); if (!nav) return null;
   const perfil = fs.mkdtempSync(path.join(os.tmpdir(), "nav-cdp-"));
-  const pr = spawn(nav, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + perfil, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--mute-audio", "--window-size=1400,900", "about:blank"], { stdio: "ignore", windowsHide: true });
+  const pr = spawn(nav, [...sinVentana(nav), "--remote-debugging-port=0", "--user-data-dir=" + perfil, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--mute-audio", "--window-size=1400,900", "about:blank"], { stdio: "ignore", windowsHide: true });
   let ws = null, manda = null;
   const cierra = async () => {
     if (manda) await Promise.race([manda("Browser.close").catch(() => {}), espera(2000)]); await espera(700);

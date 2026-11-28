@@ -94,6 +94,10 @@ body.oficina-caida .mv-vivo{background:#ef4444}
 .mv-botones{display:flex;gap:8px}
 /* «Volver al edificio» (con la oficina entera a la vista) */
 #mv-volver{position:fixed;z-index:26;left:50%;bottom:calc(var(--mv-bot) + 74px);transform:translateX(-50%);display:flex;align-items:center;gap:8px;min-height:48px;padding:0 18px 0 14px;border:0;border-radius:99px;background:var(--ink);color:var(--bg)!important;font-weight:700;box-shadow:var(--sombra-alta)}
+/* v634: en solo lectura, «Atender desde aquí» arriba (el Refugio a pantalla completa tapa la franja de la página) */
+#mv-turno{position:fixed;z-index:17;left:50%;top:calc(var(--mv-top) + 16px);transform:translateX(-50%);display:flex;align-items:center;gap:6px;max-width:calc(100vw - 150px);min-height:44px;padding:0 16px;border:0;border-radius:99px;background:var(--humano);color:var(--on-humano,#fff)!important;font-weight:750;font-size:14.5px;white-space:nowrap;box-shadow:0 6px 16px -4px rgba(0,0,0,.55)}
+#mv-turno:disabled{opacity:.7}
+html.mv-b #mv-turno{top:auto;bottom:calc(var(--mv-bot) + 76px)}
 /* ===== A · Burbuja ===== */
 #mv-a-menu{left:12px;top:calc(var(--mv-top) + 12px)}
 #mv-a-burbuja{position:fixed;z-index:17;right:16px;bottom:calc(var(--mv-bot) + 18px);display:flex;align-items:center;gap:10px;min-height:60px;padding:0 20px 0 8px;border:0;border-radius:99px;background:var(--humano);color:var(--on-humano,#fff)!important;font-weight:750;font-size:16px;box-shadow:0 6px 16px -4px rgba(0,0,0,.55),0 2px 4px rgba(0,0,0,.3)}
@@ -147,6 +151,80 @@ html.mv-c.apaisado body.abierto #panel{transform:none}
 html.mv-c.apaisado.teclado body #panel{width:100%;border-radius:0;grid-template-columns:minmax(0,1fr) minmax(300px,52%)}
 @media (prefers-reduced-motion:reduce){.mv-hoja,.mv-pagina{animation:none}#mv-cargando{transition:none}}
 </style>`);
+/* v633: el CHAT de la A (el hilo abierto) sin apretar. Humano (25/11): «el chat aún un poco apretado»; en sus capturas la
+   conversación quedaba en ~2 líneas entre la cabecera (título + Fijar/Slack/✕ + «Gestionar el tema») y la tarjeta de acción.
+   - cabecera de UNA línea: título cortado, 📌 ↗ ⋯ (Gestionar) ✕ como iconos de 44 px; se pliega al subir por la conversación;
+   - burbujas casi a todo el ancho (texto ≥ 90 % de la pantalla), letra de 16 px con interlineado 1.5;
+   - la caja de escribir, abajo y compacta: plantillas en una fila que se desliza, texto + «Enviar» al lado, a quién despiertas
+     debajo; mide lo que se ve (--vv-alto: con el teclado, lo de encima) y respeta la zona segura; nunca tapa el último mensaje;
+   - la tarjeta de acción (OK / No / Cámbialo) en UNA línea: la pregunta cortada y los botones; tocar la pregunta la despliega
+     (con un borrador que aprobar sale desplegada: no se aprueba lo que no se ve).
+   Solo con html.mv-a (el móvil en la A): el PC y las otras vistas no cambian. */
+if(V==="a") document.head.insertAdjacentHTML("beforeend",`<style id="movil-a-chat">
+html.mv-a body #panel{top:var(--vv-arriba,0px);bottom:auto;height:var(--vv-alto,100dvh);width:100%;border-left:0;box-shadow:none;padding-top:0}
+/* (v637: la zona segura de arriba ya la lleva la cabecera de la A, --mv-top, y el ⋯ se coloca con ella: sin el padding-top de pwa.js, que la contaba dos veces) */
+html.mv-a body #panel>.p-cab{display:flex;flex-wrap:nowrap;align-items:center;gap:2px;min-height:52px;padding:calc(var(--mv-top) + 4px) 4px 4px 12px}
+html.mv-a body #panel .p-cab h3{flex:1 1 auto;flex-basis:auto;order:0;min-width:0;margin:0;font-size:15.5px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.mv-a body #panel .p-cab>*:not(h3){flex:none}
+html.mv-a body #panel #p-fijar,html.mv-a body #panel #p-slack{width:44px;min-width:44px;height:44px;min-height:44px;padding:0!important;border:0;background:none;box-shadow:none;font-size:0!important;line-height:0;display:inline-grid;place-items:center}
+html.mv-a body #panel #p-fijar::before{content:"📌";font-size:18px;line-height:1}
+html.mv-a body #panel #p-fijar:not(.sec)::before{filter:grayscale(1);opacity:.7}
+html.mv-a body #panel #p-slack::before{content:"↗";font-size:20px;font-weight:700;line-height:1;color:var(--ink-2)}
+html.mv-a body #panel #p-slack{margin-right:44px}
+html.mv-a body #panel .p-cab .cerrar{width:44px;height:44px;min-width:44px;font-size:26px}
+html.mv-a body #panel>#p-mas{position:static;border-bottom:0}
+html.mv-a body #panel>#p-mas>summary{position:absolute;z-index:2;top:calc(var(--mv-top) + 4px);right:48px;width:44px;height:44px;min-height:44px;padding:0;justify-content:center;font-size:0;border-radius:12px}
+html.mv-a body #panel>#p-mas>summary::before{content:"⋯";font-size:22px;font-weight:700;transform:none;color:var(--ink-2)}
+html.mv-a body #panel>#p-mas[open]>summary{background:var(--panel-2)}
+html.mv-a body #panel>#p-mas:has(.p-mas-aviso)>summary::after{content:"";position:absolute;right:8px;top:9px;width:9px;height:9px;border-radius:50%;background:var(--espera)}
+html.mv-a body #panel>#p-mas[open]{max-height:45%;overflow:auto;border-bottom:1px solid var(--line)}
+html.mv-a body #panel>#p-otros{padding:4px 10px!important;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;background:var(--panel-2)!important}
+html.mv-a body #panel>#p-otros>*{flex:none}
+html.mv-a body #panel>#p-otros>b{width:auto!important;align-self:center}
+html.mv-a body #panel.mv-plegada>:is(.p-cab,#p-otros,#p-mas){display:none}
+html.mv-a body #panel.mv-plegada>.p-msgs{padding-top:calc(var(--mv-top) + 8px)}
+html.mv-a body #panel>.p-msgs{padding:8px 4px 10px;gap:8px;min-height:0;overflow-x:hidden}
+html.mv-a body #panel .msg{max-width:100%;padding:9px 10px;border-radius:14px 14px 14px 4px}
+html.mv-a body #panel .msg.Humano{max-width:calc(100% - 20px);margin-left:auto;border-radius:14px 14px 4px 14px}
+html.mv-a body #panel .msg .q{font-size:12.5px}
+html.mv-a body #panel .msg .c{font-size:16px;line-height:1.5}
+html.mv-a body #panel .resumen-hilo{padding:8px 10px}
+html.mv-a body #panel>.p-resp{flex:none;max-height:50%;overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:6px;row-gap:6px;align-items:end;padding:6px 6px calc(6px + var(--mv-bot))}
+html.mv-a body #panel>.p-resp>*{grid-column:1/-1;min-width:0}
+html.mv-a body #panel>.p-resp>#p-plantillas,html.mv-a body #panel>.p-resp>.para,html.mv-a body #panel>.p-resp>.bots{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:0}
+html.mv-a body #panel>.p-resp>div.para .para-nota{flex-basis:auto;white-space:nowrap}
+html.mv-a body #panel>.p-resp>textarea{grid-column:1;order:1;min-height:48px;height:48px;max-height:30vh;font-size:16px;line-height:1.4;padding:11px 12px;resize:none;field-sizing:content}
+html.mv-a body #panel>.p-resp>.fila2{grid-column:2;order:1;flex-direction:column;align-items:stretch;gap:2px}
+html.mv-a body #panel>.p-resp>.fila2 #p-enviar{min-height:48px;padding:0 14px;white-space:nowrap}
+html.mv-a body #panel>.p-resp>.fila2 .aviso{display:none}
+html.mv-a body #panel>.p-resp>.para{order:2}
+html.mv-a body #panel>.p-resp>.res{order:4}
+html.mv-a body #panel>.p-resp .pl-chip .mu-op,html.mv-a body #panel>.p-resp .pl-chip .pl-x,html.mv-a body #panel>.p-resp .para button{min-height:44px}
+html.mv-a.teclado body #panel>.p-resp>:is(#p-plantillas,.bots:not(:has(.dec-j))){display:none}
+html.mv-a.teclado body #panel>:is(#p-otros,#p-mas){display:none}
+/* la tarjeta de acción, en una línea: la pregunta (cortada; tocarla despliega) y sus botones */
+html.mv-a body #panel:not(.mv-dec-abierta) #p-bots .dec-j:not(:has(.chat-borr,.correo,.dec-borr)){display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:0;padding:6px 6px 6px 10px;overflow-x:auto;scrollbar-width:none}
+html.mv-a body #panel:not(.mv-dec-abierta) #p-bots .dec-j:not(:has(.chat-borr,.correo,.dec-borr))>:not(.dec-t,.dec-fila,.dec-o){display:none}
+html.mv-a body #panel:not(.mv-dec-abierta) #p-bots .dec-j:not(:has(.chat-borr,.correo,.dec-borr)) .dec-t{flex:1 1 0;min-width:72px;font-size:14px;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+html.mv-a body #panel:not(.mv-dec-abierta) #p-bots .dec-j:not(:has(.chat-borr,.correo,.dec-borr)) .dec-fila{display:flex;flex:none;flex-wrap:nowrap;gap:4px}
+html.mv-a body #panel:not(.mv-dec-abierta) #p-bots .dec-j:not(:has(.chat-borr,.correo,.dec-borr)) .dec-fila .btn{flex:none;min-height:44px;padding:0 10px;font-size:14px;white-space:nowrap}
+html.mv-a body #panel:not(.mv-dec-abierta) #p-bots .dec-j:not(:has(.chat-borr,.correo,.dec-borr)) .dec-o{flex:none;width:min(70vw,260px);min-height:44px;max-height:64px;overflow:hidden}
+html.mv-a body #panel #p-bots .dec-j .dec-t{cursor:pointer}
+html.mv-a body #panel #p-bots .dec-j:not(.dec-hecho) .dec-t::before{content:"▸ ";color:var(--muted)}
+html.mv-a body #panel.mv-dec-abierta #p-bots .dec-j:not(.dec-hecho) .dec-t::before{content:"▾ "}
+html.mv-a body #panel.mv-dec-abierta #p-bots .dec-j{max-height:45vh;overflow:auto}
+html.mv-a body #panel>.p-resp>.p-escribir{min-height:44px;padding:0 6px}
+/* horizontal: la conversación a la izquierda (más ancha y con la misma letra) y la caja a la derecha, como en v625 */
+html.mv-a.apaisado body #panel{grid-template-columns:minmax(0,1fr) minmax(290px,40%)}
+html.mv-a.apaisado body #panel>.p-cab{min-height:48px;padding:max(var(--mv-top),2px) 4px 2px 14px}
+html.mv-a.apaisado body #panel>#p-mas>summary{top:max(var(--mv-top),2px)}
+html.mv-a.apaisado body #panel>.p-resp{display:flex;flex-direction:column;gap:6px;max-height:none;padding:6px 10px calc(6px + var(--mv-bot))}
+html.mv-a.apaisado body #panel>.p-resp>textarea{height:auto;min-height:72px}
+html.mv-a.apaisado body #panel>.p-resp>.fila2{flex-direction:row;align-items:center}
+html.mv-a.apaisado body #panel #p-fijar,html.mv-a.apaisado body #panel #p-slack{height:44px;min-height:44px}
+html.mv-a.apaisado body #panel :is(button,a.btn,summary){min-height:44px}
+html.mv-a.apaisado body #panel>#p-mas>summary{min-height:44px;padding:0}
+</style>`);
 
 /* ---------- datos: los de la página (J), sin pedir nada más ---------- */
 const hilos=()=>(typeof J!=="undefined"&&J&&Array.isArray(J.hilos))?J.hilos:[];
@@ -176,7 +254,8 @@ function enfoca(ts,subir=0,lado=0,div=0){
 const capa=document.createElement("div"); capa.id="mv"; document.body.appendChild(capa);
 capa.innerHTML=`<div id="mv-cargando">Abriendo el Refugio…</div><div class="mv-velo" id="mv-velo" hidden></div><div id="mv-vista"></div>
 <section class="mv-pagina" id="mv-demas" aria-label="Lo demás" hidden><div class="mv-pag-cab"><button class="mv-ico" type="button" data-mv-cierra="mv-demas" aria-label="Volver al edificio">${I.atras}</button><h2>Lo demás</h2></div><div class="mv-pag-cuerpo" id="mv-demas-cuerpo"></div></section>
-<button type="button" id="mv-volver" hidden>${I.edif}<span>Volver al edificio</span></button>`;
+<button type="button" id="mv-volver" hidden>${I.edif}<span>Volver al edificio</span></button>
+<button type="button" id="mv-turno" data-atender-aqui hidden title="Coger el turno: contestar desde este equipo">Atender desde aquí</button>`;
 const hojas=[];   // las que se abren con velo
 function abreCapa(id,{velo=false}={}){ const el=document.getElementById(id); if(!el) return; el.hidden=false; if(velo){ hojas.push(id); $("#mv-velo").hidden=false; } }
 function cierraCapa(id){ const el=document.getElementById(id); if(!el||el.hidden) return; el.hidden=true; const i=hojas.indexOf(id); if(i>=0) hojas.splice(i,1); if(!hojas.length) $("#mv-velo").hidden=true; if(alCerrar[id]) alCerrar[id](); }
@@ -257,7 +336,17 @@ if(V==="a"){
   $("#mv-a-menu").onclick=abreDemas;
   abreLista=()=>{ pintaHoja(); abreCapa("mv-a-hoja",{velo:true}); };
   $("#mv-a-burbuja").onclick=abreLista;
-  abreTema=(ts,desdeLista)=>{ if(desdeLista) cierraCapa("mv-a-hoja"); enfoca(ts); abreHilo(ts); };
+  // v633: cada hilo se abre con la cabecera a la vista y la tarjeta de acción plegada
+  const pan=document.getElementById("panel"), msgs=document.getElementById("p-msgs");
+  // (en el móvil no hay Enter que envíe ni Mayús: el texto de ayuda, corto, para que quepa en la caja de una línea)
+  const txt=document.getElementById("p-txt"); if(txt) txt.placeholder="Escribe tu respuesta…";
+  abreTema=(ts,desdeLista)=>{ if(desdeLista) cierraCapa("mv-a-hoja"); if(pan) pan.classList.remove("mv-plegada","mv-dec-abierta"); enfoca(ts); abreHilo(ts); };
+  // tocar la pregunta de la tarjeta la despliega o la pliega (los botones siguen siendo los de siempre)
+  document.addEventListener("click",e=>{ if(fuera||!pan||!e.target.closest) return; if(e.target.closest("#panel #p-bots .dec-j:not(.dec-hecho) .dec-t")) pan.classList.toggle("mv-dec-abierta"); });
+  // la cabecera se pliega al subir por la conversación y vuelve al bajar (o abajo del todo)
+  if(msgs){ let antes=0; msgs.addEventListener("scroll",()=>{ if(fuera||r.classList.contains("apaisado")) return; const y=msgs.scrollTop, abajo=msgs.scrollHeight-msgs.clientHeight-y<40;
+    if(abajo||y>antes+12) pan.classList.remove("mv-plegada"); else if(y<antes-12) pan.classList.add("mv-plegada");
+    if(abajo||Math.abs(y-antes)>12) antes=y; },{passive:true}); addEventListener("oficina-apaisado",()=>pan.classList.remove("mv-plegada")); }
   pinta=()=>{ const n=toca().length, b=$("#mv-a-burbuja"), hay=hilos().length>0;
     $("#mv-a-n").textContent=hay?n:"–"; $("#mv-a-txt").textContent=n?(n===1?"te toca":"te tocan"):"al día"; b.classList.toggle("cero",!n);
     b.setAttribute("aria-label",n?`Te tocan ${n} temas`:"Nada te espera"); if(visible("mv-a-hoja")) pintaHoja(); };
@@ -303,7 +392,9 @@ if(V==="c"){
 ["mv-demas","mv-a-hoja","mv-b-asoma"].forEach(id=>{ if(document.getElementById(id)) apunta(id); });
 try{ window.oficinaAtras&&window.oficinaAtras.registra({n:"mv:fuera",abierta:()=>visible("mv-volver"),cierra:()=>vuelveAlEdificio()}); }catch(e){}
 let ultT=-1;
-function repinta(){ const t=(typeof J!=="undefined"&&J&&J.t)||0; if(t===ultT) return; ultT=t; try{ pinta(); if(visible("mv-demas")) pintaDemas(); if(typeof pintaActualizar==="function"&&J) pintaActualizar(J); }catch(e){ console.error("vista del móvil:",e); } }
+function repinta(){ const t=(typeof J!=="undefined"&&J&&J.t)||0;
+  { const b=$("#mv-turno"), ro=!fuera&&typeof soloLectura==="function"&&soloLectura(); if(b&&b.hidden===ro) b.hidden=!ro; }   // v634
+  if(t===ultT) return; ultT=t; try{ pinta(); if(visible("mv-demas")) pintaDemas(); if(typeof pintaActualizar==="function"&&J) pintaActualizar(J); }catch(e){ console.error("vista del móvil:",e); } }
 // el Refugio tarda en estar: se espera (sin bloquear nada) y se mantiene a pantalla completa (Esc o el despacho lo sacarían)
 let listo=false;
 const tic=setInterval(()=>{

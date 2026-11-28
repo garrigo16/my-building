@@ -30,6 +30,8 @@ if [ -z "${GROK_WEBHOOK_URL:-}" ] || [ -z "${GROK_WEBHOOK_KEY:-}" ]; then
   exit 8
 fi
 bash "$AQUI/freno.sh" grok || { echo "$(date -Is) FRENO: no lanzo a Grok para $CANAL ${SHA:0:10}" >> "$HOME/.canal-logs/freno.log"; exit 12; }
+# v638: el permiso de «viene de Humano» vale para ESTE salto; lo que lance este proceso ya cuenta en el freno
+unset CANAL_ORIGEN_HUMANO
 
 BODYF=$(mktemp)
 # ENCARGO_F (opcional): fichero con un encargo directo de Humano desde Slack (atender-grok.sh).

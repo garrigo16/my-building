@@ -84,10 +84,10 @@ module.exports = async ({ prueba, igual }) => {
       r = await pide("POST", "/api/enviar", { Host: HOST, Origin: ORIGEN, "Sec-Fetch-Site": "same-origin" }, { k, hilo: "1", texto: "hola" });
       igual([r.st, r.j && r.j.error], [403, "origen no permitido"], "enviar sin identidad de Tailscale, no");
       r = await pide("GET", "/manifest.webmanifest", MOVIL);
-      igual([r.st, /^application\/manifest\+json/.test(r.tipo), r.j && r.j.display, r.j && r.j.start_url], [200, true, "standalone", "/"], "manifest de la PWA");
+      igual([r.st, /^application\/manifest\+json/.test(r.tipo), r.j && r.j.display, r.j && r.j.start_url], [200, true, "fullscreen", "/"], "manifest de la PWA (v637: a pantalla completa)");
       r = await pide("GET", "/sw.js", MOVIL);
       igual([r.st, /^text\/javascript/.test(r.tipo), /addEventListener\(["']fetch/.test(r.b), /\/api\//.test(r.b)], [200, true, true, true], "service worker (no guarda /api/)");
-      for (const ic of ["icono-192.png", "icono-512.png"]) { r = await pide("GET", "/" + ic, MOVIL); igual([r.st, r.tipo.split(";")[0]], [200, "image/png"], ic); }
+      for (const ic of ["icono-192.png", "icono-512.png", "icono-maskable-192.png", "icono-maskable-512.png"]) { r = await pide("GET", "/" + ic, MOVIL); igual([r.st, r.tipo.split(";")[0]], [200, "image/png"], ic); }
       const html = (await pide("GET", "/", MOVIL)).b || "";
       igual([/rel="manifest" href="\/manifest.webmanifest"/.test(html), /serviceWorker\.register\(["']\/sw\.js/.test(html), /name="theme-color"/.test(html)], [true, true, true], "index.html enlaza manifest y registra el service worker");
     } finally {

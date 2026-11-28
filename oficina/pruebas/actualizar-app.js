@@ -26,7 +26,7 @@ module.exports = async ({ prueba, igual }) => {
   try {
     N = await abreNavegador({ ancho: 375, alto: 812, movil: true });
     const { ev, hasta, va, toca, atras } = N;
-    await va(of.url);
+    await va(of.url + "?movil=clasico");   // v633: el ↻ de la cabecera clásica (el móvil sale ya en la A; su ↻, en movil-vistas.js)
     await prueba("v625 Actualizar (móvil): «en cocina» solo informa; no hay nada que aplicar", async () => {
       await hasta("!!document.getElementById('act-btn')&&document.getElementById('act-btn').getClientRects().length>0", "el botón ↻ visible");
       await toca("#act-btn"); await hasta("document.getElementById('act-hoja')&&!document.getElementById('act-hoja').hidden", "la hoja");
