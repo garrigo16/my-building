@@ -2511,7 +2511,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     // v638 (punto 4): una IA dice que lo ha juntado o delegado y no hay registro: no se da por hecho
     const sinReg = sinRegistroDe(conv, h.ts, L);
     if (sinReg) motivo = `⚠ ${sinReg.ia} dice que lo ha ${sinReg.que}, sin registro (${sinReg.donde})` + (motivo ? ` · ${motivo}` : "");
-    // v642 (auditoría 48 h, «Credenciales de SAP y Mulesoft»: Coo 25/11 14:00 «[espera: reunión de credenciales 15:00 — Humano cuenta
+    // v642 (auditoría 48 h, «Credenciales del proyecto»: Coo 25/11 14:00 «[espera: reunión de credenciales 15:00 — Humano cuenta
     // cómo ha ido]», y el 26/11 a las 05:41 seguía «⏸ Esperando a reunión de credenciales 15:00»): esperar a una reunión con hora es
     // esperar a que pase; una hora después, lo siguiente es tuyo
     if (estado === "espera_otro" && esperaA && !enMarcha.length) { const ya = reunionPasada(esperaA, ahora); if (ya) { estado = "humano"; espera = []; motivo = `🙋 ${ya}`; } }
@@ -3911,7 +3911,7 @@ function etiquetaDe(m) {
   for (const x of t.matchAll(/\[\s*(te toca|lo hace|hecho|espera)\s*:?\s*([^\]]*)\]/gi)) {
     if (!x[2].trim() && x[1].toLowerCase() !== "hecho" && /\p{L}/u.test(t.slice(x.index + x[0].length).replace(/\[\s*(te toca|lo hace|hecho|espera)\b[^\]]*\]/gi, ""))) continue;
     hay = true; const k = x[1].toLowerCase(), v = x[2].trim();
-    // v638 (punto 5): una hora HH:MM no parte (ni un guion dentro de un nombre, «SAP-Mule»): separan —, –, « - » y unos dos puntos que no son de hora
+    // v638 (punto 5): una hora HH:MM no parte (ni un guion dentro de un nombre, «Proyecto-Datos»): separan —, –, « - » y unos dos puntos que no son de hora
     if (k === "espera") { const vp = protegeHoras(v), mm = vp.match(/^(.+?)\s*(?:[—–]|\s-\s|:)\s*([\s\S]*)$/);
       espera = { quien: sueltaHoras((mm && mm[1]) || vp).trim().slice(0, 60), que: sueltaHoras((mm && mm[2]) || "").trim().slice(0, 240) };
       if (/^proceso\b/i.test(espera.quien)) espera = { quien: espera.quien.replace(/^proceso\s*/i, "").trim() || "un proceso", que: espera.que, proceso: true };
@@ -3936,7 +3936,7 @@ function iasNombradas(t) {
   if (hay.size && /(?:^|[^\p{L}])(?:los|las|a)\s+(?:3|tres)(?![\p{L}\d])/iu.test(s)) ["Coo", "Claude", "Cursor"].forEach((x) => hay.add(x));
   return ["Coo", "Claude", "Cursor"].filter((x) => hay.has(x));
 }
-// v638 (auditoría 25/11, punto 5: en «Credenciales SAP/Mule», «[espera: Alejo hasta las 15:00 — …]» salía «Esperando a Alejo hasta
+// v638 (auditoría 25/11, punto 5: en «Credenciales del proyecto», «[espera: Marta hasta las 15:00 — …]» salía «Esperando a Marta hasta
 // las 15» y el resto, «00 — …»): los dos puntos de una hora HH:MM no separan nada. Se protegen antes de partir y se devuelven después.
 const protegeHoras = (s) => String(s || "").replace(/(^|[^\d])([01]?\d|2[0-3]):([0-5]\d)(?!\d)/g, "$1$2∶$3");
 const sueltaHoras = (s) => String(s || "").replace(/∶/g, ":");
