@@ -1,0 +1,65 @@
+// auditor-toca.js - v661 (26/11, pedido del jefe): «Auditor de Te toca», SIN IA. Cada 5 min (temporizador dentro del servidor de la
+// oficina, que ya tiene el estado; a mano: `node herramientas/auditor-toca.js [--aplica]` contra /api/estado) mira cada tema de «Te toca»
+// (deTi) y comprueba cuatro cosas:
+//   a) que no sea una prueba («PRUEBA-relevo automático B · parte 2», «Prueba v643 …»);
+//   b) que no haya un encargo abierto a una IA («[lo hace: Coo — …]», «Encargado a Coo: …» sin cerrar);
+//   c) que la última pregunta de Humano tenga respuesta final (PRJB-1483, 19:19);
+//   d) que el texto no lo haya publicado la oficina con el nombre de Humano («Cierre del 26/11», 18:47: «resuelto: … la mergeó Humano»).
+// Si alguna falla, lo saca de «Te toca» con el mismo mecanismo que la regla del servidor (~/.canal-logs/fuera-de-ti.json: no vuelve hasta
+// que el hilo se mueva) y escribe una línea en .evidencia/auditor-toca.log (lo lee parte_jefe.py y lo marca con «!!»).
+"use strict";
+const fs = require("fs"), path = require("path"), os = require("os");
+const ENC = require("./encargo-abierto.js");
+// a) la regla de las pruebas es la de v659b (server.js esPrueba / sinPruebas): el servidor la pasa; aquí no se duplica. Sin ella (a mano,
+// contra /api/estado, que ya sale sin pruebas), a) no se mira.
+
+// estado = lo que da /api/estado ({ hilos, deTi }). Devuelve [{ hilo, titulo, causas: [..] }]
+function audita(estado, { esPrueba = null } = {}) {
+  const hilos = new Map(((estado && estado.hilos) || []).map((h) => [h.ts, h]));
+  const out = [];
+  for (const d of (estado && estado.deTi) || []) {
+    if (d.tipo && d.tipo !== "hilo") continue;
+    const h = hilos.get(d.hilo) || { ts: d.hilo, titulo: d.titulo, msgs: [] }, msgs = h.msgs || [], causas = [];
+    const titulo = String(h.titulo || d.titulo || "");
+    const primero = msgs[0] ? String(msgs[0].texto || "") : "";
+    if (esPrueba && (esPrueba(titulo) || esPrueba(h.tema) || esPrueba(d.titulo) || esPrueba(primero.replace(/^\s*\*?Hilo:\s*/, "")))) causas.push("a) es una prueba");
+    const e = ENC.encargoAbierto(msgs); if (e) causas.push(`b) encargo abierto a ${e.ia}`);
+    const p = ENC.preguntaSinRespuesta(msgs); if (p) causas.push("c) la última pregunta de Humano no tiene respuesta");
+    const ofi = msgs.filter((m) => m.quien === "Humano" && ENC.esDeOficina(m) && !/^\s*(?:🤖|:robot_face:)/.test(String(m.texto || "")));
+    // (sin un mensaje de Humano de verdad después: si escribió él luego, «Te toca» puede ser por lo suyo)
+    const tJ = Math.max(0, ...msgs.filter((m) => m.quien === "Humano" && !ENC.esDeOficina(m) && !/^\s*\*?Hilo:/.test(String(m.texto || ""))).map((m) => +m.t || 0));
+    // (salvo que después una IA le pida algo a Humano de verdad con «[te toca: …]»: eso sí es suyo)
+    const tOfi = Math.max(0, ...ofi.map((m) => +m.t || 0));
+    const pideIA = msgs.some((m) => (+m.t || 0) > tOfi && ["Coo", "Claude", "Cursor", "Grok"].includes(m.quien) && /\[\s*te toca\b/i.test(String(m.texto || "")));
+    if (tOfi > tJ && !pideIA) causas.push("d) lo publicó la oficina con el nombre de Humano");
+    if (causas.length) out.push({ hilo: d.hilo, titulo: titulo.slice(0, 120), causas, ultT: (h.ult && h.ult.t) || (msgs.length ? msgs[msgs.length - 1].t : 0) || 0 });
+  }
+  return out;
+}
+const hora = (t) => new Date(t).toLocaleString("sv-SE", { timeZone: "Europe/Madrid" });
+// Apunta en fuera-de-ti.json (el servidor lo lee en DUENOS) y en el log. Una línea por hilo y por movimiento (no repite cada 5 min).
+function aplica(fallos, { logs = path.join(os.homedir(), ".canal-logs"), log = path.join(__dirname, "..", ".evidencia", "auditor-toca.log"), ahora = Date.now() } = {}) {
+  if (!fallos.length) return 0;
+  const f = path.join(logs, "fuera-de-ti.json");
+  let m = {}; try { m = JSON.parse(fs.readFileSync(f, "utf8")) || {}; } catch (e) {}
+  for (const [k, v] of Object.entries(m)) if (!(v && ahora - (+v.t || 0) < 7 * 86400e3)) delete m[k];   // lo de hace una semana se va
+  const lineas = [];
+  for (const x of fallos) {
+    const ya = m[x.hilo] && +m[x.hilo].ultT === +x.ultT;
+    m[x.hilo] = { t: ahora, ultT: x.ultT, causa: x.causas.join("; "), titulo: x.titulo };
+    if (!ya) lineas.push(`${hora(ahora)} | fuera de Te toca | ${x.hilo} | ${x.titulo} | ${x.causas.join("; ")}`);
+  }
+  fs.mkdirSync(logs, { recursive: true }); fs.writeFileSync(f + ".tmp", JSON.stringify(m)); fs.renameSync(f + ".tmp", f);
+  if (lineas.length) { fs.mkdirSync(path.dirname(log), { recursive: true }); fs.appendFileSync(log, lineas.join("\n") + "\n"); }
+  return lineas.length;
+}
+module.exports = { audita, aplica };
+if (require.main === module) {
+  (async () => {
+    const r = await fetch(process.env.OFICINA_URL || "http://127.0.0.1:4317/api/estado", { signal: AbortSignal.timeout(20e3) });
+    const fallos = audita(await r.json());
+    for (const x of fallos) console.log(`${x.hilo} · ${x.titulo} · ${x.causas.join("; ")}`);
+    if (!fallos.length) console.log("«Te toca» limpio");
+    if (process.argv.includes("--aplica")) console.log(`apuntadas: ${aplica(fallos)}`);
+  })().catch((e) => { console.error(e.message); process.exit(1); });
+}

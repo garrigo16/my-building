@@ -223,7 +223,7 @@ let lodAhora=0;   // lo fija el casco, que el motor pinta justo antes de las cap
 const registra0=A.registra; A.registra=(tipo,def)=>registra0(tipo,envuelve(tipo,def));
 // Paredes, suelo, puertas y alfombra con la paleta de cada sala: mismo trazo del motor, otro color
 const casco0=A.casco, puerta0=A.puertaLateral, jamba0=A.jamba;
-A.casco=(g,s,v,t,lod,...r)=>{ lodAhora=lod; const e=escena(s); casco0(g,s,v,e?tonoDe(s,t):t,lod,...r); if(e&&e.alfombra&&lod>=2){   /* detalle de cerca: de lejos no cuesta nada */ const H=s.h-5, x0=Math.max(40,s.w*.14), x1=s.w-x0; A.cuad(g,e.alfombra,s,v,[x0,H,.1],[x1,H,.1],[x1,H,.42],[x0,H,.42]); { const c="rgba(255,240,215,.22)"; A.cuad(g,c,s,v,[x0+5,H,.125],[x1-5,H,.125],[x1-5,H,.135],[x0+5,H,.135]); A.cuad(g,c,s,v,[x0+5,H,.385],[x1-5,H,.385],[x1-5,H,.395],[x0+5,H,.395]); } } };
+A.casco=(g,s,v,t,lod,...r)=>{ lodAhora=lod; const e=escena(s); casco0(g,s,v,e?tonoDe(s,t):t,lod,...r); if(e&&e.alfombra){   /* v654: la alfombra va siempre (antes solo con detalle 2: al parar el zoom aparecía o desaparecía de golpe en todas las salas) */ const H=s.h-5, x0=Math.max(40,s.w*.14), x1=s.w-x0; A.cuad(g,e.alfombra,s,v,[x0,H,.1],[x1,H,.1],[x1,H,.42],[x0,H,.42]); { const c="rgba(255,240,215,.22)"; A.cuad(g,c,s,v,[x0+5,H,.125],[x1-5,H,.125],[x1-5,H,.135],[x0+5,H,.135]); A.cuad(g,c,s,v,[x0+5,H,.385],[x1-5,H,.385],[x1-5,H,.395],[x0+5,H,.395]); } } };
 A.puertaLateral=(g,s,v,lado,a,t,lod,...r)=>puerta0(g,s,v,lado,a,ESC[s.tipo]?tonoDe(s,t):t,lod,...r);
 A.jamba=(g,s,v,lado,t,...r)=>jamba0(g,s,v,lado,ESC[s.tipo]?tonoDe(s,t):t,...r);
 window.RefugioVariantes={variante,ejemplos:(tipo,n)=>"§"+tipo+n,escenas:t=>ESC[t]?ESC[t].length:0,paletas:t=>PAL[t]?PAL[t].length:0,info:()=>({planes:memoPlan.size,tope:MAX_PLANES})};

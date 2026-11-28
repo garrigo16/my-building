@@ -48,7 +48,7 @@ module.exports = async ({ prueba, igual }) => {
     const hasta = async (expr, q) => { for (let i = 0; i < 100; i++) { if (await ev(expr)) return; await espera(100); } throw new Error("no llega: " + q); };
     await manda("Page.navigate", { url: `http://127.0.0.1:${web.address().port}/` }, S);
     await hasta("document.querySelectorAll('#temas .tl-fila').length>=3", "las filas de «Tus temas»");
-    await ev("verTodo(true)");   // «Tus temas» vive en «ver todo» (v-portada lo esconde)
+    await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click();verTodo(true)");   // «Tus temas» vive en «ver todo» (v-portada lo esconde)
     await hasta("!!document.querySelector('#temas').offsetParent", "«Tus temas» a la vista");
     await espera(300);
     await prueba("informe 23/11 bug 13 (v581): a 1400 px, el chip de «Claude y Cursor y Coo trabajando» acaba antes de que empiece el tema", async () => {

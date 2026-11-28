@@ -24,3 +24,6 @@ herramientas/grok-apagado
 
 # la app de PC se compila en cada equipo (oficina/app-pc/construir.ps1)
 oficina/app-pc/Oficina.exe
+
+# v680: se rehace en cada equipo (herramientas/contexto-trabajo.js); versionado ensuciaría main
+CONTEXTO-TRABAJO.md

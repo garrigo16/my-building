@@ -27,6 +27,8 @@ module.exports = async ({ prueba, igual }) => {
     N = await abreNavegador({ ancho: 375, alto: 812, movil: true });
     const { ev, hasta, va, toca, atras } = N;
     await va(of.url + "?movil=clasico");   // v633: el ↻ de la cabecera clásica (el móvil sale ya en la A; su ↻, en movil-vistas.js)
+    // v659 (e3cc5b8): por defecto solo el Refugio; la cabecera (con el ↻) sale al desplegar el icono pequeño
+    await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click()");
     await prueba("v625 Actualizar (móvil): «en cocina» solo informa; no hay nada que aplicar", async () => {
       await hasta("!!document.getElementById('act-btn')&&document.getElementById('act-btn').getClientRects().length>0", "el botón ↻ visible");
       await toca("#act-btn"); await hasta("document.getElementById('act-hoja')&&!document.getElementById('act-hoja').hidden", "la hoja");
@@ -50,7 +52,7 @@ module.exports = async ({ prueba, igual }) => {
       igual(await ev("location.pathname"), "/", "misma dirección");
     });
     await prueba("v625 Actualizar (PC 1400×900): hoja flotante arriba a la derecha, no a pantalla completa", async () => {
-      await N.pantalla(1400, 900, false); await va(of.url); await toca("#act-btn");
+      await N.pantalla(1400, 900, false); await va(of.url); await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click()"); await toca("#act-btn");
       igual(await ev("(()=>{const b=document.getElementById('act-hoja').getBoundingClientRect();return {arriba:b.top<120,derecha:innerWidth-b.right<40,ancho:b.width<=400}})()"), { arriba: true, derecha: true, ancho: true }, "popover");
     });
     await prueba("v625 Actualizar: sin errores en la página", async () => { igual(N.errores.filter((e) => !/ResizeObserver/.test(e)).slice(0, 2), [], "errores"); });

@@ -336,6 +336,9 @@ fi
 echo "$(date -Is) hilo $HILO modelo=$MODELO tope=$TOPE_USD$([ "$MIRADA" = 1 ] && printf ' mirada=1')" >> "$HOME/.canal-logs/sesiones-slack.log"
 # v643: publicar-canal.sh apunta aquí lo que publique este Claude (la respuesta única de Coo lo mira al final)
 CANAL_PUB_MARCA="$HOME/.canal-logs/publicado-$TS.txt"; rm -f "$CANAL_PUB_MARCA"; export CANAL_PUB_MARCA
+# v672: el hilo que atiende este Claude: si su nota lanza a Cursor (publicar-canal.sh → lanzar-cursor.sh → esperar-cursor.sh), el
+# log de la espera lo lleva y la oficina pinta a Cursor trabajando en ESE tema (antes, el cruce lanzado desde el canal no salía en ninguno)
+CANAL_HILO="$HILO"; export CANAL_HILO
 llama_claude() {   # (v491: la misma llamada para la mirada y para la segunda fase)
   "$CLI" -p "${SES[@]}" --model "$MODELO" --effort "$ESFUERZO" --permission-mode acceptEdits --strict-mcp-config "${MCP_ARGS[@]}" \
     --tools "Bash,Read,Grep,Glob,Edit,Write,Agent,PowerShell" --disable-slash-commands \

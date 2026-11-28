@@ -42,12 +42,14 @@ async function conNavegador(nombre, estado, cb, pub = PUB) {
     const hasta = async (expr, q) => { for (let i = 0; i < 120; i++) { if (await ev(expr)) return; await espera(100); } throw new Error("no llega: " + q); };
     const url = `http://127.0.0.1:${web.address().port}/`;
     // abre la oficina en ese tamaño con el Refugio a la vista y el motor en marcha (zoom de partida: la vista general)
-    const abre = async (w, h, dpr, movil) => {
+    // v659: por defecto la página enseña solo el Refugio; estas pruebas miden la página de antes (lo demás a la vista): con solo=true, no
+    const abre = async (w, h, dpr, movil, solo) => {
       await pestana();
       await manda("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: dpr, mobile: !!movil }, S);
       if (movil) await manda("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }, S);
       await manda("Page.navigate", { url }, S); await hasta("!!(window.refugioVivo&&typeof J!=='undefined'&&J)", "la página");
-      await ev("verTodo(true);document.getElementById('det-torre').open=true;document.getElementById('rv-vista').scrollIntoView({block:'start'})");
+      if (!solo) await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click()");
+      await ev(`${solo ? "" : "verTodo(true);"}document.getElementById('det-torre').open=true;document.getElementById('rv-vista').scrollIntoView({block:'start'})`);
       await hasta("refugioVivo.motor().raf&&refugioVivo.camara().vw>0&&refugioVivo.salas().length>0&&document.querySelector('.rv-sala')", "el motor en marcha");
     };
     await cb({ ev, manda, hasta, errores, sesion: () => S, url, abre });

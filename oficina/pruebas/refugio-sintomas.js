@@ -52,7 +52,7 @@ async function abre(nav, movil) {
     const ev = async (expression) => { const x = await manda("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }); if (x.exceptionDetails) throw new Error(x.exceptionDetails.exception ? x.exceptionDetails.exception.description : x.exceptionDetails.text); return x.result.value; };
     const hasta = async (expr, q) => { for (let i = 0; i < 100; i++) { if (await ev(expr)) return; await espera(100); } throw new Error("no llega: " + q); };
     await manda("Page.navigate", { url: `http://127.0.0.1:${web.address().port}/` }); await hasta("!!(window.refugioVivo&&typeof J!=='undefined'&&J)", "la página");
-    await ev("verTodo(true);document.getElementById('det-torre').open=true;document.getElementById('rv-vista').scrollIntoView({block:'start'})");
+    await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click();verTodo(true);document.getElementById('det-torre').open=true;document.getElementById('rv-vista').scrollIntoView({block:'start'})");
     await hasta("refugioVivo.motor().raf&&refugioVivo.salas().length>0", "el motor en marcha"); await espera(600);
     await ev("document.getElementById('rv-vista').scrollIntoView({block:'start'})"); await espera(300);
     const V = await ev("(()=>{const r=document.getElementById('rv-vista').getBoundingClientRect();return {l:r.left,t:r.top,w:r.width,h:Math.min(r.height,innerHeight-r.top)}})()");

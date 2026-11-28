@@ -53,7 +53,7 @@ module.exports = async ({ prueba, igual }) => {
     const ev = async (expression) => { const x = await manda("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, S); if (x.exceptionDetails) throw new Error(x.exceptionDetails.exception ? x.exceptionDetails.exception.description : x.exceptionDetails.text); return x.result.value; };
     const hasta = async (expr, q) => { for (let i = 0; i < 80; i++) { if (await ev(expr)) return; await espera(100); } throw new Error("no llega: " + q); };
     await manda("Page.navigate", { url: `http://127.0.0.1:${web.address().port}/` }, S); await hasta("!!(window.refugioVivo&&typeof J!=='undefined'&&J)", "la página");
-    await ev("verTodo(true);document.getElementById('det-torre').open=true;document.querySelector('.torre-caja')&&document.querySelector('.torre-caja').scrollIntoView()");
+    await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click();verTodo(true);document.getElementById('det-torre').open=true;document.querySelector('.torre-caja')&&document.querySelector('.torre-caja').scrollIntoView()");
     await hasta("refugioVivo.motor().raf&&refugioVivo.salas().length>0", "el motor en marcha");
     await ev("document.getElementById('rv-vista').scrollIntoView({block:'center'})"); await espera(400);
     const r = await ev("(()=>{const v=document.getElementById('rv-vista'),r=v.getBoundingClientRect(),x=r.left+r.width/2,y=Math.min(r.top+r.height/2,innerHeight-20),e=document.elementFromPoint(x,y);return {x,y,dentro:!!e&&v.contains(e)}})()");
@@ -72,12 +72,23 @@ module.exports = async ({ prueba, igual }) => {
     await prueba("v617: de cerca y en reposo (dpr 2) el Refugio no rehace sin parar las capas de la sala que se ve (se veía borrosa cada ~2 s)", async () => {
       const id = await ev("(()=>{const s=refugioVivo.salas().find(s=>/comedor/i.test(s.tipo+' '+s.id))||refugioVivo.salas()[0]; refugioVivo.enfoca(s.id); return s.id})()");
       igual(await ev("refugioVivo.motor().lienzo[0]>2000"), true, "lienzo a dpr 2");
-      // se deja llegar el zoom y asentarse la caché (1,5 s sin hacer capas, hasta 10 s); luego 3 s quietos. Antes no se asentaba nunca
-      let antes = -1, quietas = 0; for (let i = 0; i < 20 && quietas < 3; i++) { await espera(500); const h = await ev("refugioVivo.motor().capas.hechas"); quietas = h === antes && (await ev("refugioVivo.camara().cam.z")) > 2 ? quietas + 1 : 0; antes = h; }
-      const z = await ev("refugioVivo.camara().cam.z"); if (!(z > 2)) throw new Error("no llega de cerca (z " + z + ")");
-      const h0 = await ev("refugioVivo.motor().capas.hechas"), f = await graba(() => espera(3000)), c = await ev("refugioVivo.motor().capas");
-      const n = f.map((x) => x.nitidez);
-      if (c.hechas - h0 > 5) throw new Error(`en 3 s quieto en «${id}» (z ${z.toFixed(2)}) la caché ha rehecho ${c.hechas - h0} capas (${c.capas} capas, ${c.mpx} Mpx, ${c.pendientes} pendientes); nitidez ${Math.min(...n).toFixed(2)}-${Math.max(...n).toFixed(2)}`);
+      // guino-estable: esperas en FOTOGRAMAS con el reloj fijo (refugio-reloj.js), no en ms. Antes se daba por asentada la caché tras
+      // 1,5 s sin hacer capas aunque el zoom siguiera en marcha (en modo cámara no se hacen capas): al parar el zoom se hacían por
+      // primera vez las capas de todas las salas a escala 3 dentro de los 3 s medidos (76 hechas, 0 rehechas, 95,5 de 120 Mpx) y,
+      // con la máquina cargada, fallaba a ratos. Ahora: primero el zoom quieto (sin modo cámara), luego 90 fotogramas seguidos sin
+      // hacer capas ni dejar pendientes (9 rondas de preparación en reposo), y se miden 3 s (180 fotogramas): ≤ 5 hechas y 0 rehechas.
+      const { esperaF, hastaF, fija } = require("./refugio-reloj.js").reloj(ev);
+      await fija();
+      try {
+        await hastaF("(()=>{const c=refugioVivo.camara();return !refugioVivo.motor().camara&&c.cam.z>2&&Math.abs(c.cam.z-c.obj.z)<c.obj.z*1e-3})()", "de cerca y quieto", 10000);
+        let antes = -1, quietas = 0; for (let i = 0; i < 40 && quietas < 3; i++) { await esperaF(500); const k = await ev("refugioVivo.motor().capas"); quietas = k.hechas === antes && !k.pendientes && !(await ev("refugioVivo.motor().camara")) ? quietas + 1 : 0; antes = k.hechas; }
+        const z = await ev("refugioVivo.camara().cam.z"), c0 = await ev("refugioVivo.motor().capas");
+        if (quietas < 3) throw new Error(`en «${id}» (z ${z.toFixed(2)}) la caché no se asienta en 20 s a 60 Hz: ${c0.hechas} capas hechas (${c0.rehechas} rehechas, ${c0.capas} capas, ${c0.mpx} Mpx, ${c0.pendientes} pendientes)`);
+        const f = await graba(() => esperaF(3000)), c = await ev("refugioVivo.motor().capas");
+        const n = f.map((x) => x.nitidez);
+        if (process.env.GUINO_DIAG) console.log("DIAG", JSON.stringify({ z: +z.toFixed(2), hechas: c.hechas - c0.hechas, rehechas: c.rehechas - c0.rehechas, capas: c.capas, mpx: c.mpx, pend: c.pendientes, fr: f.length, rep: await ev("refugioVivo.capas().reparto()") }));
+        if (c.hechas - c0.hechas > 5 || c.rehechas > c0.rehechas) throw new Error(`en 3 s quieto en «${id}» (z ${z.toFixed(2)}) la caché ha hecho ${c.hechas - c0.hechas} capas (${c.rehechas - c0.rehechas} rehechas; ${c.capas} capas, ${c.mpx} Mpx, ${c.pendientes} pendientes); nitidez ${Math.min(...n).toFixed(2)}-${Math.max(...n).toFixed(2)}`);
+      } finally { await fija(false); }
     });
     await prueba("v617: al arrastrar (dpr 2) ningún fotograma sale liso ni casi negro", async () => {
       await ev("(()=>{const s=refugioVivo.salas()[3]||refugioVivo.salas()[0]; refugioVivo.enfoca(s.id);})()"); await espera(1500);
@@ -88,7 +99,7 @@ module.exports = async ({ prueba, igual }) => {
     });
     await prueba("v617: con la rueda, rápida y lenta, hacia dentro y hacia fuera (dpr 2), ningún fotograma sale liso ni casi negro", async () => {
       if (!r.dentro) throw new Error("el centro de la vista no está en la ventana (" + JSON.stringify(r) + ")");
-      await ev("verTodo(true)"); await espera(1200);
+      await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click();verTodo(true)"); await espera(1200);
       const f = await graba(async () => { for (const [dy, n, ms, p] of [[-120, 10, 35, 1200], [120, 10, 35, 1200], [-100, 24, 8, 300], [100, 24, 8, 300], [-120, 5, 200, 900], [120, 5, 200, 900]]) {
         for (let i = 0; i < n; i++) { await manda("Input.dispatchMouseEvent", { type: "mouseWheel", x: r.x, y: r.y, deltaX: 0, deltaY: dy }, S); await espera(ms); } await espera(p); } });
       sinGuino(f, "rueda");

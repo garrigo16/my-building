@@ -50,7 +50,7 @@ module.exports = async ({ prueba, igual }) => {
     const { esperaF, fija } = require("./refugio-reloj.js").reloj(ev);
     const abre = async () => {
       await manda("Page.navigate", { url: `http://127.0.0.1:${web.address().port}/` }, S); await hasta("!!(window.refugioVivo&&typeof J!=='undefined'&&J)", "la página");
-      await ev("verTodo(true);document.getElementById('det-torre').open=true;document.querySelector('.torre-caja')&&document.querySelector('.torre-caja').scrollIntoView({block:'start'})");
+      await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click();verTodo(true);document.getElementById('det-torre').open=true;document.querySelector('.torre-caja')&&document.querySelector('.torre-caja').scrollIntoView({block:'start'})");
       await hasta("refugioVivo.motor().raf&&refugioVivo.camara().vw>0&&refugioVivo.salas().some(s=>s.id==='t:200.0')&&document.querySelector('.rv-sala')", "el motor en marcha"); await fija(); await esperaF(300);   // v626: tiempos en fotogramas (equipos sin GPU)
     };
     // un punto de la pantalla donde el navegador entrega el puntero al botón de esa sala (la enfoca antes con la cámara)

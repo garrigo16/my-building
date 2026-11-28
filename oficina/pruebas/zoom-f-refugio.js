@@ -51,7 +51,7 @@ module.exports = async ({ prueba, igual }) => {
     const tecla = async (key, code, vk) => { await manda("Input.dispatchKeyEvent", { type: "keyDown", key, code, text: key.length === 1 ? key : undefined, windowsVirtualKeyCode: vk }, S); await manda("Input.dispatchKeyEvent", { type: "keyUp", key, code, windowsVirtualKeyCode: vk }, S); await espera(300); };
     const abre = async () => {
       await manda("Page.navigate", { url: `http://127.0.0.1:${web.address().port}/` }, S); await hasta("!!(window.refugioVivo&&typeof J!=='undefined'&&J)", "la página");
-      await ev("verTodo(true);document.getElementById('det-torre').open=true;document.querySelector('.torre-caja')&&document.querySelector('.torre-caja').scrollIntoView()");
+      await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click();verTodo(true);document.getElementById('det-torre').open=true;document.querySelector('.torre-caja')&&document.querySelector('.torre-caja').scrollIntoView()");
     };
     const modo = "({tv:document.body.classList.contains('tv'),lleno:document.body.classList.contains('rv-lleno'),vivo:refugioVivo.motor().vivo,clasico:!!document.querySelector('#torre .corte')})";
     await abre(); await hasta("refugioVivo.motor().raf&&refugioVivo.salas().length>0", "el motor en marcha");
@@ -99,9 +99,9 @@ module.exports = async ({ prueba, igual }) => {
       await ir(); await ev("verTodo(false)"); await sin(); await tecla("f", "KeyF", 70); await mira("portada, F", NUEVO);
       await tecla("f", "KeyF", 70); igual((await ev(ve)).lleno, false, "portada, otra F sale");
       await ir(); await ev("verTodo(false)"); await ev("ACCIONES.find(a=>/^Modo TV/.test(a.t)).f()"); await espera(400); await mira("portada, buscador «Modo TV»", NUEVO);
-      await ir(); await ev("verTodo(true);document.getElementById('det-torre').open=false"); await sin(); await tecla("f", "KeyF", 70); await mira("Refugio plegado, F", NUEVO);
+      await ir(); await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click();verTodo(true);document.getElementById('det-torre').open=false"); await sin(); await tecla("f", "KeyF", 70); await mira("Refugio plegado, F", NUEVO);
       await tecla("f", "KeyF", 70); igual(await ev("document.getElementById('det-torre').open"), false, "al salir vuelve a quedar plegado");
-      await ir(); await ev("verTodo(true);document.getElementById('det-torre').open=true;abrir('100.1')"); await hasta("document.activeElement&&document.activeElement.id==='p-txt'", "el foco en el cuadro de escribir del hilo");   // v626: abrir() lo enfoca a los 250 ms; sin GPU tardaba más de 500
+      await ir(); await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click();verTodo(true);document.getElementById('det-torre').open=true;abrir('100.1')"); await hasta("document.activeElement&&document.activeElement.id==='p-txt'", "el foco en el cuadro de escribir del hilo");   // v626: abrir() lo enfoca a los 250 ms; sin GPU tardaba más de 500
       await tecla("f", "KeyF", 70); igual((await ev(ve)).lleno, false, "hilo abierto escribiendo: F es una letra");
       await sin(); await tecla("f", "KeyF", 70); const h = await ev(ve); if (!h.lleno || h.tv || h.clasico) malos.push("hilo abierto sin escribir, F: " + JSON.stringify(h));
       await ir("?tv=1"); await espera(900); await mira("dirección con ?tv=1", NUEVO);

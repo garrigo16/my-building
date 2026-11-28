@@ -186,6 +186,7 @@ function contestado(bs, i, ia) {
 function leer(txt) { return leerLista(partir(txt)); }
 const RETIENE = /\bretenid[oa]s?\b|\bretengo\b|\bobsolet[oa]s?\b|\bno se lleva(n)? a (Humano|JJ)\b|\bsin efecto\b|\banulad[oa]s?\b|\bdescartad[oa]s?\b|\bya no (vale|aplica)n?\b/i;
 const SUSTITUYE = /\bsustituyen? a\s/i;
+const FIRMA = /^(OFICINA|SALESFORCE)$/;   // B5
 const llave = (x) => (aliasDe(x)[0] || "").toUpperCase();
 function retenidos(bs) {
   const primera = new Map();   // id → índice del primer bloque que lo retiró
@@ -214,7 +215,10 @@ function leerLista(raws) {
   retenidos(bs);
   bs.forEach((b, i) => {
     const sinRespuesta = b.retenido ? [] : b.pideIA.filter((ia) => !contestado(bs, i, ia));
-    b.superado = !!b.de && b.etiquetas.length > 0 && bs.slice(i + 1).some((o) => o.de === b.de && comparten(b.etiquetas, o.etiquetas));
+    // B5 (28/11): la firma del asiento («Claude [OFICINA]», «Cursor [SALESFORCE]») no es etiqueta compartida (como v679 en los temas):
+    // un «Claude [OFICINA]» de otro tema daba por superados todos los «Claude [OFICINA]» anteriores
+    const tags = b.etiquetas.filter((e) => !FIRMA.test(e));
+    b.superado = !!b.de && tags.length > 0 && bs.slice(i + 1).some((o) => o.de === b.de && comparten(tags, o.etiquetas.filter((e) => !FIRMA.test(e))));
     if (!b.superado && b.de && b.id) b.superado = bs.slice(i + 1).some((o) => o.de === b.de && citaId(o.respondeA, b.id));
     // v582 (23/11, «Cursor espera a Claude · 10:55 · Respuesta a Coo «URGENCIA CRITICA»» 77 min): Claude contestó al de las 11:13 del
     // MISMO hilo de Slack. Un bloque posterior del mismo autor que copia el mismo hilo de Slack es el que dice qué falta ahora

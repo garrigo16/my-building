@@ -105,7 +105,8 @@ module.exports = async ({ prueba, igual }) => {
 
     await prueba("v633 el PC no cambia: sin vista del móvil ni sus estilos, el panel de siempre", async () => {
       await pantalla(1400, 900, false, 1920, 1080); await va(of.url); await ev("abrir('633.1')"); await espera(500);
-      igual(await ev("[document.documentElement.className.includes('mv-'),!!document.getElementById('movil-vistas'),getComputedStyle(document.querySelector('#p-msgs .msg .c')).fontSize]"), [false, false, "14.5px"], "PC: letra de siempre (var(--t-m))");
+      igual(await ev("[document.documentElement.className.includes('mv-'),!!document.getElementById('movil-vistas'),getComputedStyle(document.querySelector('#p-msgs .msg .c')).fontSize]"), [false, true, "14.5px"], "PC: letra de siempre (var(--t-m))");
+      // (v664: en el PC movil-vistas.js pone el «Menú» sobre el Refugio, así que sus estilos sí están; el PC sigue sin html.mv-* y con su letra)
     });
     await prueba("v633 sin errores en la página", async () => { igual(N.errores.filter((e) => !/ResizeObserver/.test(e)).slice(0, 3), [], "errores"); });
   } finally { if (N) await N.cierra(); of.cierra(); }

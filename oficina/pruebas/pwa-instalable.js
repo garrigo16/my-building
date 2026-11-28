@@ -70,6 +70,7 @@ module.exports = async ({ prueba, igual }) => {
       igual(await ev("document.querySelector('meta[name=viewport]').content.includes('viewport-fit=cover')"), true, "viewport-fit=cover");
       // (v633: el móvil sale en la A; esta es la portada clásica, con su cabecera y su barra de abajo: la A se mira aparte, abajo)
       await va(of.url + "?movil=clasico"); await espera(500);
+      await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click()"); await espera(200);   // v659 (e3cc5b8): por defecto solo el Refugio; la cabecera sale al desplegar
       const a = await ev(FUERA("body>header>*,body>header .cab-der>*,#movil-nav button"));
       igual([a.zona, a.hay, a.malos], [[44, 34], true, []], "portada: cabecera y barra de abajo");
       await ev("abrir('637.1')"); await hasta("document.body.classList.contains('abierto')", "el panel del tema"); await espera(400);
@@ -92,9 +93,10 @@ module.exports = async ({ prueba, igual }) => {
       igual([r.hay, r.malos], [true, []], "vista A");
       // el chat de la A (v633, cabecera propia de una línea): fuera de la zona insegura y sin la franja de la barra de estado dos veces
       await ev("abrir('637.1')"); await hasta("document.body.classList.contains('abierto')", "el chat del tema en la A"); await espera(400);
-      const c = await ev(FUERA("#panel .p-cab>*,#panel>#p-mas>summary,#panel .p-resp textarea,#panel .p-resp button"));
+      // (v665: el ⋯ de la cabecera es #p-mas-btn; el summary de #p-mas va oculto y la gestión se abre desde el botón)
+      const c = await ev(FUERA("#panel .p-cab>*,#panel #p-mas-btn,#panel .p-resp textarea,#panel .p-resp button"));
       igual([c.hay, c.malos], [true, []], "chat de la A: cabecera arriba y caja de escribir abajo");
-      igual(await ev("(()=>{const t=e=>Math.round(document.querySelector(e).getBoundingClientRect().top);return {cab:t('#panel .p-cab .cerrar')<=44+8,mas:t('#panel>#p-mas>summary')===t('#panel .p-cab .cerrar')}})()"),
+      igual(await ev("(()=>{const t=e=>Math.round(document.querySelector(e).getBoundingClientRect().top);return {cab:t('#panel .p-cab .cerrar')<=44+8,mas:t('#panel #p-mas-btn')===t('#panel .p-cab .cerrar')}})()"),
         { cab: true, mas: true }, "chat de la A: la cabecera justo debajo de la barra de estado (una vez) y ⋯ en su fila");
       await va(of.url + "?movil=clasico");
     });

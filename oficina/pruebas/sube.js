@@ -1,0 +1,85 @@
+// sube.js - v652: herramientas/sube.sh con un repo de juguete temporal (remoto desnudo + «producción» en main). Sin red ni Slack:
+// tests, reinicio y humo de mentira (SUBE_TESTS, SUBE_REINICIO y un servidor http local). La puerta es la de verdad.
+"use strict";
+const fs = require("fs"), path = require("path"), os = require("os"), http = require("http"), { execFileSync, execFile } = require("child_process");
+const SUBE = path.join(__dirname, "..", "..", "herramientas", "sube.sh");
+// v678: SUBE_PUERTA_PRUEBAS para un equipo sin la puerta de casa (el portátil); sin ella, la de verdad
+const PUERTA = process.env.SUBE_PUERTA_PRUEBAS || "C:/Users/humano/.claude/osiris/herramientas/puerta_main.py";
+
+module.exports = async ({ prueba, igual, casa }) => {
+  console.log("sube.sh (v652: de rama lista a producción en un comando)");
+  const base = fs.mkdtempSync(path.join(os.tmpdir(), "sube-")), remoto = path.join(base, "remoto.git"), prod = path.join(base, "prod");
+  const git = (cwd, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const escribe = (cwd, f, t) => { fs.mkdirSync(path.dirname(path.join(cwd, f)), { recursive: true }); fs.writeFileSync(path.join(cwd, f), t); };
+  let estadoHumo = 200; const REIN = path.join(base, "reinicios");
+  const srv = http.createServer((q, r) => { const n = fs.existsSync(REIN) ? fs.readFileSync(REIN, "utf8").split("\n").length - 1 : 0; r.statusCode = estadoHumo === 500 && n >= 2 ? 200 : estadoHumo; r.end(q.url.includes("/api/estado") ? '{"hilos":[]}' : "ok"); });
+  await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
+  const LOG = path.join(base, "subidas.log"), RELEVO = path.join(base, "relevo.md");
+  const sube = (rama, extra = {}) => new Promise((ok) => execFile("bash", [SUBE, rama], { cwd: prod, encoding: "utf8", timeout: 120000, env: { ...process.env,
+    SUBE_REPO: prod, SUBE_TESTS: "true", SUBE_REINICIO: "true", SUBE_VIGILA: "0", SUBE_PUERTA: PUERTA, SUBE_LOG: LOG, SUBE_RELEVO: RELEVO,
+    SUBE_HUMO_URL: "http://127.0.0.1:" + srv.address().port, SUBE_HUMO_SEG: "4", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", ...extra } },
+    (e, so, se) => ok({ rc: e ? e.code : 0, out: so + se })));
+  const rama = (n, f, t, msg, desde = "main") => { git(prod, "branch", n, desde); const wt = path.join(base, "wt-" + n); git(prod, "worktree", "add", "-q", wt, n);
+    escribe(wt, f, t); git(wt, "add", "-A"); git(wt, "commit", "-qm", msg); git(prod, "worktree", "remove", "--force", wt); };
+  try {
+    execFileSync("git", ["init", "-q", "--bare", "-b", "main", remoto]);
+    execFileSync("git", ["clone", "-q", remoto, prod], { stdio: "ignore" });
+    git(prod, "checkout", "-q", "-b", "main"); escribe(prod, "app.js", "v0\n"); git(prod, "add", "-A"); git(prod, "commit", "-qm", "inicio"); git(prod, "push", "-q", "origin", "main");
+
+    await prueba("sube.sh: rama que hace ff, humo bien → main y el remoto en la rama, y UNA línea con segundos por paso", async () => {
+      rama("v1", "app.js", "v1\n", "v1: cambio; test app.js (rojo→verde)");
+      const r = await sube("v1");
+      igual(r.rc, 0, "código de salida (" + r.out.slice(-400) + ")");
+      igual(git(prod, "rev-parse", "main"), git(prod, "rev-parse", "v1"), "main = v1");
+      igual(git(prod, "rev-parse", "origin/main"), git(prod, "rev-parse", "v1"), "push hecho");
+      const l = fs.readFileSync(LOG, "utf8").trim().split("\n");
+      igual(l.length, 1, "una línea por subida");
+      casa(l[0], /rama=v1 \| commit=\w+ antes=\w+ \| t: rebase=\d+ tests=\d+ puerta=\d+ ff_push=\d+ reinicio=\d+ humo=\d+ total=\d+ .*\| OK$/, "línea de subidas.log");
+      igual(fs.existsSync(path.join(prod, ".evidencia", "v1.md")), false, "sin .md de evidencia por versión");
+    });
+
+    await prueba("sube.sh: rama atrasada (rebase solo) y humo que falla → git revert de lo subido, push, aviso y línea «HUMO FALLA»", async () => {
+      rama("v2", "app.js", "v2\n", "v2: rompe el arranque; test x antes: rojo, despues: verde");
+      escribe(prod, "otro.txt", "x\n"); git(prod, "add", "-A"); git(prod, "commit", "-qm", "main avanza"); git(prod, "push", "-q", "origin", "main");
+      const antes = git(prod, "rev-parse", "main"); estadoHumo = 500;
+      // el humo falla con lo nuevo; tras el segundo reinicio (el de la vuelta atrás) vuelve a dar 200
+      const r = await sube("v2", { SUBE_REINICIO: "echo x >> '" + REIN.replace(/\\/g, "/") + "'" }); estadoHumo = 200;
+      igual(r.rc, 1, "código de salida");
+      igual(fs.readFileSync(path.join(prod, "app.js"), "utf8").trim(), "v1", "producción vuelve a lo de antes");
+      casa(git(prod, "log", "-1", "--format=%s"), /^Revert "v2/, "es un git revert");
+      igual(git(prod, "merge-base", "--is-ancestor", antes, "main") === "", true, "sin reescribir main");
+      igual(git(prod, "rev-parse", "origin/main"), git(prod, "rev-parse", "main"), "revert empujado");
+      casa(fs.readFileSync(LOG, "utf8").trim().split("\n").pop(), /rama=v2 .*vuelta=\d+.*HUMO FALLA: revertido/, "línea de la subida");
+      casa(fs.readFileSync(RELEVO, "utf8"), /v2 subida y REVERTIDA/, "aviso en el relevo");
+    });
+
+    await prueba("sube.sh: sin test rojo→verde declarado, o tocando envíos a terceros, para sin tocar main", async () => {
+      const m0 = git(prod, "rev-parse", "main");
+      rama("v3", "app.js", "v3\n", "v3: sin evidencia");
+      const r = await sube("v3");
+      igual(r.rc, 1, "código"); casa(r.out, /no declara ningún test rojo→verde/, "motivo");
+      rama("v4", "oficina/privados.js", "x\n", "v4: privados (rojo→verde)");
+      const r4 = await sube("v4");
+      igual(r4.rc, 1, "código"); casa(r4.out, /envíos a terceros/, "motivo");
+      igual(git(prod, "rev-parse", "main"), m0, "main sin tocar");
+      rama("v5", "LEEME.md", "doc\n", "v5: solo documentación");
+      igual((await sube("v5")).rc, 0, "solo documentación sube sin test");
+    });
+
+    await prueba("sube.sh (p1): tests de zona en lotes: un fallo en un lote para la subida; uno que pasa al repetir sube y lo dice en subidas.log", async () => {
+      const dir = path.join(base, "lotes"); fs.mkdirSync(dir, { recursive: true }); const falso = path.join(dir, "correr.js");
+      fs.writeFileSync(falso, require("./correr-lotes.js").FALSO);
+      const LOTES = path.join(__dirname, "..", "..", "herramientas", "correr-lotes.js").replace(/\\/g, "/");
+      const conLotes = (fichs) => ({ SUBE_TESTS: "node '" + LOTES + "'", LOTES_CORRER: falso, LOTES_N: "3", OFICINA_PRUEBAS_FICHEROS: fichs, LOTES_TIEMPOS: path.join(dir, "t.json") });
+      const m0 = git(prod, "rev-parse", "main");
+      rama("v6", "app.js", "v6\n", "v6: algo; test x antes: rojo, despues: verde");
+      const r = await sube("v6", conLotes("bien1.js,malo.js,bien2.js"));
+      igual(r.rc, 1, "código"); casa(r.out, /malo\.js falla/, "dice qué falla");
+      igual(git(prod, "rev-parse", "main"), m0, "main sin tocar");
+      casa(fs.readFileSync(LOG, "utf8").trim().split("\n").pop(), /rama=v6 .*tests=1 ficheros 2_bien_1_mal en_3_a_la_vez .*PARADA: tests de zona en rojo/, "línea de la parada");
+      const r2 = await sube("v6", conLotes("bien1.js,inestable.js,bien2.js"));
+      igual(r2.rc, 0, "código (" + r2.out.slice(-300) + ")"); igual(git(prod, "rev-parse", "main"), git(prod, "rev-parse", "v6"), "main = v6");
+      casa(fs.readFileSync(LOG, "utf8").trim().split("\n").pop(), /rama=v6 .*3_bien_0_mal en_3_a_la_vez reintento_pasado=inestable\.js .*\| OK$/, "la línea dice el reintento");
+    });
+  } finally { srv.close(); try { fs.rmSync(base, { recursive: true, force: true }); } catch (_) {} }
+};

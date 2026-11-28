@@ -11,7 +11,7 @@ const marco = (t) => { const b = Buffer.from(t, "utf8"), n = b.length; return Bu
 
 module.exports = async ({ prueba, igual, C, T, setAhora }) => {
   console.log("v632 P1: Humano contesta en un hilo sin nombrar a nadie → la IA que lo llevaba");
-  const YO = "UCLAUDE0001", COO = "UCOO0000001", CURSOR = "UCURSOR0001", JJ = "U0HUMANO1", OTRA = "U0OTRAPERS";
+  const YO = "UCLAUDE0001", COO = "UCOO0000001", CURSOR = "UCURSOR0001", JJ = "UJJ0000001", OTRA = "UOTRA00001";
 
   await prueba("v632 P1 (escucha): «sí, adelante con eso» en un hilo de Claude → Claude; de Cursor → Cursor; sin IA → nadie; fuera de hilo → nadie; nombrando a otra → la nombrada", async () => {
     const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "p1-")), H = path.join(TMP, "herr"), HOME = path.join(TMP, "home");

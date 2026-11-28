@@ -30,7 +30,8 @@ function activa(hilo, ia, o) {
 // hilo (se apunta en conjunta.json); si Coo ya la puso o ya contestó, no sale otra.
 const RE_LINEA = /respuesta conjunta hacia las \d{1,2}:\d{2}/i;
 const textoLinea = (v) => { const l = (v && v.ias) || [], ias = l.length > 1 ? l.slice(0, -1).join(", ") + " y " + l[l.length - 1] : (l[0] || "Claude y Cursor");
-  return `${ias} ${/ y /.test(ias) ? "están" : "está"} en ello, respuesta conjunta hacia las ${(v && v.hora) || "HH:MM"} [lo hace: Coo — juntar la respuesta]`; };
+  // v661 (PRJB-1483 19:20: «Humano: Claude y Cursor están en ello…» con su nombre, y no lo escribió él): sale con el prefijo de la oficina
+  return `🤖 Oficina: ${ias} ${/ y /.test(ias) ? "están" : "está"} en ello, respuesta conjunta hacia las ${(v && v.hora) || "HH:MM"} [lo hace: Coo — juntar la respuesta]`; };
 // Coo escribe con su bot (SLACK_COO_ID) o con la cuenta de Humano a través de una app que no es la de la oficina («Enviado usando Cursor»)
 const esDeCoo = (m, ids) => m.user === ids.coo || (m.user === ids.humano && !!m.app_id && m.app_id !== ids.appOfi);
 function apuntaLinea(hilo, o) {
@@ -68,8 +69,8 @@ if (require.main === module) {
     const espera = (process.env.COO_ESPERA_LINEA !== undefined ? +process.env.COO_ESPERA_LINEA : 90) * 1000;
     lineaPlanB({ hilo: hi, desde, espera, home: HOME, ids: { humano: env.SLACK_HUMANO_ID || "", ...(env.SLACK_COO_ID ? { coo: env.SLACK_COO_ID } : {}), ...(env.OFICINA_APP_ID ? { appOfi: env.OFICINA_APP_ID } : {}) },
       leer: async () => { const j = await llama("conversations.replies", env.SLACK_BOT_TOKEN, { channel: canal, ts: hi, limit: 200 }); if (!j.ok) throw new Error(j.error); return j.messages || []; },
-      // la escribe la oficina (su token, como los mensajes de la oficina); sin él, el bot
-      enviar: async (t) => { for (const tok of [env.SLACK_USER_TOKEN, env.SLACK_BOT_TOKEN].filter(Boolean)) { const j = await llama("chat.postMessage", tok, { channel: canal, thread_ts: hi, text: t }).catch(() => ({})); if (j.ok) return true; } return false; },
+      // v661: NUNCA con la cuenta de Humano (SLACK_USER_TOKEN): con el bot de la oficina y el prefijo «🤖 Oficina:» (la escucha no lo atiende)
+      enviar: async (t) => { for (const tok of [env.SLACK_BOT_TOKEN].filter(Boolean)) { const j = await llama("chat.postMessage", tok, { channel: canal, thread_ts: hi, text: t }).catch(() => ({})); if (j.ok) return true; } return false; },
     }).then((r) => { log(r); process.exit(0); }, (e) => { log("error " + e.message); process.exit(1); });
   } else process.exit(2);
 }

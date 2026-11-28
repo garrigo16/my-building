@@ -26,7 +26,10 @@ const { T } = C;
 
 let ok = 0, mal = 0, saltadas = 0;
 const FILTRO = process.argv.slice(2).filter((a) => !a.startsWith("--")).join(" ").toLowerCase();
-const prueba = async (n, fn) => { if (FILTRO && !n.toLowerCase().includes(FILTRO)) { saltadas++; return; }
+// v652: OFICINA_PRUEBAS_FICHEROS=a.js,b.js (sube.sh, tests de zona) corre solo esos ficheros; «correr.js» son los casos de este fichero.
+const SOLO_FICH = process.env.OFICINA_PRUEBAS_FICHEROS ? new Set(process.env.OFICINA_PRUEBAS_FICHEROS.split(",").map((x) => x.trim()).filter(Boolean)) : null;
+let FICH = "correr.js";
+const prueba = async (n, fn) => { if ((SOLO_FICH && !SOLO_FICH.has(FICH)) || (FILTRO && !n.toLowerCase().includes(FILTRO))) { saltadas++; return; }
   try { await fn(); ok++; console.log("  ✔ " + n); } catch (e) { mal++; console.log("  ✘ " + n + "\n      " + String(e.message).split("\n").join("\n      ")); } };
 const igual = (a, b, q) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${q}: esperaba ${JSON.stringify(b)} y sale ${JSON.stringify(a)}`); };
 const casa = (x, re, q) => { if (!re.test(String(x))) throw new Error(`${q}: «${x}» no casa con ${re}`); };
@@ -42,10 +45,10 @@ const tema = (a, h) => a.hilos.find((x) => x.ts === h.ts) || (() => { throw new 
 // Se arranca una vez antes, sin esperar nada de él, para que ninguna prueba dependa de ser la primera.
 async function calientaNavegador() {
   const os = require("os"), { spawn, spawnSync } = require("child_process");
-  const navs = ["C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Microsoft/Edge/Application/msedge.exe", "C:/Program Files/Google/Chrome/Application/chrome.exe", "/usr/bin/google-chrome", "/usr/bin/chromium"];
-  const nav = navs.find((f) => fs.existsSync(f)); if (!nav) return;
+  const { navegador, sinVentana } = require("./navegadores");
+  const nav = navegador(); if (!nav) return;
   const perfil = fs.mkdtempSync(path.join(os.tmpdir(), "nav-calienta-"));
-  const pr = spawn(nav, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + perfil, "--no-first-run", "--no-default-browser-check", "about:blank"], { stdio: "ignore", windowsHide: true });
+  const pr = spawn(nav, [...sinVentana(nav), "--remote-debugging-port=0", "--user-data-dir=" + perfil, "--no-first-run", "--no-default-browser-check", "about:blank"], { stdio: "ignore", windowsHide: true });
   pr.on("error", () => {});
   for (let i = 0; i < 100 && !fs.existsSync(path.join(perfil, "DevToolsActivePort")); i++) await new Promise((r) => setTimeout(r, 200));
   if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { stdio: "ignore" }); else { try { pr.kill("SIGKILL"); } catch (e) {} }
@@ -55,9 +58,9 @@ async function calientaNavegador() {
 (async () => {
   await calientaNavegador().catch(() => {});
   const NO_CASOS = new Set(["correr.js", "datos.js", "en-vivo.js"]);
-  const ficheros = fs.readdirSync(__dirname).filter((f) => f.endsWith(".js") && !NO_CASOS.has(f)).sort();
+  const ficheros = fs.readdirSync(__dirname).filter((f) => f.endsWith(".js") && !NO_CASOS.has(f) && (!SOLO_FICH || SOLO_FICH.has(f))).sort();
   for (const f of ficheros) {
-    const mod = require(path.join(__dirname, f));
+    FICH = f; const mod = require(path.join(__dirname, f));
     if (typeof mod === "function") await mod({ prueba, igual, casa, distinto, C, T, oficina, tema, setAhora: (t) => { AHORA = t; } });
   }
   console.log(`\n${mal ? "✘" : "✔"} ${ok} bien, ${mal} mal · ${ficheros.length} ficheros${saltadas ? ` · ${saltadas} fuera del filtro` : ""}`);

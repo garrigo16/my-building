@@ -176,9 +176,15 @@ module.exports = async ({ prueba, igual, casa, T }) => {
         for (const f of nuevos) lentos.add(path.resolve(f));
         ponLento(); sincronas = 0; quien.length = 0; let ultima;
         try {
-          const t0 = performance.now(); for (let i = 0; i < 3; i++) { ultima = await vuelta640(); await espera(30); } const ms = performance.now() - t0;
+          // B4: se mide lo que la vuelta PARA a la oficina (el hueco más largo sin que el bucle de eventos atienda un temporizador
+          // de 5 ms), no lo que tarda de reloj: lo asíncrono (consumo, calendario) va más lento en un equipo cargado sin parar a nadie.
+          // Una sola operación síncrona del disco atascado (LENTO) ya deja un hueco >= LENTO y sale rojo, en cualquier equipo.
+          let hueco = 0, tic = performance.now(); const reloj = setInterval(() => { const a = performance.now(); hueco = Math.max(hueco, a - tic); tic = a; }, 5);
+          const t0 = performance.now();
+          try { for (let i = 0; i < 3; i++) { ultima = await vuelta640(); await espera(30); } } finally { clearInterval(reloj); hueco = Math.max(hueco, performance.now() - tic); }
+          const ms = performance.now() - t0;
           igual(sincronas, 0, `lecturas o escrituras síncronas de esos ficheros en 3 vueltas (${[...new Set(quien)].join(", ")})`);
-          if (ms > 3 * 30 + LENTO * 2) throw new Error(`3 vueltas pararon a la oficina ${Math.round(ms)} ms (con el disco a ${LENTO} ms por operación)`);
+          if (hueco >= LENTO) throw new Error(`3 vueltas pararon a la oficina ${Math.round(hueco)} ms seguidos (con el disco a ${LENTO} ms por operación; ${Math.round(ms)} ms de reloj)`);
         } finally { quitaLento(); for (const f of nuevos) lentos.delete(path.resolve(f)); }
         // y se ve lo mismo que antes
         igual([ultima.version, ultima.cursor, ultima.grok, ultima.timbre, ultima.agenda], [version, true, false, timbre, null], "versión, interruptores, timbre y agenda");

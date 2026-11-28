@@ -40,6 +40,7 @@ function leeFuente(nombre, leer, bien, mal, tope = 0, o = {}) {
 const llegaTarde = () => { setTimeout(() => { tic(true).catch(() => {}); }, 0); };
 // v159: UN solo lector de los bloques del canal git, el mismo que usa el vigía (herramientas/canal-bloques.js)
 const canal = require(path.join(__dirname, "..", "herramientas", "canal-bloques.js"));
+const ENC = require(path.join(__dirname, "..", "herramientas", "encargo-abierto.js"));   // v661: encargo abierto / pregunta sin respuesta → nunca «Te toca»
 
 const HOME = os.homedir();
 const LOGS = path.join(HOME, ".canal-logs");
@@ -91,7 +92,7 @@ async function precargaLogs(dir = LOGS, ahora = Date.now(), vuelta = LINEAS_VUEL
   if (lista) {
     const quiero = lista.filter((x) => PRECARGA_LOGS.test(x));
     await Promise.all(quiero.map(async (x) => { try { st.set(x, await P.stat(path.join(dir, x))); } catch (e) {} }));
-    await Promise.all(quiero.filter((x) => /^cursor-slack-/.test(x) && st.has(x) && ahora - st.get(x).mtimeMs < 24 * 3600e3)
+    await Promise.all(quiero.filter((x) => (/^cursor-slack-/.test(x) && st.has(x) && ahora - st.get(x).mtimeMs < 24 * 3600e3) || (/^esperar-bc-/.test(x) && st.has(x) && ahora - st.get(x).mtimeMs < 65 * MIN))   // v672: y las esperas vivas
       .map(async (x) => { try { txt.set(x, await P.readFile(path.join(dir, x), "utf8")); } catch (e) {} }));
   }
   await Promise.all(vuelta.map(async ([x, n]) => ls.set(x + "|" + n, await lineasAsync(x, n))));
@@ -575,7 +576,7 @@ function avisoCodigo(est, ahora = Date.now(), cambios = []) {
 }
 const DEP_OFICINA = [__filename, path.join(__dirname, "calendario.js"), path.join(__dirname, "privados.js"), path.join(__dirname, "..", "herramientas", "git-bash.js"),
   path.join(__dirname, "..", "herramientas", "canal-bloques.js"), path.join(__dirname, "..", "herramientas", "regla-ok.js"), path.join(__dirname, "..", "herramientas", "llano.js"),   // v390: también los que carga con require
-  path.join(__dirname, "diario.js"), path.join(__dirname, "update.js"), path.join(__dirname, "..", "herramientas", "tapar-secretos.js"), path.join(__dirname, "..", "herramientas", "humano-activo.js"), path.join(__dirname, "..", "herramientas", "cursor-motivo.js"), path.join(__dirname, "..", "herramientas", "lleva-hilo.js"), path.join(__dirname, "relevo-auto.js")];   // v563, v566, v572, v592, v599, v632, v639
+  path.join(__dirname, "diario.js"), path.join(__dirname, "update.js"), path.join(__dirname, "adjuntos.js"), path.join(__dirname, "..", "herramientas", "tapar-secretos.js"), path.join(__dirname, "..", "herramientas", "humano-activo.js"), path.join(__dirname, "..", "herramientas", "cursor-motivo.js"), path.join(__dirname, "..", "herramientas", "lleva-hilo.js"), path.join(__dirname, "relevo-auto.js")];   // v563, v566, v572, v592, v599, v632, v639
 const DEP_ESCUCHA = ["escucha-slack.js", "git-bash.js", "regla-ok.js", "humano-activo.js", "lleva-hilo.js"].map((f) => path.join(__dirname, "..", "herramientas", f));
 const mtimeDe = (f) => { try { return fs.statSync(f).mtimeMs; } catch (e) { return 0; } };
 const hashDe = (f) => { try { return require("crypto").createHash("sha1").update(fs.readFileSync(f)).digest("hex"); } catch (e) { return ""; } };
@@ -589,7 +590,19 @@ function cambioOficina(desde, deps = DEP_OFICINA, huellas = huellaArranque, mt =
 const HORARIO = require("./horario-laboral.js");
 let horarioCfg = { t: 0, c: HORARIO.POR_DEFECTO };
 const horarioAhora = () => { if (PRUEBAS) return HORARIO.POR_DEFECTO; if (Date.now() - horarioCfg.t > 60e3) horarioCfg = { t: Date.now(), c: HORARIO.leeConfig() }; return horarioCfg.c; };
+// v659b (26/11, coordinador: «PRUEBA-relevo automático B — parte 2» salía en «Te toca»): las pruebas nunca te tocan. Es prueba el
+// título (o tema) que empieza por «PRUEBA» (también «PRUEBA-… parte N» del relevo automático) o por «Prueba v»; fuera de deTi sale
+// cualquier entrada con ese título o cuyo hilo lo sea (los sinDueno de un hilo de prueba incluidos). La página aplica la misma regla.
+const ES_PRUEBA = /^\s*(?:PRUEBA|Prueba v)/;
+const esPrueba = (t) => ES_PRUEBA.test(String(t || ""));
+function sinPruebas(est) {
+  if (!est || !Array.isArray(est.deTi)) return est;
+  const pr = new Set((est.hilos || []).filter((h) => esPrueba(h.titulo) || esPrueba(h.tema)).map((h) => h.ts));
+  const deTi = est.deTi.filter((d) => !(esPrueba(d.titulo) || esPrueba(d.tema) || (d.hilo && pr.has(d.hilo))));
+  return deTi.length === est.deTi.length ? est : { ...est, deTi };
+}
 function cuerpoEstado(est, ver, acepta, zlib = require("zlib"), ahora = Date.now()) {
+  if (est.listo) { try { est = sinPruebas(est); } catch (e) {} }
   if (est.listo) { try { est = HORARIO.aplica(est, ahora, horarioAhora()); } catch (e) {} }
   if (est.listo) { try { est = { ...est, relevosAuto: RELEVO_AUTO.paraPagina(relevoReg, ahora) }; } catch (e) {} }   // v639: la línea «relevado → enlace»
   const txt = JSON.stringify(est.listo ? { ...est, version: ver } : est);
@@ -819,6 +832,7 @@ function iaP1(h, ult, plano) {
 }
 const APP_OFICINA = process.env.OFICINA_APP_ID || CONF.oficina.appId || "AOFICINA001";
 function quien(m) {
+  if (ENC.RE_PREFIJO.test(m.text || "")) return "la oficina";   // v661: lo que publica la oficina sola lleva «🤖 Oficina:»; no es de Humano ni de Claude
   if (/^\s*\*?Cursor \(v[ií]a API\)/.test(m.text || "")) return "Cursor";
   if (m.user === HUMANO && (m.app_id || m.bot_id) && m.app_id !== APP_OFICINA) {
     const t = m.text || "";
@@ -841,6 +855,20 @@ const EMOJI = { bell: "🔔", rocket: "🚀", warning: "⚠️", fire: "🔥", w
   construction: "🚧", wrench: "🔧", hammer_and_wrench: "🛠️", gear: "⚙️", package: "📦", chart_with_upwards_trend: "📈", question: "❓",
   exclamation: "❗", slightly_smiling_face: "🙂", grinning: "😀", sob: "😭", scream: "😱", see_no_evil: "🙈", face_palm: "🤦", shrug: "🤷",
   zzz: "💤", checkered_flag: "🏁", dart: "🎯", mag: "🔍", clipboard: "📋", inbox_tray: "📥", outbox_tray: "📤", arrows_counterclockwise: "🔄",
+  // v670: los que la vista enseñaba crudos («:heavy_minus_sign:», «:double_vertical_bar:») y otros habituales; un shortcode que no está aquí se queda como viene
+  heavy_minus_sign: "➖", heavy_plus_sign: "➕", double_vertical_bar: "⏸️", arrow_forward: "▶️", black_square_for_stop: "⏹️", fast_forward: "⏩", rewind: "⏪",
+  arrow_right: "➡️", arrow_left: "⬅️", arrow_up: "⬆️", arrow_down: "⬇️", arrow_right_hook: "↪️", heavy_multiplication_x: "✖️", negative_squared_cross_mark: "❎",
+  ballot_box_with_check: "☑️", information_source: "ℹ️", interrobang: "⁉️", bangbang: "‼️", grey_question: "❔", grey_exclamation: "❕",
+  red_square: "🟥", large_green_square: "🟩", large_yellow_square: "🟨", large_orange_square: "🟧", large_blue_square: "🟦", green_circle: "🟢", yellow_circle: "🟡",
+  orange_circle: "🟠", blue_circle: "🔵", purple_circle: "🟣", large_purple_circle: "🟣", large_red_circle: "🔴", heavy_dollar_sign: "💲", money_with_wings: "💸",
+  white_large_square: "⬜", black_large_square: "⬛", small_red_triangle: "🔺", small_red_triangle_down: "🔻", repeat: "🔁", repeat_one: "🔂", hourglass_done: "⌛",
+  bar_chart: "📊", chart_with_downwards_trend: "📉", page_facing_up: "📄", file_folder: "📁", open_file_folder: "📂", paperclip: "📎", scroll: "📜", books: "📚",
+  mailbox: "📫", incoming_envelope: "📨", phone: "☎️", telephone_receiver: "📞", computer: "💻", desktop_computer: "🖥️", floppy_disk: "💾", cloud: "☁️", sunny: "☀️",
+  unlock: "🔓", shield: "🛡️", cop: "👮", skull: "💀", ghost: "👻", thinking: "🤔", slightly_frowning_face: "🙁", neutral_face: "😐", upside_down_face: "🙃", relaxed: "☺️",
+  blush: "😊", grin: "😁", laughing: "😆", smiley: "😃", heart_eyes: "😍", cry: "😢", confused: "😕", worried: "😟", angry: "😠", sunglasses: "😎", hugging_face: "🤗",
+  raised_hand: "✋", point_left: "👈", point_down: "👇", v: "✌️", fist: "✊", handshake: "🤝", crossed_fingers: "🤞", writing_hand: "✍️", brain: "🧠", tools: "🛠️",
+  hammer: "🔨", nut_and_bolt: "🔩", mag_right: "🔎", pencil2: "✏️", black_nib: "✒️", label: "🏷️", bookmark: "🔖", trophy: "🏆", medal: "🏅", 100: "💯", new: "🆕", up: "🆙", cool: "🆒",
+  free: "🆓", ok: "🆗", sparkle: "❇️", collision: "💥", dizzy: "💫", sweat_drops: "💦", dash: "💨", tm: "™️", copyright: "©️", registered: "®️",
   large_orange_circle: "🟠", large_yellow_circle: "🟡", large_blue_circle: "🔵", white_circle: "⚪", black_circle: "⚫", stopwatch: "⏱️" };
 const emojiSlack = (t) => String(t || "").split(/(```[\s\S]*?```)/).map((p, i) => i % 2 ? p : p.replace(/:([a-z0-9_+-]+)(?:::skin-tone-\d)?:/g, (m, k) => EMOJI[k] || m)).join("");
 function textoPlano(t) {
@@ -1053,7 +1081,11 @@ function leerLogs() {
   try {
     for (const f of (pre.lista || fs.readdirSync(LOGS)).filter((f) => /^esperar-(bc-[\w-]+)\.log$/.test(f))) {
       const st = pre.st.get(f) || fs.statSync(path.join(LOGS, f));   // v515
-      esperas.push({ agente: f.replace(/^esperar-|\.log$/g, ""), mod: st.mtimeMs });
+      // v672: su primera línea dice de qué bloque es («canal C agente bc-… sha S [hilo H]») y al salir «estado final: X»
+      const t = ahora - st.mtimeMs > 65 * MIN ? "" : pre.txt.has(f) ? pre.txt.get(f) : leer(path.join(LOGS, f));   // (las viejas ni se leen)
+      const cab = (String(t || "").match(/^canal (\w+) agente \S+ sha ([0-9a-f]{7,})(?: hilo ([\d.]+))?/m) || []);
+      esperas.push({ agente: f.replace(/^esperar-|\.log$/g, ""), mod: st.mtimeMs, ini: st.birthtimeMs || st.mtimeMs,
+        canal: cab[1] || "", sha: cab[2] || "", hilo: cab[3] || "", fin: (String(t || "").match(/estado final: (\S+)/) || [])[1] || "" });
     }
   } catch (e) {}
   // escucha: última línea "arranco"/"conectado"
@@ -1191,6 +1223,18 @@ const fechaSinBloqueo = (f) => FECHA_VUELTA(f, (m) => (typeof m === "number" ? m
 const EXISTE_VUELTA = lectorSinBloqueo({ leeSync: (f) => fs.existsSync(f), leeAsync: (f) => fs.promises.access(f).then(() => true, () => false) });
 const existeSinBloqueo = (f) => EXISTE_VUELTA(f, (v) => v === true);
 const INDEX_HTML = path.join(__dirname, "public", "index.html");
+// v660 (Humano, 26/11 19:22: «me temo que no se ha corregido»): la versión de la página (si cambia, la pestaña abierta se recarga sola,
+// v106) era solo la fecha de index.html. v654 tocó solo refugio-*.js: la oficina se reinició con el código nuevo pero la pestaña abierta
+// no se enteraba y seguía con el Refugio viejo hasta darle a F5. Ahora es la fecha más nueva de TODO lo que sirve public/ (sin bloquear:
+// la lista de ficheros se relee en segundo plano cada 30 s y cada fecha con fechaSinBloqueo).
+const listasPag = new Map();
+function versionPagina(dir = path.dirname(INDEX_HTML)) {
+  let l = listasPag.get(dir);
+  if (!l) { let fs0 = []; try { fs0 = fs.readdirSync(dir).filter((f) => /\.(html|js|css|webmanifest)$/i.test(f)); } catch (e) {} l = { fs: fs0, t: Date.now(), leyendo: false }; listasPag.set(dir, l); }
+  else if (Date.now() - l.t > 30e3 && !l.leyendo) { l.leyendo = true; fs.promises.readdir(dir).then((xs) => { l.fs = xs.filter((f) => /\.(html|js|css|webmanifest)$/i.test(f)); }, () => {}).finally(() => { l.t = Date.now(); l.leyendo = false; }); }
+  let v = 0; for (const f of l.fs) v = Math.max(v, fechaSinBloqueo(path.join(dir, f)));
+  return v;
+}
 // v628: un gesto de Humano en la página: se marca (como siempre, humano-activo.js) y entra ya en lo que lee la vuelta (LECTOR_VUELTA.pon)
 // v640: sin leer ni escribir en síncrono (antes, A.marca en cada POST humano: lee y escribe humano-activo.json). Lo de antes sale de
 // LECTOR_VUELTA (que ya tiene lo último que se marcó, con pon) y se escribe con escribeSinBloquear; con otra escritura en curso, se
@@ -1227,10 +1271,33 @@ function proximaRevision(t) {
 const aHumano = (causa) => ({ tipo: "humano", etiqueta: "Te toca revisarlo", causa, texto: causa });
 const aOtro = (quien, etiqueta) => ({ tipo: "otro", quien, ...(etiqueta ? { etiqueta } : {}) });
 
-function duenoDe(h, { ahora, guardianActivo = false, despertados = {}, humanoActivo = false }) {
+function duenoDe(h, ctx) {
+  const { ahora, sinRespuesta = {} } = ctx;
+  const base = duenoBase(h, ctx);
+  if (base.tipo === "cerrado" || (h.delegado && h.delegado.quien) || h.caja === "pausa" || h.marcaHumano === "pausa") return base;
+  // v669 (PRJB-1483, 26/11 21:51-22:20): Coo despertado (webhook bien) y más de 3 min callado: casi seguro espera una aprobación de
+  // permiso en la app de Claude. Eso SÍ es de Humano, y concreto: «apruébalo allí» (heurística: la oficina no ve el permiso)
+  const pe = ENC.esperaPermiso(h, ahora, undefined, !!ctx.cooEnGrok);   // v677: con Grok Bot, sin «app de Claude»
+  if (pe) return { tipo: "humano", etiqueta: pe.grok ? "Mira si Coo contestó" : "Aprueba el permiso de Coo", causa: pe.texto, texto: pe.texto, permiso: pe };   // v677: con Grok no hay permiso en Claude
+  // v661 (PRJB-1483, 26/11 19:19-19:39: «¿por qué me toca si no me toca realmente?»): con un encargo abierto a una IA («[lo hace: Coo — …]»,
+  // «Encargado a Coo: …») o la última pregunta o respuesta de Humano a una IA sin contestar (v669: «@Coo respuesta: OK, adelante»), el
+  // siguiente paso es de esa IA: nunca «Te toca», aunque el revisor de temas sin dueño haya dejado antes su «siguiente paso».
+  // v669: solo corrige lo que iba a «Te toca»; el resto de dueños (trabajando, guardián, retenido, auditor…) se queda como estaba.
+  // v591/v618: lo que es expresamente de Humano tampoco se toca: el OK a un entorno (Claude solo lo ha leído) y la retención que dice «es tuyo»
+  if (base.tipo !== "humano" || base.entorno || (h.retenido && h.retenido.tuyo)) return base;
+  const bl = ENC.bloqueaTeToca(h); if (!bl) return base;
+  // v585b (caso 3): el último encargo era a Claude y Claude ya dijo que lo suyo está hecho: ese encargo está cerrado, toca revisar y cerrar
+  if (bl.encargo && bl.encargo.ia === "Claude" && /^Claude ya dijo que lo suyo está hecho/.test(base.causa || "")) return base;
+  const trab0 = [...new Set([...(h.trabajan || []).map((x) => x && x.ia), ...(h.enMarcha || []).map((x) => x && (x.quien || x))].filter((x) => typeof x === "string" && x))];
+  if (trab0.length) return { tipo: "ia", quien: trab0.join(" y "), senal: true, encargo: bl };
+  return { tipo: "ia", quien: bl.ia, senal: true, etiqueta: `Esperando a ${bl.ia}`, texto: bl.texto, encargo: bl, ...(sinRespuesta[h.ts] ? { cooNoContesta: sinRespuesta[h.ts] } : {}) };
+}
+function duenoBase(h, { ahora, guardianActivo = false, despertados = {}, humanoActivo = false, fuera = {} }) {
   if (["cerrado", "olvidado"].includes(h.estado) || ["resuelto", "quitado"].includes(h.marcaHumano)) return { tipo: "cerrado" };
   if (h.delegado && h.delegado.quien) return aOtro("Delegado");   // v579c: sin el nombre del coordinador
   if (h.caja === "pausa" || h.marcaHumano === "pausa") return aOtro("tu pausa", "En pausa");
+  // v661 (auditor de «Te toca»): lo que el auditor sacó de «Te toca» no vuelve hasta que el hilo se mueva
+  const fu = fuera[h.ts]; if (fu && ((h.ult && h.ult.t) || 0) <= (+fu.ultT || 0)) return { ...aOtro("el auditor de «Te toca»", "Fuera de «Te toca»"), texto: `el auditor lo sacó de «Te toca»: ${fu.causa}` };
   if (h.estado === "humano") return { tipo: "humano" };
   // v618 (punto 4): retenido por una IA o por el jefe (sin decir que es tuyo): lo tiene la retención, ni Humano ni el guardián
   if (h.retenido && !h.retenido.tuyo) return { ...aOtro("la retención", "Retenido"), texto: String(h.motivo || "retenido") };
@@ -1279,7 +1346,16 @@ function fijaDuenos(a, ctx) {
   const lista = [];
   for (const h of a.hilos || []) {
     const d = h.dueno = duenoDe(h, ctx);
-    if (d.tipo === "humano" && h.estado !== "humano") {
+    if ((d.encargo || /^Fuera de/.test(d.etiqueta || "")) && (h.estado === "humano" || h.caja === "toca")) {   // v661: ni estado ni caja de «Te toca»
+      h.estadoReal = h.estado; h.cajaReal = h.caja; h.estado = "espera_ia"; h.caja = d.texto ? "esperando" : "trabajando"; h.cajaPor = d.texto || h.cajaPor; h.motivo = d.texto || h.motivo;
+    }
+    if (d.cooNoContesta) h.cooNoContesta = d.cooNoContesta;   // v661 b): para las IAs (estado y temas-sin-dueno.json); la página no lo enseña
+    if (d.permiso) {   // v669: «aprueba el permiso de Coo» en «Te toca», con esa acción (aunque analizar() ya lo tuviera ahí con otra frase)
+      h.caja = "toca"; h.cajaPor = h.teToca = h.motivo = d.causa; h.permisoCoo = d.permiso;
+      const x = (a.deTi = a.deTi || []).find((y) => y.hilo === h.ts);
+      if (x) Object.assign(x, { texto: d.causa, teToca: d.causa, opciones: [], pideOk: null, permisoCoo: true });
+      else a.deTi.push({ tipo: "hilo", hilo: h.ts, titulo: h.titulo, quien: "Coo", texto: d.causa, teToca: d.causa, url: h.url, t: d.permiso.t, cruzado: h.cruzado || [], opciones: [], pideOk: null, permisoCoo: true });
+    } else if (d.tipo === "humano" && h.estado !== "humano") {
       h.caja = "toca"; h.cajaPor = d.causa;
       h.teToca = d.causa;   // v618: qué se te pide, en una frase
       if (!(a.deTi || []).some((x) => x.hilo === h.ts)) (a.deTi = a.deTi || []).push({ tipo: "hilo", hilo: h.ts, titulo: h.titulo, quien: (h.ult && h.ult.quien) || "", texto: d.causa, teToca: d.causa, url: h.url, t: h.desde, cruzado: h.cruzado || [], opciones: [], pideOk: null, sinDueno: true });
@@ -1290,6 +1366,9 @@ function fijaDuenos(a, ctx) {
     if (d.pendiente) lista.push({ clave: claveDe(h), ts: h.ts, titulo: String(h.titulo || "").slice(0, 200), motivo: String(h.motivo || "").slice(0, 300),
       ultimo: String((h.ult && h.ult.texto) || "").slice(0, 500), de: (h.ult && h.ult.quien) || "", ids: (h.git || []).map((b) => b.id).filter(Boolean), ...(tocaEntorno(h) ? { entorno: true } : {}) });
   }
+  // v661: lo que no es de Humano sale de «Te toca» aunque lo metiera analizar() (estado «humano»)
+  const noTuyo = new Set((a.hilos || []).filter((h) => h.dueno && h.dueno.tipo !== "humano" && h.dueno.tipo !== "cerrado" && (h.dueno.encargo || /^Fuera de/.test(h.dueno.etiqueta || ""))).map((h) => h.ts));
+  if (noTuyo.size && a.deTi) a.deTi = a.deTi.filter((x) => !(x.tipo === "hilo" && noTuyo.has(x.hilo)));
   return lista;
 }
 
@@ -1297,22 +1376,66 @@ let ultimoEscrito = { txt: "", t: 0 };
 const leeJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch (e) { return null; } };
 const escribeSync = (f, txt) => { const tmp = `${f}.${process.pid}.tmp`; fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(tmp, txt); fs.renameSync(tmp, f); return true; };
 // v627: la vuelta pasa lee/escribe sin bloquear (lectorSinBloqueo, escribeSinBloquear); sin ellos (las pruebas), síncrono como antes
-function publica(a, { logs, ahora = Date.now(), lee = leeJson, escribe = escribeSync, vigila = vigilanciaAhora }) {
+// v661 b): un encargo a Coo de más de 15 min sin cerrar se le vuelve a despertar UNA vez (avisar-coo.sh con el hilo, como la escucha, pero
+// diciendo que es la oficina por un encargo de Humano sin cerrar: contesta en Slack, no en el canal git)
+function despiertaCooEncargo(h) {
+  const BASH = require("../herramientas/git-bash.js").gitBash() || "bash", e = (h.dueno && h.dueno.encargo && h.dueno.encargo.encargo) || {};
+  const ts = (h.dueno.encargo.pregunta && h.dueno.encargo.pregunta.t ? (h.dueno.encargo.pregunta.t / 1000).toFixed(6) : h.ts);
+  require("child_process").spawn(BASH, [path.join(__dirname, "..", "herramientas", "avisar-coo.sh"), CH, h.ts, "la oficina (encargo sin cerrar)", ts], { detached: true, stdio: "ignore", windowsHide: true }).unref();
+  return e;
+}
+function vigilaEncargosCoo(a, { logs, ahora, lee, escribe, despierta }) {
+  const f = path.join(logs, "encargos-coo.json"), mem = lee(f) || {};
+  const r = ENC.vigilaEncargos((a.hilos || []).filter((h) => h.dueno && h.dueno.encargo), { ahora, mem });
+  for (const h of r.despertar) { try { despierta(h); anota(`v661: encargo a Coo sin cerrar en «${String(h.titulo || h.ts).slice(0, 80)}» (${h.ts}): lo vuelvo a despertar una vez`); } catch (e) {} }
+  const sinRespuesta = {};
+  for (const h of r.marcar) sinRespuesta[h.ts] = { desde: r.mem[Object.keys(r.mem).find((k) => k.startsWith(h.ts + "|"))].t, texto: "Coo no ha contestado" };
+  if (JSON.stringify(r.mem) !== JSON.stringify(mem)) escribe(f, JSON.stringify(r.mem));
+  return sinRespuesta;
+}
+// v669: «Coo puede estar esperando tu permiso»: una línea de prioridad alta en ~/.claude/avisos/pendientes.jsonl (Voz lo dice por voz),
+// UNA vez por espera (hilo + hora del aviso a Coo), apuntado en avisos-permiso.json para que ni la vuelta siguiente ni un reinicio lo repitan.
+const AVISOS_JSONL = process.env.OFICINA_AVISOS_JSONL || path.join(os.homedir(), ".claude", "avisos", "pendientes.jsonl");
+function avisoPermisoJsonl(h, f = AVISOS_JSONL) {
+  if (PRUEBAS && !process.env.OFICINA_AVISOS_JSONL && f === AVISOS_JSONL) return false;   // las pruebas nunca tocan el fichero de verdad
+  const t = h.permisoCoo.t, d = new Date(), off = -d.getTimezoneOffset(), p2 = (n) => String(Math.abs(n)).padStart(2, "0");
+  const iso = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}${off >= 0 ? "+" : "-"}${p2(Math.trunc(off / 60))}:${p2(off % 60)}`;
+  const tit = String(h.titulo || h.ts).replace(/\s+/g, " ").slice(0, 80);
+  const linea = { ts: iso, id: `oficina-permiso-coo-${h.ts}-${t}`, de: "oficina", prioridad: "alta", texto: h.permisoCoo.grok ? `Coo (Grok) no ha contestado en «${tit}»: mira si te pide permiso en Grok o si contestó fuera del hilo.` : `Coo puede estar esperando tu permiso en la app de Claude para seguir con «${tit}»: apruébalo allí.` };   // v677
+  fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, JSON.stringify(linea) + "\n"); return true;
+}
+function avisaPermisos(a, { logs, lee, escribe, avisa }) {
+  const f = path.join(logs, "avisos-permiso.json"), mem = lee(f) || {}, nuevo = {};
+  for (const h of a.hilos || []) {
+    if (!h.permisoCoo) continue; const k = `${h.ts}|${h.permisoCoo.t}`;
+    nuevo[k] = mem[k] || 0;
+    if (!nuevo[k]) { if (avisa(h) !== false) nuevo[k] = Date.now(); }
+  }
+  for (const [k, v] of Object.entries(mem)) if (!(k in nuevo) && Date.now() - v < 24 * 3600e3) nuevo[k] = v;   // lo ya avisado se recuerda 24 h
+  if (JSON.stringify(nuevo) !== JSON.stringify(mem)) escribe(f, JSON.stringify(nuevo));
+}
+function publica(a, { logs, ahora = Date.now(), lee = leeJson, escribe = escribeSync, vigila = vigilanciaAhora, despierta = despiertaCooEncargo, avisa = avisoPermisoJsonl }) {
   const marca = lee(path.join(logs, "guardian-marca.json")), guardianActivo = !!(marca && ahora - (+marca.t || 0) < GUARDIAN_VIVO && ahora >= (+marca.t || 0));
   const despertados = lee(path.join(logs, "temas-despertados.json")) || {};
   const humanoActivo = vigila(logs, ahora).causa === "humano-activo";   // v592 (v628: en la vuelta, sin bloquear)
-  const temas = fijaDuenos(a, { ahora, guardianActivo, despertados, humanoActivo });
+  const fuera = lee(path.join(logs, "fuera-de-ti.json")) || {};   // v661: lo que sacó el auditor de «Te toca»
+  // v661 b): primero los dueños (para saber qué encargos hay), luego la vigilancia de Coo, y otra vez con «Coo no ha contestado»
+  const pre = { hilos: (a.hilos || []).map((h) => ({ ...h, dueno: duenoDe({ ...h }, { ahora, guardianActivo, despertados, humanoActivo, fuera }) })) };
+  let sinRespuesta = {}; try { sinRespuesta = vigilaEncargosCoo(pre, { logs, ahora, lee, escribe, despierta }); } catch (e) {}
+  const temas = fijaDuenos(a, { ahora, guardianActivo, despertados, humanoActivo, fuera, sinRespuesta, cooEnGrok: !grokApagado(true) });   // v677
+  try { avisaPermisos(a, { logs, lee, escribe, avisa }); } catch (e) {}
   // v591: lo que lleva un coordinador (también lo pasado solo), para que el guardián no despierte a ninguna IA ahí
   const dels = (a.hilos || []).filter((h) => h.delegado), delegados = dels.map((h) => h.ts), delegadosIds = dels.flatMap((h) => (h.git || []).map((b) => b.id).filter(Boolean));
   const retenidosIds = (a.hilos || []).filter((h) => h.retenido).flatMap((h) => (h.git || []).map((b) => b.id).filter(Boolean));   // v591: para el vigía y el guardián
-  const txt = JSON.stringify([temas, delegados, delegadosIds, retenidosIds]);
+  const cooNo = Object.keys(sinRespuesta).length ? { cooNoContesta: sinRespuesta } : {};   // v661 b): «Coo no ha contestado», para las IAs
+  const txt = JSON.stringify([temas, delegados, delegadosIds, retenidosIds, cooNo]);
   if (txt !== ultimoEscrito.txt || ahora - ultimoEscrito.t > MIN) {
     const f = path.join(logs, "temas-sin-dueno.json");
-    if (escribe(f, JSON.stringify({ t: ahora, temas, delegados, delegadosIds, retenidosIds })) !== false) ultimoEscrito = { txt, t: ahora };
+    if (escribe(f, JSON.stringify({ t: ahora, temas, delegados, delegadosIds, retenidosIds, ...cooNo })) !== false) ultimoEscrito = { txt, t: ahora };
   }
   return temas;
 }
-return { duenoDe, fijaDuenos, publica, claveDe, MARGEN, GUARDIAN_VIVO };
+return { duenoDe, fijaDuenos, publica, claveDe, MARGEN, GUARDIAN_VIVO, avisoPermisoJsonl };
 })();
 // v591: lo mismo que decide si la vuelta lanza un relanzo: lo escrito antes de este turno no se lanza (salvo el vigilante de un proceso)
 const relanzable = (r, desde) => !!r.proceso || !desde || tsMs(r.ts) > desde;
@@ -1603,7 +1726,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
   const agenteActivo = (id) => { const a = agentes && agentes.find((x) => x.id === id); return a ? /RUNNING|CREATING|PENDING/i.test(a.run || "") : null; };
   const cursorVivos = L.cursorSlack.filter((c) => c.agente && !c.fin && ahora - c.mod < 65 * MIN && agenteActivo(c.agente) !== false);
   cursorVivos.forEach((c) => pon(c.hilo, "Cursor", c.ini));
-  const arrancan = {}, terminaron = {}, avisados = {};
+  const arrancan = {}, terminaron = {}, avisados = {}, cooAvisado = {};
   const verVivo = (hilo, ia) => ia === "Claude" ? claudeVivos.some((p) => p.hilo === hilo) : ia === "Cursor" ? cursorVivos.some((c) => c.hilo === hilo) : false;
   for (const [hilo, ias] of Object.entries(L.arrancando || {})) for (const [ia, v0] of Object.entries(ias || {})) {
     const v = typeof v0 === "number" ? { ini: v0, fin: 0, viejo: true } : (v0 || {});
@@ -1616,6 +1739,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     if (ia === "Coo" && !v.lanzador) {
       if (v.fin && v.rc) { if (ahora - v.fin < 10 * MIN) (terminaron[hilo] = terminaron[hilo] || []).push({ ia, fin: v.fin, rc: v.rc, que: "no se pudo avisar" }); }
       else if (!escribio && ahora - v.ini < 15 * MIN) (avisados[hilo] = avisados[hilo] || []).push({ ia, t: v.ini });
+      if (!escribio && !v.rc && !v.hace) cooAvisado[hilo] = { t: v.ini };   // v669: despertado bien y sin contestar (para «aprueba su permiso»)
       continue;
     }
     if (v.fin) { if (ahora - v.fin < 10 * MIN) (terminaron[hilo] = terminaron[hilo] || []).push({ ia: quien, ...por, fin: v.fin, rc: v.rc || 0 }); continue; }
@@ -1699,9 +1823,16 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     if (f < hoy && hoy - f > 180 * 86400e3) f = new Date(hoy.getFullYear() + 1, +fm[2] - 1, +fm[1]);   // dic → ene
     return { f, hoy, txt: `${fm[1]}/${fm[2]}` };
   };
+  // v674 (26/11 22:32, «[lo hace: Coo — envío a … por Charla mañana 08:00]» salía «Te toca» vía el guardián): también «mañana» y
+  // «pasado mañana», contados desde el día en que se dijo (base: la hora del mensaje); «de la / por la / esta mañana» no es fecha
   const DIAS = ["domingo", "lunes", "martes", "miercoles", "jueves", "viernes", "sabado"];
-  const fechaEnTexto = (t) => {
+  const fechaEnTexto = (t, base) => {
     const hoy = new Date(); hoy.setHours(0, 0, 0, 0); const st = sinTildes(String(t));
+    const mn = st.match(/(?:^|[^a-z0-9])(?:(la|esta|pasado)\s+)?manana\b/);
+    if (mn && mn[1] !== "la" && mn[1] !== "esta" && !/\b\d{1,2}\/\d{1,2}\b/.test(st)) {
+      const f = new Date(Number.isFinite(base) && base > 0 ? base : Date.now()); f.setHours(0, 0, 0, 0); f.setDate(f.getDate() + (mn[1] === "pasado" ? 2 : 1));
+      return { f, hoy, txt: `${f.getDate()}/${f.getMonth() + 1}` };
+    }
     const fm = st.match(/\b(\d{1,2})\/(\d{1,2})\b/);
     if (fm && +fm[2] >= 1 && +fm[2] <= 12) {
       let f = new Date(hoy.getFullYear(), +fm[2] - 1, +fm[1]);
@@ -1720,7 +1851,11 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     const r = (h.msgs[0] || {}).texto || "", viejo = vieneDe(r);
     if (viejo && viejo !== h.ts) relevadoA[viejo] = { titulo: limpiaTitulo(tituloHilo(r)), t: tsMs(h.ts) };
   }
-  const NO_TITULO = /^(CANAL|OFICINA|RELEASE|LOGS|UAT|QA|PROD|JIRA|SLACK|SAP|MULE|NUBE|DATOS)$/;
+  const NO_TITULO = /^(CANAL|OFICINA|RELEASE|LOGS|UAT|QA|PROD|JIRA|SLACK|SAP|MULE|SALESFORCE|NUBE|DATOS)$/;
+  // v679 (27/11 13:54: el «¿OK para fusionar subida-rapida?» de Cursor salía en «Hugo · inventario de URLs de Salesforce»):
+  // SALESFORCE es tan vaga como SAP o MULE (los «Cursor [OFICINA] · … · [SALESFORCE · PRJX …]» entraban por la palabra del título), y
+  // la firma del asiento («Claude [OFICINA]», «Cursor [SALESFORCE]») no es etiqueta compartida: unía todo lo posterior con [OFICINA]
+  const FIRMA = /^(OFICINA|SALESFORCE)$/;
   const normT = (s) => " " + sinTildes(s).replace(/[^a-z0-9]+/g, " ").trim() + " ";
   const ligadosA = {};
   const citaA = new Map();
@@ -1751,7 +1886,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     }
     const extra = esTim(h) ? [] : bloquesGit.filter((b) => b.t && b.t >= tsMs(h.ts) - 60 * MIN && duenoClave(b) === h.ts);
     if (!ref.length && !extra.length) continue;
-    const tags = ref.flatMap((b) => b.etiquetas || []);
+    const tags = ref.flatMap((b) => b.etiquetas || []).filter((e) => !FIRMA.test(e));   // v679
     const t0 = ref.length ? Math.min(...ref.map((b) => b.t)) - 60 * MIN : 0;
     ligadosA[h.ts] = bloquesGit.filter((b) => b.t && (ref.includes(b) || extra.includes(b) || (ref.length && canal.comparten(b.etiquetas || [], tags) && b.t >= t0))).sort((a, b) => a.t - b.t);
   }
@@ -1823,6 +1958,16 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       if (bloque && (bloque.retenido || (bloque.enPreparacion && !pideJ(bloque)))) continue;
       timbre.push({ ts: m.ts, texto: ok[1].replace(/\*\*/g, "").slice(0, 200), url: enlace(m.ts, h.ts), t: tsMs(m.ts), hilo: hiloB, bloque });
     }
+  }
+  // v672 (26/11 22:27, «… · inventario de URLs»: Cursor cruzó la subida lanzado por la nota de Claude en el canal y el Edificio no lo
+  // enseñaba en ningún tema: solo se pintaba el Cursor lanzado desde Slack, cursor-slack-*.log, que lleva el hilo): el de una espera
+  // del canal (esperar-bc-*.log, sin «estado final») trabaja en el hilo que dice su log o, si no, en el tema del bloque que lo lanzó
+  for (const e of L.esperas || []) {
+    if (!e.sha || e.fin || ahora - e.mod > 65 * MIN || agenteActivo(e.agente) === false) continue;
+    const bloque = bloquesGit.find((b) => b.sha && b.sha.startsWith(e.sha.slice(0, 10)) && (!e.canal || !b.canal || b.canal === e.canal));
+    const hiloE = (e.hilo && hilosSlack.some((x) => x.ts === e.hilo) ? e.hilo : "")
+      || (bloque ? duenoLig.get(bloque) || Object.keys(ligadosA).find((k) => ligadosA[k].includes(bloque)) || [...(duenosDe.get(bloque) || [])][0] || "" : "");
+    if (hiloE) { pon(hiloE, "Cursor", e.ini); cursorVivos.push({ hilo: hiloE, agente: e.agente, ini: e.ini, mod: e.mod }); }
   }
   for (const h of hilosSlack) {
     if (esTim(h)) continue;   // v397: también por título
@@ -2369,8 +2514,17 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     const despertar = iasEspera.length && !enMarcha.length && ["espera_ia", "parado"].includes(estado) && !(propio && estado === "espera_ia")
       && ahora - tRefD > margenD && !iasEspera.some(despiertaTras) ? iasEspera : [];
     if (["espera_ia", "parado"].includes(estado) && !enMarcha.length && !/^(📌|⏳|↩)/.test(motivo)) {
-      const lh = String((ult && ult.texto) || "").match(/\[lo hace:\s*([^\]]+)\]/i), fe = lh && fechaEnTexto(lh[1]);
-      if (fe && fe.f > fe.hoy && fe.f - fe.hoy <= 30 * 86400e3) {
+      const lh = String((ult && ult.texto) || "").match(/\[lo hace:\s*([^\]]+)\]/i), fe = lh && fechaEnTexto(lh[1], ult && tsMs(ult.ts));
+      // v676 (27/11 00:05, «Marta · valor de RecordType…»: Coo «[lo hace: Coo — envío a Marta 27/11 08:00 vía Charla]»; pasada la
+      // medianoche la fecha ya era HOY, «fe.f > fe.hoy» fallaba y salía «parado: … mete presión a Coo» y «falta Coo»): el mismo día,
+      // si lleva hora y aún no ha llegado, sigue esperando a esa hora (sin hora, hasta las 10:00, como el «hoy toca» de v262).
+      // Solo estado y motivo: aquí no se despierta ni se envía nada (eso es v675).
+      const hoyFe = fe && +fe.f === +fe.hoy, hm = hoyFe && sinTildes(lh[1]).match(/\b([01]?\d|2[0-3])[:.h]([0-5]\d)\b/);
+      const aHora = hoyFe && (() => { const d = new Date(ahora); if (hm) d.setHours(+hm[1], +hm[2], 0, 0); else d.setHours(10, 0, 0, 0); return ahora < d.getTime(); })();
+      if (aHora) {
+        motivo = `⏳ hoy toca: ${lh[1].trim().slice(0, 140)}${hm ? ` (a las ${hm[1].padStart(2, "0")}:${hm[2]})` : ""}`; estado = "espera_ia";
+        for (let i = relanzar.length - 1; i >= 0; i--) if (relanzar[i].hilo === h.ts) relanzar.splice(i, 1);
+      } else if (fe && fe.f > fe.hoy && fe.f - fe.hoy <= 30 * 86400e3) {
         motivo = `⏳ ${lh[1].trim().slice(0, 140)} (para el ${fe.txt})`; estado = "espera_ia";
         for (let i = relanzar.length - 1; i >= 0; i--) if (relanzar[i].hilo === h.ts) relanzar.splice(i, 1);
       }
@@ -2568,8 +2722,9 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       terminaron: terminaron[h.ts] || [], avisados: avisados[h.ts] || [],
       objetivo: objetivoDe(raiz.texto), origen: origen0,
       trae: ["Charla", "Gus"].includes(raiz.quien) ? raiz.quien : null, creado: tsMs(h.ts),
+      terminaron: terminaron[h.ts] || [], avisados: avisados[h.ts] || [], ...(cooAvisado[h.ts] ? { cooAvisado: cooAvisado[h.ts] } : {}),   // v508: «✔ terminó HH:MM» / «⚠ no pudo» y «📨 Coo avisado» (trabaja fuera)   // v506: «arrancando»   // v157: para «⚙️ X está trabajando…» en el panel
       ult: { quien: ultQuien, t: ultT, texto: String(ultTexto).slice(0, 260) }, n: conv.length,
-      msgs: conv.slice(-8).map((m) => ({ quien: m.quien, t: tsMs(m.ts), texto: textoPlano(m.texto).slice(0, 4000) })),
+      msgs: conv.slice(-8).map((m) => ({ quien: m.quien, t: tsMs(m.ts), texto: textoPlano(m.texto).slice(0, 4000), ...(m.ofi ? { ofi: true } : {}) })),   // v661: ofi = salió por la app de la oficina
       // "desde": desde cuándo está en este estado = último mensaje (o el arranque del trabajo)
       desde: ultT,
     });
@@ -3057,7 +3212,7 @@ async function leerConsumo({ base = path.join(HOME, ".claude", "projects"), fich
   // v640 (25/11 16:35: «writeFileSync consumo.json.tmp tardó 4.8 s»): en asíncrono, entero o nada (escribeEntero, la de escribeSinBloquear)
   if (!escribiendoSB.has(fichero)) { escribiendoSB.add(fichero); try { await escribeEntero(fichero, JSON.stringify(consumo)); } finally { escribiendoSB.delete(fichero); } }
 }
-// v640 (25/11 11:09: «readFileSync C0CGZ93J9CP-….reglas tardó 2.5 s»: aun cada 5 min, leía SÍNCRONO un fichero por hilo de
+// v640 (25/11 11:09: «readFileSync CCANAL00001-….reglas tardó 2.5 s»: aun cada 5 min, leía SÍNCRONO un fichero por hilo de
 // sesiones-slack/). Con `calculaAsync` (la vuelta), solo la primera vez se calcula en el momento; luego se da el último y el nuevo
 // se calcula en asíncrono (gastoSesionesAsync: sin ninguna lectura síncrona). Sin él (las pruebas de v514), como antes.
 let gastoCache = { t: 0, v: null, enCurso: false };
@@ -3318,7 +3473,7 @@ async function refrescar() {
       diarioOtro: diarioOtro(),
       coordinacion: COORD.coordinacion(),
       reuniones: typeof reuniones === "undefined" ? null : reuniones, casa: HOME,
-      version: fechaSinBloqueo(INDEX_HTML),   // v640: sin bloquear (19/11: «statSync index.html tardó 9.6 s»)
+      version: versionPagina(),   // v660: la de todo public/, no solo index.html. v640: sin bloquear (19/11: «statSync index.html tardó 9.6 s»)
       update: estadoUpdate(),
       rendimiento: resumenRendimiento(rend) };
     if (!paraCoord.enCurso && COORD.haySF()) { paraCoord.enCurso = true;
@@ -3495,6 +3650,17 @@ async function tic(forzado) {
     if (otraVuelta) { otraVuelta = false; setTimeout(() => { tic(true).catch(() => {}); }, 300); } }   // v506: lo que llegó durante la vuelta
 }
 alAbrir(() => { tic(); setInterval(tic, 15e3); });
+// v661 (pedido del jefe): «Auditor de Te toca», sin IA, cada 5 min sobre el mismo estado que da /api/estado (herramientas/auditor-toca.js):
+// prueba, encargo abierto, pregunta de Humano sin respuesta o texto de la oficina con su nombre → fuera de «Te toca» (fuera-de-ti.json, que
+// lee DUENOS: no vuelve hasta que el hilo se mueva) y una línea en .evidencia/auditor-toca.log
+function auditaToca({ est = estado, logs = LOGS, log } = {}) {
+  const AUD = require(path.join(__dirname, "..", "herramientas", "auditor-toca.js"));
+  const fallos = AUD.audita(est || {}, { esPrueba: typeof esPrueba === "function" ? esPrueba : null }); if (!fallos.length) return [];   // a) la regla de v659b
+  AUD.aplica(fallos, { logs, ...(log ? { log } : {}) });
+  const fuera = new Set(fallos.map((x) => x.hilo)); if (est && est.deTi) est.deTi = est.deTi.filter((d) => !(d.tipo === "hilo" && fuera.has(d.hilo)));
+  return fallos;
+}
+alAbrir(() => { setTimeout(() => { try { auditaToca(); } catch (e) {} }, 60e3).unref(); setInterval(() => { try { auditaToca(); } catch (e) { anota(`auditor de Te toca: ${limpiaErr(e.message)}`); } }, 5 * MIN).unref(); });
 // v186: rotación de logs al minuto de arrancar y cada 24 h (en cualquier equipo: los logs son de cada uno)
 alAbrir(() => { const rota = () => { const r = rotaLogs(); if (r.borrados || r.recortados.length) anota(`logs: ${r.borrados} de lanzamientos viejos fuera${r.recortados.length ? "; recortados " + r.recortados.join(", ") : ""}`); };
   setTimeout(rota, 60e3); setInterval(rota, 24 * 3600e3); });
@@ -3718,8 +3884,11 @@ let subeT = 0, subeEnCurso = false, subePend = false;
 const FICH_ESTADO = ["apuntes.json", "jira-vistos.json", "privados.json"];
 // v555: y lo de ~/.canal-logs que también viaja (delegados/, juntados.txt, estoy-en-ello.json: la lista la da estado-oficina.js)
 const fichHuella = (dir, logs) => FICH_ESTADO.map((f) => ({ nombre: f, ruta: path.join(dir, f) })).concat(logs ? require(ESTADO_JS).deLogs(logs) : [])
-    .concat(require("./diario.js").enCarpeta(dir));   // v563: y el diario de errores (solo si existe: sin él, la huella de siempre)
-const sha1De = (nombre, buf) => nombre + ":" + (buf == null ? "-" : require("crypto").createHash("sha1").update(buf).digest("hex"));
+    .concat(require("./diario.js").enCarpeta(dir))   // v563: y el diario de errores (solo si existe: sin él, la huella de siempre)
+    .concat(require(ESTADO_JS).contextos(dir));   // v680b: y el contexto de trabajo (contexto--<equipo>.md): un cambio viaja en 10 min, no en 1 h
+// v680b: en un contexto no cuenta la línea «Generado:» (cambia en cada regeneración: si contara, se subiría cada 10 min sin motivo)
+const sha1De = (nombre, buf) => nombre + ":" + (buf == null ? "-" : require("crypto").createHash("sha1")
+  .update(/^contexto--/.test(nombre) ? require(ESTADO_JS).sinFecha(buf.toString("utf8")) : buf).digest("hex"));
 const huellaEstado = (dir = path.join(HOME, ".oficina"), logs = dir === path.join(HOME, ".oficina") ? LOGS : null) =>
   fichHuella(dir, logs).map(({ nombre, ruta }) => { let b = null; try { b = fs.readFileSync(ruta); } catch (e) {} return sha1De(nombre, b); }).join("|");   // por contenido: dos escrituras seguidas pueden tener la misma hora
 // v640 (25/11 15:03 «readFileSync apuntes.json tardó 2.4 s» y 21:19 «privados.json 5.2 s»: la huella de cada 10 min los leía enteros,
@@ -3730,18 +3899,31 @@ async function huellaEstadoAsync(dir = path.join(HOME, ".oficina"), logs = dir =
 }
 const subeSobra = (huella, ult, ahora = Date.now()) => !!ult.huella && huella === ult.huella && ahora - ult.t < 60 * MIN;
 const ultSube = { huella: "", t: 0 };
+// v680 (27/11: un Claude nuevo en el portátil empezó sin contexto; handoffs\ no viaja): CONTEXTO-TRABAJO.md se rehace como mucho
+// cada 10 min en los dos equipos, en un proceso aparte (herramientas/contexto-trabajo.js; la vuelta no lo espera). El equipo con el
+// turno lo rehace justo antes de mirar si sube el estado, así la subida lleva el último (estado-oficina.js: contexto--<equipo>.md).
+const CONTEXTO_JS = path.join(__dirname, "..", "herramientas", "contexto-trabajo.js");
+let ctxT = 0, ctxEnCurso = null;
+function quizaContexto(ahora = Date.now()) {
+  if (PRUEBAS || process.env.OFICINA_TURNO_REPO) return Promise.resolve();
+  if (ctxEnCurso) return ctxEnCurso;
+  if (ahora - ctxT < 10 * MIN) return Promise.resolve();
+  ctxT = ahora;
+  ctxEnCurso = Promise.resolve().then(() => run(process.execPath, [CONTEXTO_JS], { timeout: 60e3 })).catch(() => {}).finally(() => { ctxEnCurso = null; });
+  return ctxEnCurso;
+}
 function quizaSubirEstado(ya) {
   if (!EQUIPO || !turno.mio) return;
   if (subeEnCurso) { if (ya) subePend = true; return; }
   if (!ya && Date.now() - subeT < 10 * MIN) return;
   subeT = Date.now(); subeEnCurso = true;   // v640: la huella, en asíncrono (subeEnCurso ya cubre mientras se calcula)
-  huellaEstadoAsync().then((h) => { if (!ya && subeSobra(h, ultSube)) return;
+  quizaContexto().then(() => huellaEstadoAsync()).then((h) => { if (!ya && subeSobra(h, ultSube)) return;
     return estadoOficina("sube").then((r) => { if (r && r.ok && /^(subido|sin cambios)/m.test(r.out || "")) Object.assign(ultSube, { huella: h, t: Date.now() }); }); })
     .catch(() => {}).finally(() => { subeEnCurso = false; if (subePend) { subePend = false; setTimeout(() => quizaSubirEstado(true), 2000); } });
 }
 let turnoEnCurso = false;
 const tocaTurno = () => { if (turnoEnCurso) return; turnoEnCurso = true; leerTurno().catch(() => {}).finally(() => { turnoEnCurso = false; }); };
-alAbrir(() => { tocaTurno(); setInterval(tocaTurno, MIN); setInterval(() => quizaSubirEstado(false), MIN); });
+alAbrir(() => { tocaTurno(); setInterval(tocaTurno, MIN); setInterval(() => { quizaContexto(); quizaSubirEstado(false); }, MIN); });
 
 let tokenCache = { t: 0, v: null };
 function tokenHumano() {
@@ -4250,6 +4432,12 @@ function apuntes(req, res) {
   } catch (e) { fin(500, { ok: false, error: "error guardando" }); } });
 }
 
+// ---------- v656: adjuntos (oficina/adjuntos.js) ----------
+// Pegar, arrastrar o 📎 en la caja de escribir: el fichero se queda en ~/.canal-logs/adjuntos/AAAA-MM-DD/ (nada sale a terceros). Mismas
+// defensas que /api/apuntes (Host, Origin y Sec-Fetch-Site; la clave del arranque va en X-Oficina-Clave porque el cuerpo es el fichero).
+const ADJ = require("./adjuntos.js"), ADJ_DIR = path.join(LOGS, "adjuntos");
+function adjuntoRuta(req, res) { return ADJ.ruta(req, res, { dir: ADJ_DIR, clave: CLAVE, postLocal, conTurno, sinTurno, anota }); }
+
 // ---------- v631: «💬 Feedback» (oficina/feedback.js) ----------
 // Lo de quien usa la oficina, en ~/.oficina/feedback/; «Enviar» lo sube a feedback/<autor> en el remoto del repo de la instalación
 // (OFICINA_REPO; OFICINA_FEEDBACK_REPO lo cambia). Mismas defensas que /api/apuntes, sin turno. o: para las pruebas.
@@ -4274,31 +4462,38 @@ function enviar(req, res) {
     // v641 (auditoría 25/11, punto 5): «Cámbialo…» con un texto que solo aprueba («enviaselo», «tal cual») es un OK: sale como «ok, …»
     // (Coo leía «cámbialo» y volvía a pedir el OK). Con un cambio de verdad, tal cual.
     const texto = require(path.join(__dirname, "..", "herramientas", "regla-ok.js")).okDeCambialo(escrito) || escrito;
-    if (!texto || texto.length > 3000) return fin(400, { ok: false, error: "texto vacío o demasiado largo" });
+    // v656: adjuntos (ids de /api/adjunto): con alguno, el texto puede ir vacío
+    const ra = ADJ.resuelve(j.adjuntos, ADJ_DIR); if (ra.error) return fin(400, { ok: false, error: ra.error });
+    const adjs = ra.adjs;
+    if ((!texto && !adjs.length) || texto.length > 3000) return fin(400, { ok: false, error: "texto vacío o demasiado largo" });
     if (!(estado.hilos || []).some((h) => h.ts === hilo)) return fin(400, { ok: false, error: "hilo desconocido" });
     const tok = tokenHumano();
     if (!tok) return fin(409, { ok: false, error: "falta el token en ~/.config/oficina-slack.env" });
-    const t = texto.replace(/(^|[\s(])@(coo)\b/gi, (_, a, n) => `${a}<@${MENC[n.toLowerCase()]}>`);
+    // v656: a Slack solo «📎 nombre (adjunto local)» de cada adjunto, nunca el fichero ni su ruta
+    const t = [texto.replace(/(^|[\s(])@(coo)\b/gi, (_, a, n) => `${a}<@${MENC[n.toLowerCase()]}>`), ADJ.textoSlack(adjs)].filter(Boolean).join("\n");
     try {
       const k = await slackPost({ channel: CH, thread_ts: hilo, text: t }, tok);
       anota(`hilo ${hilo} ${k.ok ? "ok " + k.ts : "error " + k.error} (${texto.length} car.)`);
       if (!k.ok) return fin(502, { ok: false, error: "Slack: " + k.error });
       cacheReplies.delete(hilo); setTimeout(tic, 1500);
       let despierta = [];
-      if (esCortesia(texto)) {   // v99: solo un agradecimiento: se publica, pero no se despierta a nadie
+      // v656: lo que reciben las IAs de este PC: el texto y, con adjuntos, sus rutas (y los fotogramas de cada vídeo, que se esperan aquí)
+      const paraIA = adjs.length ? texto + await ADJ.textoIA(adjs) : texto;
+      if (adjs.length) anota(`hilo ${hilo} con ${adjs.length} adjunto(s) local(es): ${adjs.map((a) => a.id).join(", ")}`);
+      if (!adjs.length && esCortesia(texto)) {   // v99: solo un agradecimiento: se publica, pero no se despierta a nadie
         fin(200, { ok: true, url: enlace(k.ts, hilo), despierta: [], aviso: "Era un agradecimiento: no he despertado a nadie." });
         [1500, 11000].forEach((ms) => setTimeout(() => { tic(true).catch(() => {}); }, ms));
         return;
       }
       if (/@coo\b/i.test(texto)) {
         const sc = path.join(HOME, ".claude", "relevo", "herramientas", "avisar-coo.sh");
-        if (lanzaScript([sc, CH, hilo, "Humano", k.ts, ["Claude", "Cursor"].filter((n) => new RegExp(`@${n}\\b`, "i").test(texto)).join(",")], `hilo ${hilo} aviso a Coo`, { hilo, ia: "Coo" })) { despierta.push("Coo"); marcaArranque(hilo, "Coo"); }
+        if (lanzaScript([sc, CH, hilo, "Humano", k.ts, ["Claude", "Cursor"].filter((n) => new RegExp(`@${n}\\b`, "i").test(texto)).join(","), ...(adjs.length ? [ADJ.rutasCoo(adjs)] : [])], `hilo ${hilo} aviso a Coo`, { hilo, ia: "Coo" })) { despierta.push("Coo"); marcaArranque(hilo, "Coo"); }   // v157: «varias» → Coo da la única respuesta
       }
       let aviso = "";
       if (!/@claude\b/i.test(texto) && esOkHumano(texto)) {
         const hh = (estado.hilos || []).find((x) => x.ts === hilo), ultIA = hh && (hh.msgs || []).filter((m) => m.quien !== "Humano").pop();
         if (okParaClaude(ultIA)) {
-          lanzarClaudeComoHumano(`${texto}\n(Es el OK de Humano a lo que propuso ${ultIA.quien} en este hilo: «${String(ultIA.texto).replace(/\s+/g, " ").slice(0, 400)}». Lo haces tú, Claude.)`, k.ts, hilo, { escritura: true });
+          lanzarClaudeComoHumano(`${paraIA}\n(Es el OK de Humano a lo que propuso ${ultIA.quien} en este hilo: «${String(ultIA.texto).replace(/\s+/g, " ").slice(0, 400)}». Lo haces tú, Claude.)`, k.ts, hilo, { escritura: true });
           despierta.push("Claude"); anota(`hilo ${hilo} OK de Humano a Coo pasado a Claude ${k.ts}`);
           aviso = avisoOkEscritura(texto, "✍️ Tu OK le llega también a Claude, que es quien lo hace.");   // v598
         }
@@ -4308,23 +4503,23 @@ function enviar(req, res) {
         const esOk = esOkHumano(texto) || j.ok_escritura === true;
         const pideCodigo = /\b(rama|fix|arregl\w*|aplica\w*|implementa\w*|commits?|s[uú]bel[ao]s?|programa\w*)\b/i.test(texto);
         if (esOk && /@claude\b/i.test(texto) && /(^|[^a-z])PRs?([^a-z]|$)|pull ?request/i.test(texto) && !pideCodigo) {
-          lanzarClaudeComoHumano(texto, k.ts, hilo, { solo_pr: true }); despierta.push("Claude");
+          lanzarClaudeComoHumano(paraIA, k.ts, hilo, { solo_pr: true }); despierta.push("Claude");
           aviso = "OK para abrir la PR: Claude la abre.";
         }
         // v135: lo mismo para que Claude conteste por privado (solo responder-privado.sh, nada de orgs)
         else if (esOk && /@claude\b/i.test(texto) && PRIV.test(texto)) {
-          lanzarClaudeComoHumano(texto, k.ts, hilo, { solo_priv: true }); despierta.push("Claude");
+          lanzarClaudeComoHumano(paraIA, k.ts, hilo, { solo_priv: true }); despierta.push("Claude");
           aviso = "OK para contestar por privado: Claude lo envía.";
         }
         else if (esOk && /@claude\b/i.test(texto)) {
-          lanzarClaudeComoHumano(texto, k.ts, hilo, { escritura: true }); despierta.push("Claude");
+          lanzarClaudeComoHumano(paraIA, k.ts, hilo, { escritura: true }); despierta.push("Claude");
           anota(`hilo ${hilo} OK de Humano desde la oficina ${k.ts}`);
           aviso = avisoOkEscritura(texto);   // v598
-          if (/@cursor\b/i.test(texto)) { lanzarCursorComoHumano(texto, k.ts, hilo); despierta.push("Cursor"); }
+          if (/@cursor\b/i.test(texto)) { lanzarCursorComoHumano(paraIA, k.ts, hilo); despierta.push("Cursor"); }
         }
         else {
-          if (/@claude\b/i.test(texto)) { lanzarClaudeComoHumano(texto, k.ts, hilo); despierta.push("Claude"); }
-          if (/@cursor\b/i.test(texto)) { lanzarCursorComoHumano(texto, k.ts, hilo); despierta.push("Cursor"); }
+          if (/@claude\b/i.test(texto)) { lanzarClaudeComoHumano(paraIA, k.ts, hilo); despierta.push("Claude"); }
+          if (/@cursor\b/i.test(texto)) { lanzarCursorComoHumano(paraIA, k.ts, hilo); despierta.push("Cursor"); }
         }
       }
       fin(200, { ok: true, url: enlace(k.ts, hilo), despierta, aviso });
@@ -4394,7 +4589,7 @@ const relevoDeps = {
     anota(`relevo automático: tema nuevo «${titulo}» ${k.ok ? "ok " + k.ts : "error " + k.error}`);
     if (!k.ok) return { ok: false, error: "Slack: " + k.error };
     const url = enlace(k.ts, k.ts);
-    try { await slackPost({ channel: CH, thread_ts: viejo, text: `🧵 Sigue en «${limpia(titulo)}»: ${url}` }, tok); } catch (e) {}
+    try { await slackPost({ channel: CH, thread_ts: viejo, text: ENC.conPrefijo(`🧵 Sigue en «${limpia(titulo)}»: ${url}`) }, cfg().SLACK_BOT_TOKEN || tok); } catch (e) {}   // v661: no con el nombre de Humano
     [1500, 11000].forEach((ms) => setTimeout(() => { tic(true).catch(() => {}); }, ms));
     return { ok: true, ts: k.ts, url };
   },
@@ -4776,6 +4971,7 @@ const servidor = PRUEBAS ? null : http.createServer((req, res) => {
   if (req.method === "POST" && req.url === "/api/abrir") return abrirRuta(req, res);
   if (req.method === "POST" && req.url === "/api/privado") return responderPrivado(req, res);
   if (req.method === "POST" && req.url === "/api/enviar") return enviar(req, res);
+  if (req.url.split("?")[0] === "/api/adjunto") return adjuntoRuta(req, res);   // v656: imágenes y vídeos, en local
   if (req.method === "POST" && req.url === "/api/tema") return crearTema(req, res);
   if (req.url.split("?")[0] === "/api/turno") return turnoRuta(req, res);   // v634: «Atender desde aquí» desde la página
   if (req.url.split("?")[0] === "/api/apuntes") return apuntes(req, res);
@@ -4788,7 +4984,7 @@ const servidor = PRUEBAS ? null : http.createServer((req, res) => {
     if (!hostOk(req)) { res.writeHead(403); return res.end(); }
     // v186: alguien mira la oficina: vuelve al ritmo de 15 s y, si venía del ritmo lento, refresca ya
     const dormida = Date.now() - ultimaVista > 3 * MIN; ultimaVista = Date.now(); if (dormida) { tic(true).catch(() => {}); miraInforme(); }
-    const ver = fechaSinBloqueo(INDEX_HTML);   // v640: sin bloquear (lo mirado hace 2 s como mucho)
+    const ver = versionPagina();   // v660: todo public/. v640: sin bloquear (lo mirado hace 2 s como mucho)
     const c = cuerpoEstado(estado, ver, req.headers["accept-encoding"]);   // v505
     res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...(c.gzip ? { "Content-Encoding": "gzip", Vary: "Accept-Encoding" } : {}) });
     return res.end(c.buf);
@@ -4836,6 +5032,6 @@ if (servidor) servidor.on("error", (e) => {
 if (servidor) { if (RELEVO) pideRelevo().then((ok) => { if (ok) relevoDado = Date.now(); abrePuerto(); }); else abrePuerto(); }
 
 // v159: para los tests de regresión (oficina/pruebas/correr.js)
-if (PRUEBAS) module.exports = { relevoAutoTic, verRelevoReg: () => relevoReg, feedbackRuta, leeMovil, esMovil, hostOk, origenOk, postLocal, setMovil: (m) => { MOVIL = m; }, encargoComoHumano, encargoCursorComoHumano, avisoOkEscritura, ganchosEstreno, aplazoEstreno, cuentaIAs, clasificaIA, iasVivas, actualizarRuta, errores, claveOficina: CLAVE, puertoOficina: PORT, DUENOS, lectorSinBloqueo, escribeSinBloquear, vueltaSinBloqueo, vigilanciaAhora, marcaHumano, apuntesVuelta, LECTOR_VUELTA, limpiaErr, cuerpoRelevo, heredaRelevo, verCodigo: () => codigo, UPD, upd, relevo, estadoUpdate, motivoArranque, estrena, repasaCodigo, verEstado: () => estado, diarioOtro, diarioHttp, informeHttp, limpiaTitulo, apuntesLimpios, leeApuntes, tituloHilo, temaDe, CANALES, REPO, horasTrabajo, enHorario, sumaHorasTrabajo, proximo805, leeOps, entreIAs, vivasEntre, cuentaCanalDia, canalHoy, ponAlDia, run, esGitRed, gitRed, analizar, bloquesDeTexto, horaBloque, opcionesDe, botonesDe, esTrabajo, gastoSesiones, setConsumo: (c) => { consumo = c; }, conTurno, sinTurno, setTurno: (t) => { turno = t; }, asuntoClaves, temasDesde, leerSemana, raices: () => raicesSemana, relanzaPendientes, sinRelanzados: () => { relanzados = []; }, lineas, rotaLogs, jiraVigia, cambioOficina, DEP_OFICINA, DEP_ESCUCHA, leerConsumo, verConsumo: () => consumo, anotados, prVigia, prCada, prs: () => prEstado, slackPost, cfg, jiraCred, huellaEstado, subeSobra, FICH_ESTADO, huellaEstadoAsync, gastoSesionesAsync, cursorApagado, grokApagado, fechaSinBloqueo, existeSinBloqueo, INDEX_HTML, miraInforme, quizaSubirEstado, fetchConTope, authClaude, estadoEscucha, vigilaEscucha, latidosDe, ordenLatido, turnoHuerfano, notaLatido, desdeTurno, leerTurno, verTurno: () => turno, turnoRuta, turnoAuto, decideTurnoAuto, enFranjaAuto, horarioAuto, HORARIO_AUTO, pasaTurno, escuchaVivaAqui, esperaDeFrase, iasNombradas, sinRegistroDe, turnosDe, cerrojoAuto, verErrores: () => ({ ...errores }), sinLatido: () => { latidoT = 0; }, vigiaParado, parseProcesos, hacenFaltaProcesos, miraWorktrees, avisoSucio, sesionesPorHilo, noEnviadas, claudesColgados, transcriptDe, miraCodigo, avisoCodigo, ritmoDe, leerLogs, leerSlack, leerGit, leerProcesos, etiquetaDe, okParaClaude, esOkHumano, esCortesia, llanoS, llevarDe, quePasaDe, borradorDe, borradorCitado, chatDe, verViejos: () => slackViejos, tareaManual, hastaCuando, RETENIDO_TUYO, seguridadProd, SEG_PROD_ENTORNO, SEG_PROD_ACCION, AVISO_SEG_PROD, porEntregarDe, setOrgs: (xs) => { orgsAqui = new Set(xs); }, llevaASlack, resumenRendimiento, anotaRetraso, sinEstrenarAhora, cuerpoEstado, marcaArranque, marcaFin, enMovimiento, guionRelanzar, relacionadosDe, escribeRelacionados, quizaInforme, gastoSesionesCada, avisoGit, precargaLogs, sueltaPrecarga, lineasAsync, notaLento, vigilaFsSync, refrescaConfig, pideRefresco, avisaOyentes, verArrancando: () => arrancando,
+if (PRUEBAS) module.exports = { auditaToca, quienDe: (m) => quien(m), esPrueba, sinPruebas, relevoAutoTic, verRelevoReg: () => relevoReg, feedbackRuta, leeMovil, esMovil, hostOk, origenOk, postLocal, setMovil: (m) => { MOVIL = m; }, encargoComoHumano, encargoCursorComoHumano, avisoOkEscritura, ganchosEstreno, aplazoEstreno, cuentaIAs, clasificaIA, iasVivas, actualizarRuta, errores, claveOficina: CLAVE, puertoOficina: PORT, DUENOS, lectorSinBloqueo, escribeSinBloquear, vueltaSinBloqueo, vigilanciaAhora, marcaHumano, apuntesVuelta, LECTOR_VUELTA, limpiaErr, cuerpoRelevo, heredaRelevo, verCodigo: () => codigo, UPD, upd, relevo, estadoUpdate, motivoArranque, estrena, repasaCodigo, verEstado: () => estado, diarioOtro, diarioHttp, informeHttp, limpiaTitulo, apuntesLimpios, leeApuntes, tituloHilo, temaDe, CANALES, REPO, horasTrabajo, enHorario, sumaHorasTrabajo, proximo805, leeOps, entreIAs, vivasEntre, cuentaCanalDia, canalHoy, ponAlDia, run, esGitRed, gitRed, analizar, bloquesDeTexto, horaBloque, opcionesDe, botonesDe, esTrabajo, gastoSesiones, setConsumo: (c) => { consumo = c; }, conTurno, sinTurno, setTurno: (t) => { turno = t; }, asuntoClaves, temasDesde, leerSemana, raices: () => raicesSemana, relanzaPendientes, sinRelanzados: () => { relanzados = []; }, lineas, rotaLogs, jiraVigia, cambioOficina, DEP_OFICINA, DEP_ESCUCHA, leerConsumo, verConsumo: () => consumo, anotados, prVigia, prCada, prs: () => prEstado, slackPost, cfg, jiraCred, huellaEstado, subeSobra, FICH_ESTADO, huellaEstadoAsync, gastoSesionesAsync, cursorApagado, grokApagado, fechaSinBloqueo, versionPagina, existeSinBloqueo, INDEX_HTML, miraInforme, quizaSubirEstado, fetchConTope, authClaude, estadoEscucha, vigilaEscucha, latidosDe, ordenLatido, turnoHuerfano, notaLatido, desdeTurno, leerTurno, verTurno: () => turno, turnoRuta, turnoAuto, decideTurnoAuto, enFranjaAuto, horarioAuto, HORARIO_AUTO, pasaTurno, escuchaVivaAqui, esperaDeFrase, iasNombradas, sinRegistroDe, turnosDe, cerrojoAuto, verErrores: () => ({ ...errores }), sinLatido: () => { latidoT = 0; }, vigiaParado, parseProcesos, hacenFaltaProcesos, miraWorktrees, avisoSucio, sesionesPorHilo, noEnviadas, claudesColgados, transcriptDe, miraCodigo, avisoCodigo, ritmoDe, leerLogs, leerSlack, leerGit, leerProcesos, etiquetaDe, okParaClaude, esOkHumano, esCortesia, llanoS, llevarDe, quePasaDe, borradorDe, borradorCitado, chatDe, verViejos: () => slackViejos, tareaManual, hastaCuando, RETENIDO_TUYO, seguridadProd, SEG_PROD_ENTORNO, SEG_PROD_ACCION, AVISO_SEG_PROD, porEntregarDe, setOrgs: (xs) => { orgsAqui = new Set(xs); }, llevaASlack, resumenRendimiento, anotaRetraso, sinEstrenarAhora, cuerpoEstado, marcaArranque, marcaFin, enMovimiento, guionRelanzar, relacionadosDe, escribeRelacionados, quizaInforme, gastoSesionesCada, avisoGit, precargaLogs, sueltaPrecarga, lineasAsync, notaLento, vigilaFsSync, refrescaConfig, pideRefresco, avisaOyentes, verArrancando: () => arrancando,
   leeRed, leeFuente, ESPERA_FUENTE, notaPaso, resumenFuentes, trasExcepcion, tic, leerCursor, slack, setRefrescar: (f) => { refrescarDe = f; ultimoRefresco = 0; corriendo = false; },
   COORD, leeDelegados, leeJuntados, leeEnEllo, mandaEnEllo, enElloRuta, HOSTS, apuntaDelegado, coordinadores, delegarRuta, juntarRuta, trasCursor, cursorApagado, quizaCalendario, sinCalendario: () => { calT = 0; calEnCurso = false; reuniones = null; delete errores.calendario; }, verReuniones: () => reuniones, CLAVE, TEXTO_EN_ELLO, setPR: (o) => { prEstado = o || {}; }, setCorteTitulo1: (t) => { corteTitulo1 = t === null ? ARRANQUE_TIT1 : t; }, setJira: (o) => { jiraContestados = o; }, setJiraCreadas: (o) => { jiraCreadas = o; } };

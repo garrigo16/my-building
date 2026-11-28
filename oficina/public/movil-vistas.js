@@ -15,7 +15,15 @@
 (function(){
 "use strict";
 const r=document.documentElement, M=window.oficinaMovil;
-if(!M||!/^[abc]$/.test(M.modo)||window.mvVistas) return;
+// v664 (26/11, Humano: «yo lo que quería era solo el refugio y luego un menú funcional, con el resto de cosas que pudiera mirarlo como
+// la versión móvil, pero en pc»). En el PC (vista clásica, sin pantalla táctil) este mismo fichero pone, sobre el Refugio a toda la
+// ventana de v659 (body.rv-solo, refugio-vivo.js), un botón «Menú» con texto abajo a la izquierda (en vez del icono #rv-ver, que sigue
+// existiendo y es el que pliega o despliega la página de antes). «Menú» abre «Lo demás» del móvil (Te toca, Actualizar, Fijados,
+// Trabajando, Esperando, Cerrados hoy, las IAs y «La oficina entera») en un panel a la izquierda, con el Refugio a la vista; se cierra
+// con «Cerrar», con Esc o con F, y se recuerda abierto o cerrado en este navegador. F con solo el Refugio abre o cierra el menú (con lo
+// demás a la vista, F sigue siendo la pantalla completa del Refugio). Lo urgente de PROD sigue poniendo el punto, ahora en «Menú».
+const PC=!!(M&&M.modo==="clasico"&&!M.esMovil);
+if(!M||!(PC||/^[abc]$/.test(M.modo))||window.mvVistas) return;
 const V=M.modo, $=s=>document.querySelector(s), NOMBRE={a:"A · Burbuja",b:"B · Cinta",c:"C · Faros"};
 const escH=s=>(typeof esc==="function"?esc:(x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))))(s);
 const limpia=s=>String(s||"").replace(/^[\p{Extended_Pictographic}️\s]+/u,"").replace(/\*([^*\n]+)\*/g,"$1").trim();
@@ -151,6 +159,26 @@ html.mv-c.apaisado body.abierto #panel{transform:none}
 html.mv-c.apaisado.teclado body #panel{width:100%;border-radius:0;grid-template-columns:minmax(0,1fr) minmax(300px,52%)}
 @media (prefers-reduced-motion:reduce){.mv-hoja,.mv-pagina{animation:none}#mv-cargando{transition:none}}
 </style>`);
+/* v664: el menú del PC (solo con PC: el móvil no cambia) */
+if(PC) document.head.insertAdjacentHTML("beforeend",`<style id="menu-pc">
+#mv-pc-menu{position:fixed;z-index:17;left:14px;bottom:14px;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 18px 0 12px;border:1px solid rgba(255,255,255,.14);border-radius:12px;background:rgba(20,19,17,.82);color:#f1e9dc!important;font-weight:700;font-size:15px;box-shadow:0 6px 18px -6px rgba(0,0,0,.6);backdrop-filter:blur(6px)}
+#mv-pc-menu:hover{background:rgba(32,30,27,.92)}
+#mv-pc-menu:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#mv-pc-menu .mv-i{width:20px;height:20px}
+#mv-pc-menu kbd{margin-left:2px;padding:1px 6px;border:1px solid rgba(255,255,255,.25);border-radius:5px;font:600 11.5px var(--fuente,system-ui);color:#cdbfa9;background:none}
+#mv-pc-menu .mv-pc-urge{position:absolute;top:-4px;right:-4px;width:12px;height:12px;border-radius:50%;background:#f97316;box-shadow:0 0 0 2px #141311}
+#rv-ver{display:none!important}   /* (el icono de v659 sigue en la página y es el que pliega o despliega; se ve «Menú» o «Volver al Refugio») */
+#mv-demas.pc{left:0;right:auto;top:0;height:100dvh;width:min(440px,calc(100vw - 32px));border-right:1px solid var(--line);box-shadow:12px 0 40px -12px rgba(0,0,0,.55);animation-name:mv-entra-izq}
+@keyframes mv-entra-izq{from{transform:translateX(-30%);opacity:.3}}
+#mv-demas.pc .mv-pag-cab{padding:8px 10px 8px 20px;min-height:58px}
+#mv-demas.pc .mv-pag-cab h2{font-size:19px}
+.mv-pc-cerrar{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel-2);font-weight:650}
+.mv-pc-cerrar .mv-i{width:18px;height:18px}
+.mv-pc-cerrar kbd{font:600 11px var(--fuente,system-ui);color:var(--muted)}
+#mv-volver.pc{left:14px;bottom:14px;transform:none;z-index:17;min-height:44px}
+#mv-demas.pc .mv-fila{min-height:52px;cursor:pointer}
+#mv-demas.pc .mv-fila:hover{background:var(--panel-2)}
+</style>`);
 /* v633: el CHAT de la A (el hilo abierto) sin apretar. Humano (25/11): «el chat aún un poco apretado»; en sus capturas la
    conversación quedaba en ~2 líneas entre la cabecera (título + Fijar/Slack/✕ + «Gestionar el tema») y la tarjeta de acción.
    - cabecera de UNA línea: título cortado, 📌 ↗ ⋯ (Gestionar) ✕ como iconos de 44 px; se pliega al subir por la conversación;
@@ -170,18 +198,22 @@ html.mv-a body #panel #p-fijar,html.mv-a body #panel #p-slack{width:44px;min-wid
 html.mv-a body #panel #p-fijar::before{content:"📌";font-size:18px;line-height:1}
 html.mv-a body #panel #p-fijar:not(.sec)::before{filter:grayscale(1);opacity:.7}
 html.mv-a body #panel #p-slack::before{content:"↗";font-size:20px;font-weight:700;line-height:1;color:var(--ink-2)}
-html.mv-a body #panel #p-slack{margin-right:44px}
 html.mv-a body #panel .p-cab .cerrar{width:44px;height:44px;min-width:44px;font-size:26px}
-html.mv-a body #panel>#p-mas{position:static;border-bottom:0}
-html.mv-a body #panel>#p-mas>summary{position:absolute;z-index:2;top:calc(var(--mv-top) + 4px);right:48px;width:44px;height:44px;min-height:44px;padding:0;justify-content:center;font-size:0;border-radius:12px}
-html.mv-a body #panel>#p-mas>summary::before{content:"⋯";font-size:22px;font-weight:700;transform:none;color:var(--ink-2)}
-html.mv-a body #panel>#p-mas[open]>summary{background:var(--panel-2)}
-html.mv-a body #panel>#p-mas:has(.p-mas-aviso)>summary::after{content:"";position:absolute;right:8px;top:9px;width:9px;height:9px;border-radius:50%;background:var(--espera)}
-html.mv-a body #panel>#p-mas[open]{max-height:45%;overflow:auto;border-bottom:1px solid var(--line)}
-html.mv-a body #panel>#p-otros{padding:4px 10px!important;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;background:var(--panel-2)!important}
-html.mv-a body #panel>#p-otros>*{flex:none}
-html.mv-a body #panel>#p-otros>b{width:auto!important;align-self:center}
-html.mv-a body #panel.mv-plegada>:is(.p-cab,#p-otros,#p-mas){display:none}
+html.mv-a body #panel .p-cab{flex-wrap:nowrap}
+html.mv-a body #panel .p-cab h3{flex:1 1 0;display:block;-webkit-line-clamp:unset}
+html.mv-a body #panel #p-mas-btn{width:44px;min-width:44px;height:44px;min-height:44px;padding:0;border:0;background:none;box-shadow:none;justify-content:center;border-radius:12px}
+html.mv-a body #panel #p-mas-btn .pm-i{font-size:22px;color:var(--ink-2)}
+html.mv-a body #panel #p-mas-btn .pm-t{display:none}
+html.mv-a body #panel #p-mas-btn[aria-expanded="true"]{background:var(--panel-2)}
+html.mv-a body #panel>#p-mas{right:8px;width:calc(100% - 16px);max-height:calc(100% - var(--mas-top,60px) - 16px)}
+html.mv-a body #panel>#p-mas :is(button,a.btn,summary:not(#p-mas>summary)){min-height:44px}
+html.mv-a body #panel>#p-mas>#p-otros{padding:10px 12px!important;border:0!important;background:none!important;flex-wrap:wrap!important;gap:6px!important}
+html.mv-a body #panel>#p-mas>#p-otros>b{flex-basis:100%;width:auto!important;font-size:var(--t-xs);color:var(--muted)}
+html.mv-a body #panel #p-sig{gap:6px;min-height:52px;padding:4px 6px 4px 10px}
+html.mv-a body #panel #p-sig .sig-hace{display:none}
+html.mv-a body #panel #p-sig .sig-t{font-size:14.5px}
+html.mv-a body #panel #p-sig .sig-b{min-height:44px;padding:0 12px}
+html.mv-a body #panel.mv-plegada>:is(.p-cab,#p-otros,#p-mas,#p-sig){display:none}
 html.mv-a body #panel.mv-plegada>.p-msgs{padding-top:calc(var(--mv-top) + 8px)}
 html.mv-a body #panel>.p-msgs{padding:8px 4px 10px;gap:8px;min-height:0;overflow-x:hidden}
 html.mv-a body #panel .msg{max-width:100%;padding:9px 10px;border-radius:14px 14px 14px 4px}
@@ -189,19 +221,23 @@ html.mv-a body #panel .msg.Humano{max-width:calc(100% - 20px);margin-left:auto;b
 html.mv-a body #panel .msg .q{font-size:12.5px}
 html.mv-a body #panel .msg .c{font-size:16px;line-height:1.5}
 html.mv-a body #panel .resumen-hilo{padding:8px 10px}
-html.mv-a body #panel>.p-resp{flex:none;max-height:50%;overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:6px;row-gap:6px;align-items:end;padding:6px 6px calc(6px + var(--mv-bot))}
+html.mv-a body #panel>.p-resp{flex:none;max-height:50%;overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-auto-flow:row dense;column-gap:6px;row-gap:6px;align-items:end;padding:6px 6px calc(6px + var(--mv-bot))}
 html.mv-a body #panel>.p-resp>*{grid-column:1/-1;min-width:0}
 html.mv-a body #panel>.p-resp>#p-plantillas,html.mv-a body #panel>.p-resp>.para,html.mv-a body #panel>.p-resp>.bots{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:0}
 html.mv-a body #panel>.p-resp>div.para .para-nota{flex-basis:auto;white-space:nowrap}
-html.mv-a body #panel>.p-resp>textarea{grid-column:1;order:1;min-height:48px;height:48px;max-height:30vh;font-size:16px;line-height:1.4;padding:11px 12px;resize:none;field-sizing:content}
-html.mv-a body #panel>.p-resp>.fila2{grid-column:2;order:1;flex-direction:column;align-items:stretch;gap:2px}
+html.mv-a body #panel>.p-resp>textarea{grid-column:1/3;order:1;min-height:48px;height:48px;max-height:30vh;font-size:16px;line-height:1.4;padding:11px 12px;resize:none;field-sizing:content}
+html.mv-a body #panel>.p-resp>.fila2{grid-column:3;order:1;flex-direction:column;align-items:stretch;gap:2px}
 html.mv-a body #panel>.p-resp>.fila2 #p-enviar{min-height:48px;padding:0 14px;white-space:nowrap}
 html.mv-a body #panel>.p-resp>.fila2 .aviso{display:none}
-html.mv-a body #panel>.p-resp>.para{order:2}
+html.mv-a body #panel>.p-resp>.para{grid-column:2/-1;order:2}
+html.mv-a body #panel>.p-resp>#p-plantillas{grid-column:1;order:2;overflow:visible}
+html.mv-a body #panel>.p-resp>.para .para-et{display:none}
+html.mv-a body #panel #p-plantillas .pl-lista{position:fixed;left:8px;right:8px;bottom:calc(var(--mv-bot,0px) + 120px);width:auto;min-width:0;max-width:none;max-height:50vh}
+html.mv-a body #panel #p-plantillas .pl-menu>summary{min-height:44px}
 html.mv-a body #panel>.p-resp>.res{order:4}
 html.mv-a body #panel>.p-resp .pl-chip .mu-op,html.mv-a body #panel>.p-resp .pl-chip .pl-x,html.mv-a body #panel>.p-resp .para button{min-height:44px}
 html.mv-a.teclado body #panel>.p-resp>:is(#p-plantillas,.bots:not(:has(.dec-j))){display:none}
-html.mv-a.teclado body #panel>:is(#p-otros,#p-mas){display:none}
+html.mv-a.teclado body #panel>:is(#p-otros,#p-mas,#p-sig){display:none}
 /* la tarjeta de acción, en una línea: la pregunta (cortada; tocarla despliega) y sus botones */
 html.mv-a body #panel:not(.mv-dec-abierta) #p-bots .dec-j:not(:has(.chat-borr,.correo,.dec-borr)){display:flex;flex-wrap:nowrap;align-items:center;gap:6px;margin:0;padding:6px 6px 6px 10px;overflow-x:auto;scrollbar-width:none}
 html.mv-a body #panel:not(.mv-dec-abierta) #p-bots .dec-j:not(:has(.chat-borr,.correo,.dec-borr))>:not(.dec-t,.dec-fila,.dec-o){display:none}
@@ -217,13 +253,11 @@ html.mv-a body #panel>.p-resp>.p-escribir{min-height:44px;padding:0 6px}
 /* horizontal: la conversación a la izquierda (más ancha y con la misma letra) y la caja a la derecha, como en v625 */
 html.mv-a.apaisado body #panel{grid-template-columns:minmax(0,1fr) minmax(290px,40%)}
 html.mv-a.apaisado body #panel>.p-cab{min-height:48px;padding:max(var(--mv-top),2px) 4px 2px 14px}
-html.mv-a.apaisado body #panel>#p-mas>summary{top:max(var(--mv-top),2px)}
 html.mv-a.apaisado body #panel>.p-resp{display:flex;flex-direction:column;gap:6px;max-height:none;padding:6px 10px calc(6px + var(--mv-bot))}
 html.mv-a.apaisado body #panel>.p-resp>textarea{height:auto;min-height:72px}
 html.mv-a.apaisado body #panel>.p-resp>.fila2{flex-direction:row;align-items:center}
 html.mv-a.apaisado body #panel #p-fijar,html.mv-a.apaisado body #panel #p-slack{height:44px;min-height:44px}
 html.mv-a.apaisado body #panel :is(button,a.btn,summary){min-height:44px}
-html.mv-a.apaisado body #panel>#p-mas>summary{min-height:44px;padding:0}
 </style>`);
 
 /* ---------- datos: los de la página (J), sin pedir nada más ---------- */
@@ -252,9 +286,10 @@ function enfoca(ts,subir=0,lado=0,div=0){
 
 /* ---------- capas (ATRÁS las cierra de una en una: oficinaAtras) ---------- */
 const capa=document.createElement("div"); capa.id="mv"; document.body.appendChild(capa);
-capa.innerHTML=`<div id="mv-cargando">Abriendo el Refugio…</div><div class="mv-velo" id="mv-velo" hidden></div><div id="mv-vista"></div>
-<section class="mv-pagina" id="mv-demas" aria-label="Lo demás" hidden><div class="mv-pag-cab"><button class="mv-ico" type="button" data-mv-cierra="mv-demas" aria-label="Volver al edificio">${I.atras}</button><h2>Lo demás</h2></div><div class="mv-pag-cuerpo" id="mv-demas-cuerpo"></div></section>
-<button type="button" id="mv-volver" hidden>${I.edif}<span>Volver al edificio</span></button>
+capa.innerHTML=`<div id="mv-cargando"${PC?" hidden":""}>Abriendo el Refugio…</div><div class="mv-velo" id="mv-velo" hidden></div><div id="mv-vista"></div>
+${PC?`<section class="mv-pagina pc" id="mv-demas" role="dialog" aria-label="Menú" hidden><div class="mv-pag-cab"><h2>Menú</h2><button class="mv-pc-cerrar" type="button" data-mv-cierra="mv-demas" aria-label="Cerrar el menú (Esc)">${I.cerrar}<span>Cerrar</span><kbd>Esc</kbd></button></div><div class="mv-pag-cuerpo" id="mv-demas-cuerpo"></div></section>`
+  :`<section class="mv-pagina" id="mv-demas" aria-label="Lo demás" hidden><div class="mv-pag-cab"><button class="mv-ico" type="button" data-mv-cierra="mv-demas" aria-label="Volver al edificio">${I.atras}</button><h2>Lo demás</h2></div><div class="mv-pag-cuerpo" id="mv-demas-cuerpo"></div></section>`}
+<button type="button" id="mv-volver"${PC?' class="pc"':""} hidden>${I.edif}<span>${PC?"Volver al Refugio":"Volver al edificio"}</span></button>
 <button type="button" id="mv-turno" data-atender-aqui hidden title="Coger el turno: contestar desde este equipo">Atender desde aquí</button>`;
 const hojas=[];   // las que se abren con velo
 function abreCapa(id,{velo=false}={}){ const el=document.getElementById(id); if(!el) return; el.hidden=false; if(velo){ hojas.push(id); $("#mv-velo").hidden=false; } }
@@ -267,9 +302,10 @@ $("#mv-velo").addEventListener("click",()=>{ const id=hojas[hojas.length-1]; if(
 
 /* ---------- abrir un tema: el panel de siempre (responder, OK, Fijar…) ---------- */
 let abrirBase=null, sel="";
-function abreHilo(ts){ if(!ts||!busca(ts)||!abrirBase) return; abrirBase(ts); }
+function abreHilo(ts){ if(!ts||!busca(ts)) return; const f=PC?window.abrir:abrirBase; if(typeof f==="function") f(ts); }   // (v664: en el PC, el abrir() de siempre, sin envolver)
 // tocar una sala o el despacho del edificio: el detalle de cada propuesta
 function envuelveAbrir(){
+  if(PC) return true;
   if(abrirBase||typeof window.abrir!=="function") return !!abrirBase;
   abrirBase=window.abrir;
   window.abrir=function(ts){
@@ -292,15 +328,16 @@ function pintaDemas(){
   const caida=document.body.classList.contains("oficina-caida");
   $("#mv-demas-cuerpo").innerHTML=
     (caida?`<div class="mv-grupo"><div class="mv-tarjeta"><p class="mv-vacio">⚠️ La oficina no contesta ahora mismo: lo que ves es lo último que llegó.</p></div></div>`:"")+
+    (PC?(()=>{ const t=toca(); return `<div class="mv-grupo" id="mv-pc-toca"><h3><span>Te toca</span><span>${t.length}</span></h3>${lista(t,"",h=>porque(h),"Nada te espera: las IAs se apañan solas.")}</div>`; })():"")+
     `<div class="mv-grupo"><div class="mv-tarjeta"><button class="mv-fila" type="button" data-abre-actualizar data-act-punto>${I.rec}<span class="mv-txt"><b>Actualizar la app</b><small>recargar o aplicar la versión nueva</small></span>${I.ir}</button></div></div>`+
     (fij.length?`<div class="mv-grupo"><h3><span>📌 Fijados</span><span>${fij.length}</span></h3>${lista(fij,"",h=>porque(h)||limpia(h.cajaPor))}</div>`:"")+
     `<div class="mv-grupo"><h3><span>Trabajando</span><span>${tra.length}</span></h3>${lista(tra,"tra",h=>limpia(h.cajaPor||h.motivo))}</div>`+
     `<div class="mv-grupo"><h3><span>Esperando a otros</span><span>${esp.length}</span></h3>${lista(esp,"esp",h=>h.esperaA&&h.esperaA.quien?"a "+h.esperaA.quien+" · "+haceT(h.esperaA.t):limpia(h.cajaPor||h.motivo))}</div>`+
     `<div class="mv-grupo"><h3><span>Cerrados hoy</span><span>${cer.length}</span></h3>${lista(cer,"cer",h=>limpia(h.cajaPor||h.motivo),"Ninguno todavía.")}</div>`+
     (ias?`<div class="mv-grupo"><h3><span>Las IAs</span></h3><div class="mv-tarjeta mv-ias">${ias}</div></div>`:"")+
-    `<div class="mv-grupo"><h3><span>Datos, Mi trabajo, Esta semana, coordinador…</span></h3><div class="mv-tarjeta"><button class="mv-fila" type="button" id="mv-entera">${I.pc}<span class="mv-txt"><b>La oficina entera</b><small>la vista de siempre; ATRÁS vuelve al edificio</small></span>${I.ir}</button></div></div>`+
-    `<div class="mv-grupo"><h3><span>Vista del móvil en este dispositivo</span></h3><div class="mv-tarjeta"><div class="mv-vistas" role="group" aria-label="Vista del móvil">${["a","b","c","clasico"].map(v=>`<button type="button" data-mv-vista="${v}" aria-pressed="${v===V}">${v==="clasico"?"Clásica":v.toUpperCase()}</button>`).join("")}</div></div>
-      <p class="mv-nota">Ahora: ${escH(NOMBRE[V])}. Se guarda solo en este dispositivo · <a href="/movil-propuestas">comparar las tres</a></p></div>`;
+    `<div class="mv-grupo"><h3><span>Datos, Mi trabajo, Esta semana, coordinador…</span></h3><div class="mv-tarjeta"><button class="mv-fila" type="button" id="mv-entera">${I.pc}<span class="mv-txt"><b>La oficina entera</b><small>${PC?"la página de antes, con todo; «Volver al Refugio» la cierra":"la vista de siempre; ATRÁS vuelve al edificio"}</small></span>${I.ir}</button></div></div>`+
+    (PC?"":`<div class="mv-grupo"><h3><span>Vista del móvil en este dispositivo</span></h3><div class="mv-tarjeta"><div class="mv-vistas" role="group" aria-label="Vista del móvil">${["a","b","c","clasico"].map(v=>`<button type="button" data-mv-vista="${v}" aria-pressed="${v===V}">${v==="clasico"?"Clásica":v.toUpperCase()}</button>`).join("")}</div></div>
+      <p class="mv-nota">Ahora: ${escH(NOMBRE[V])}. Se guarda solo en este dispositivo · <a href="/movil-propuestas">comparar las tres</a></p></div>`);
   try{ if(typeof pintaActualizar==="function"&&typeof J!=="undefined"&&J) pintaActualizar(J); }catch(e){}
 }
 function abreDemas(){ pintaDemas(); $("#mv-demas-cuerpo").scrollTop=0; abreCapa("mv-demas"); }
@@ -312,13 +349,17 @@ document.addEventListener("click",e=>{
   if(t.closest("#mv-volver")){ vuelveAlEdificio(); return; }
 });
 // «La oficina entera» un momento: fuera la vista del móvil (sin recargar), y ATRÁS o el botón vuelven al edificio
+// (v664, en el PC: el icono de v659, #rv-ver, despliega la página de antes y «Volver al Refugio» la vuelve a plegar)
+const soloRv=()=>document.body.classList.contains("rv-solo"), pulsaVer=()=>{ const b=document.getElementById("rv-ver"); if(b) b.click(); };
 function salAOficina(){
-  fuera=true; cierraCapa("mv-demas"); r.classList.remove("mv","mv-"+V);
+  if(PC){ cierraCapa("mv-demas"); if(soloRv()) pulsaVer(); scrollTo(0,0); return; }
+  fuera=true; cierraCapa("mv-demas"); r.classList.add("mv-fuera"); r.classList.remove("mv","mv-"+V);   // p0b: mv-fuera, para que v659 (solo el Refugio) no esconda la oficina entera
   const b=document.getElementById("rv-lleno"); if(b&&document.body.classList.contains("rv-lleno")) b.click();
   $("#mv-vista").hidden=true; $("#mv-volver").hidden=false; scrollTo(0,0);
 }
 function vuelveAlEdificio(){
-  if(!fuera) return; fuera=false; r.classList.add("mv","mv-"+V); $("#mv-volver").hidden=true; $("#mv-vista").hidden=false;
+  if(PC){ if(!soloRv()) pulsaVer(); return; }
+  if(!fuera) return; fuera=false; r.classList.remove("mv-fuera"); r.classList.add("mv","mv-"+V); $("#mv-volver").hidden=true; $("#mv-vista").hidden=false;
   if(typeof cerrar==="function"&&document.body.classList.contains("abierto")) cerrar();
   llena();
 }
@@ -388,22 +429,67 @@ if(V==="c"){
   new MutationObserver(()=>pinta()).observe(document.body,{attributes:true,attributeFilter:["class"]});   // (el faro del tema abierto, marcado)
 }
 
+/* ---------- v664: el menú del PC ---------- */
+let sincroniza=()=>{};
+if(PC){
+  vista.innerHTML=`<button type="button" id="mv-pc-menu" aria-controls="mv-demas" aria-expanded="false" title="Abrir el menú (F)">${I.menu}<span>Menú</span><kbd>F</kbd><i class="mv-pc-urge" hidden></i></button>`;
+  const btn=$("#mv-pc-menu"), urge=btn.querySelector(".mv-pc-urge"), CLAVE_MENU="oficina.menuPC";
+  const guarda=si=>{ try{ localStorage.setItem(CLAVE_MENU,si?"1":"0"); }catch(e){} };
+  const leeMenu=()=>{ try{ return localStorage.getItem(CLAVE_MENU)==="1"; }catch(e){ return false; } };
+  const abierto=()=>visible("mv-demas");
+  const encima=()=>document.body.classList.contains("abierto")||[...document.querySelectorAll(".modal-ov,#ayuda,#buscador,#munecos,#kgr,#act-hoja,#rv-ajustes")].some(m=>!m.hidden&&m.getClientRects().length);
+  const abreMenu=()=>{ if(btn.hidden) return; abreDemas(); guarda(true); sincroniza(); setTimeout(()=>{ const c=document.querySelector("#mv-demas .mv-pc-cerrar"); if(c) c.focus({preventScroll:true}); },30); };
+  const cierraMenu=()=>{ cierraCapa("mv-demas"); };
+  alCerrar["mv-demas"]=()=>{ guarda(false); sincroniza(); if(!btn.hidden) btn.focus({preventScroll:true}); };
+  btn.onclick=()=>abierto()?cierraMenu():abreMenu();
+  // «Menú» solo con el Refugio a toda la ventana (rv-solo); con la página de antes desplegada, «Volver al Refugio»; con el diseño Clásico o
+  // el modo TV (el icono de v659 escondido), nada
+  sincroniza=()=>{
+    const v=document.getElementById("rv-ver"), puede=!!(v&&!v.hidden)&&!document.body.classList.contains("tv"), solo=puede&&soloRv();
+    if(btn.hidden===solo) btn.hidden=!solo;
+    if(!solo&&abierto()) $("#mv-demas").hidden=true;   // (sin guardar: al volver al Refugio, como estaba)
+    const vo=$("#mv-volver"), ver=puede&&!soloRv(); if(vo.hidden===ver) vo.hidden=!ver;
+    btn.setAttribute("aria-expanded",String(abierto()));
+    const u=!!(v&&v.classList.contains("urge")); if(urge.hidden===u) urge.hidden=!u;
+    const txt=(abierto()?"Cerrar el menú":"Abrir el menú")+" (F)"+(u?" · hay algo urgente de PROD":""); if(btn.title!==txt){ btn.title=txt; btn.setAttribute("aria-label",txt); }
+  };
+  let vigila=null, restaurado=false;
+  const mira=()=>{ const v=document.getElementById("rv-ver"); if(v&&vigila!==v){ vigila=v; new MutationObserver(sincroniza).observe(v,{attributes:true,attributeFilter:["class","hidden"]}); }
+    sincroniza(); if(!restaurado&&!btn.hidden){ restaurado=true; if(leeMenu()&&!abierto()) abreDemas(), sincroniza(); } };
+  new MutationObserver(mira).observe(document.body,{attributes:true,attributeFilter:["class"]});
+  // Esc cierra el menú (lo de encima, un tema o una ventana, se cierra antes); F lo abre o lo cierra. En captura y en window: antes que
+  // la F de refugio-vivo.js (pantalla completa, que con solo el Refugio apenas cambiaba nada) y que los atajos de index.html
+  addEventListener("keydown",e=>{
+    if(btn.hidden||e.ctrlKey||e.metaKey||e.altKey) return;
+    if(e.key==="Escape"){ if(!abierto()||encima()) return; e.preventDefault(); e.stopImmediatePropagation(); cierraMenu(); return; }
+    if(String(e.key).toLowerCase()!=="f"||encima()) return;
+    if(e.target&&e.target.closest&&e.target.closest("input,textarea,select,[contenteditable]")) return;
+    e.preventDefault(); e.stopImmediatePropagation(); if(!e.repeat) abierto()?cierraMenu():abreMenu();
+  },true);
+  abreLista=()=>abreMenu();
+  mira();
+  window.mvMenuPC={ abre:abreMenu, cierra:cierraMenu, abierto };
+}
+
 /* ---------- arranque y refresco ---------- */
+if(!PC){
 ["mv-demas","mv-a-hoja","mv-b-asoma"].forEach(id=>{ if(document.getElementById(id)) apunta(id); });
 try{ window.oficinaAtras&&window.oficinaAtras.registra({n:"mv:fuera",abierta:()=>visible("mv-volver"),cierra:()=>vuelveAlEdificio()}); }catch(e){}
+}
 let ultT=-1;
 function repinta(){ const t=(typeof J!=="undefined"&&J&&J.t)||0;
-  { const b=$("#mv-turno"), ro=!fuera&&typeof soloLectura==="function"&&soloLectura(); if(b&&b.hidden===ro) b.hidden=!ro; }   // v634
+  { const b=$("#mv-turno"), ro=!PC&&!fuera&&typeof soloLectura==="function"&&soloLectura(); if(b&&b.hidden===ro) b.hidden=!ro; }   // v634
   if(t===ultT) return; ultT=t; try{ pinta(); if(visible("mv-demas")) pintaDemas(); if(typeof pintaActualizar==="function"&&J) pintaActualizar(J); }catch(e){ console.error("vista del móvil:",e); } }
 // el Refugio tarda en estar: se espera (sin bloquear nada) y se mantiene a pantalla completa (Esc o el despacho lo sacarían)
 let listo=false;
 const tic=setInterval(()=>{
   envuelveAbrir();
+  if(PC){ sincroniza(); repinta(); return; }   // (v664: en el PC no hay que llenar nada ni pantalla de carga)
   if(llena()&&!listo){ listo=true; $("#mv-cargando").classList.add("fuera"); setTimeout(()=>{ const c=$("#mv-cargando"); if(c) c.hidden=true; },450); }
   repinta();
 },400);
 new MutationObserver(()=>{ if(listo&&!fuera&&r.classList.contains("mv")&&!document.body.classList.contains("rv-lleno")) setTimeout(llena,0); }).observe(document.body,{attributes:true,attributeFilter:["class"]});
 // si el Refugio no puede (navegador sin lienzo, error): a los 12 s, la oficina de siempre, con aviso
-setTimeout(()=>{ if(!listo){ clearInterval(tic); r.classList.remove("mv","mv-"+V); capa.hidden=true; try{ toast("No he podido abrir el Refugio: te enseño la oficina de siempre"); }catch(e){} } },12000);
-window.mvVistas={ modo:V, abreDemas, abreLista:()=>abreLista(), abreTema:ts=>abreTema(ts), toca, listo:()=>listo, fuera:()=>fuera };
+if(!PC) setTimeout(()=>{ if(!listo){ clearInterval(tic); r.classList.remove("mv","mv-"+V); capa.hidden=true; try{ toast("No he podido abrir el Refugio: te enseño la oficina de siempre"); }catch(e){} } },12000);
+window.mvVistas={ modo:PC?"pc":V, abreDemas, abreLista:()=>abreLista(), abreTema:ts=>abreTema(ts), toca, listo:()=>listo, fuera:()=>fuera };
 })();

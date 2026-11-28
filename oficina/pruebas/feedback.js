@@ -174,7 +174,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       const centro = (sel) => ev(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});if(!b)return null;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect();const x=r.left+r.width/2,y=r.top+r.height/2,e=document.elementFromPoint(x,y);return e&&(e===b||b.contains(e))?{x,y}:{no:1,r:[r.left,r.top,r.width,r.height]}})()`);
       const visible = (sel) => ev(`(()=>{const e=document.querySelector(${JSON.stringify(sel)});return !!(e&&!e.hidden&&e.getClientRects().length&&getComputedStyle(e).visibility!=='hidden')})()`);
       await manda("Page.navigate", { url: `http://127.0.0.1:${web.address().port}/` }, S2); await hasta("!!(window.refugioVivo&&typeof J!=='undefined'&&J)", "la página");
-      await ev("verTodo(true);document.getElementById('det-torre').open=true;document.querySelector('.torre-caja')&&document.querySelector('.torre-caja').scrollIntoView({block:'start'})");
+      await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click();verTodo(true);document.getElementById('det-torre').open=true;document.querySelector('.torre-caja')&&document.querySelector('.torre-caja').scrollIntoView({block:'start'})");
       await hasta("!!document.querySelector('#rv .rv-barra')&&refugioVivo.camara().vw>0", "el Refugio");
 
       await prueba("v631: la barra del Refugio tiene «💬 Feedback» junto a la pizarra y un clic real abre el formulario (en solo lectura)", async () => {

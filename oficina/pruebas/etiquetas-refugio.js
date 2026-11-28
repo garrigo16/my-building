@@ -8,7 +8,7 @@
 "use strict";
 const { conNavegador, espera } = require("./refugio-cdp.js");
 const Real = global.FechaReal || Date;
-const PROY = ["Salesforce", "Oficina", "Relevo", "Aely", "Datos"], IAS = ["Claude", "Cursor", "Coo", "Charla", "Gus"], ESTS = ["marcha", "humano", "parado", "espera_ia", "pausa", "humano"];
+const PROY = ["Salesforce", "Oficina", "Relevo", "Web", "Datos"], IAS = ["Claude", "Cursor", "Coo", "Charla", "Gus"], ESTS = ["marcha", "humano", "parado", "espera_ia", "pausa", "humano"];
 function estado() {
   const t = Real.now(), n = 14;
   const hilos = Array.from({ length: n }, (_, i) => { const est = ESTS[i % ESTS.length], ia = IAS[i % IAS.length], tit = i % 3 ? "Contactos duplicados en la cuenta " + i : "Tema " + i;

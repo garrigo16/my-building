@@ -127,6 +127,8 @@ async function conectar() {
     try { const A = require("./humano-activo.js"); if (A.esMensajeHumano(e, c.SLACK_HUMANO_ID)) A.marca(LOGS, parseFloat(e.ts) * 1000); } catch (x) {}
     if (e.type === "message") { log(`evento message de ${e.user || e.bot_id} (${e.subtype || "normal"}) en ${e.channel}`); toqueOficina({}); }   // v506
     const hilo = e.thread_ts || e.ts;
+    // v661: lo que publica la oficina sola («🤖 Oficina: …», con su bot) no despierta a nadie (lleva «[lo hace: Coo]» solo como estado)
+    if (/^\s*(?:🤖|:robot_face:)\s*\*?Oficina\*?\s*:/i.test(txt)) { log(`mensaje de la oficina en ${hilo}: no despierta a nadie`); return; }
     if (e.user === CURSOR) cursorNativo.set(hilo, Date.now());
     if (!(e.user === c.SLACK_HUMANO_ID && !e.app_id) && retenido(hilo)) { log(`tema retenido ${hilo}: el mensaje de ${e.user || e.bot_id} no despierta a nadie`); return; }   // v591
     const txtM = txt.replace(/[*_]*Enviado usando[*_]*\s*<@U[A-Z0-9]+>/gi, "");

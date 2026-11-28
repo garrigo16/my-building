@@ -173,6 +173,10 @@ body.abierto #velo{opacity:1;pointer-events:auto}body.abierto #panel{transform:n
 .msg .q{font-size:12px;margin-bottom:3px;display:flex;justify-content:space-between;gap:8px}
 .msg .q span{color:var(--muted)}
 .msg .c{white-space:pre-wrap;font-size:13.5px;overflow-wrap:anywhere}
+.p-nuevos-caja{position:relative;height:0;flex:none;z-index:3}
+.p-nuevos-caja button{position:absolute;right:16px;bottom:12px;border:0;border-radius:999px;padding:7px 14px;font:inherit;font-size:13px;font-weight:600;background:var(--humano,#f97316);color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.28);cursor:pointer}
+.p-nuevos-caja button[hidden]{display:none}
+html.apaisado body #panel>.p-nuevos-caja{display:none}
 .p-resp{border-top:1px solid var(--line);padding:12px 18px 16px;display:flex;flex-direction:column;gap:8px;background:#fffaf4}
 .p-resp .bots{display:flex;gap:6px;flex-wrap:wrap}
 .p-resp textarea{font:inherit;font-size:14px;width:100%;min-height:70px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;resize:vertical}
@@ -1611,18 +1615,98 @@ html.apaisado body #panel #p-fijar::before{content:"📌";font-size:17px;line-he
 html.apaisado body #panel #p-fijar:not(.sec)::before{filter:grayscale(1);opacity:.75}
 html.apaisado body #panel #p-slack::before{content:"↗";font-size:19px;font-weight:700;line-height:1}
 html.apaisado body #panel .p-cab .cerrar{width:44px;height:44px}
-html.apaisado body #panel>#p-otros{grid-column:1;grid-row:2;min-width:0}
-html.apaisado body #panel>#p-mas{grid-column:1;grid-row:3;min-width:0}
-html.apaisado body #panel>#p-mas>summary{min-height:40px;padding-top:6px;padding-bottom:6px}
+html.apaisado body #panel>#p-sig{grid-column:1;grid-row:2;min-width:0}   /* v665: el «Tema: …» va en la cabecera y «⋯ Más» es un menú encima */
+html.apaisado body #panel .p-cab{flex-wrap:wrap}
+html.apaisado body #panel .p-cab h3{flex-basis:0}
 html.apaisado body #panel>.p-msgs{grid-column:1;grid-row:4;min-height:0;overflow:auto;overscroll-behavior:contain}
 html.apaisado body #panel>.p-resp{grid-column:2;grid-row:2/-1;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;position:static;display:flex;flex-direction:column;gap:8px;border-top:0;border-left:1px solid var(--line);box-shadow:none;padding:8px 12px calc(8px + env(safe-area-inset-bottom))}
 html.apaisado body #panel .p-resp textarea{min-height:72px;font-size:16px}
 html.apaisado.teclado body #panel{grid-template-columns:minmax(0,1fr) minmax(300px,52%);grid-template-rows:minmax(0,1fr)}
-html.apaisado.teclado body #panel>:is(.p-cab,#p-otros,#p-mas){display:none}
+html.apaisado.teclado body #panel>:is(.p-cab,#p-otros,#p-mas,#p-sig){display:none}
 html.apaisado.teclado body #panel>.p-msgs{grid-row:1}
 html.apaisado.teclado body #panel>.p-resp{grid-row:1;padding-top:6px}
 html.apaisado.teclado body #panel .p-resp>:is(#p-bots,#p-plantillas){display:none}
 html.apaisado.teclado body #panel .p-resp textarea{flex:1 1 auto;min-height:56px}
+</style>
+<style id="v665-tema">
+/* v665 (26/11, Humano: «que no vuelva a aparecer el formato spaguetti ese»): la vista de un tema, de arriba abajo:
+   1) cabecera: título (2 líneas como mucho) · 📌 Fijar · Slack ↗ · ⋯ Más · ✕, y debajo, pequeño, el tema y sus otras conversaciones;
+   2) UNA línea: estado · qué pasa o qué te toca · cuánto lleva · LA acción siguiente (el único botón con relleno de arriba);
+   3) el hilo (cifras y decisiones/encargos resaltados); 4) la caja de escribir y, en una línea, Plantillas ▴ · a quién despiertas · Enviar.
+   La gestión (¿Ya está?, delegar, notas, relevo) va en «⋯ Más», un menú que se abre encima del hilo sin empujar nada. */
+html body #panel .p-cab{flex-wrap:wrap;align-items:center;row-gap:2px;column-gap:8px}
+html body #panel .p-cab h3{flex:1 1 0;min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+html body #panel .p-cab>#p-otros{flex:1 0 100%;order:5;padding:0!important;border:0!important;background:none!important;gap:4px 6px!important;font-size:var(--t-xs)!important;color:var(--muted);align-items:center}
+html body #panel .p-cab>#p-otros>b{width:auto!important;font-weight:600;color:var(--muted)}
+html body #panel .p-cab>#p-otros>b:not(:only-child){flex-basis:100%}
+html body #panel .p-cab>#p-otros .btn{font-size:var(--t-xs);padding:2px 10px;min-height:0}
+html body #panel #p-mas-btn{display:inline-flex;align-items:center;gap:5px;position:relative}
+html body #panel #p-mas-btn .pm-i{font-size:17px;line-height:1;font-weight:800;letter-spacing:.5px;transform:translateY(-1px)}
+html body #panel #p-mas-btn[aria-expanded="true"]{background:var(--panel-2);border-color:var(--line-2)}
+html body #panel #p-mas-btn.aviso::after{content:"";position:absolute;top:3px;right:3px;width:8px;height:8px;border-radius:50%;background:var(--espera);box-shadow:0 0 0 2px var(--panel)}
+/* «⋯ Más»: el menú de gestión, encima del hilo */
+html body #panel>#p-mas>summary{display:none}
+html body #panel>#p-mas{position:absolute;z-index:8;top:calc(var(--mas-top,60px) + 4px);right:var(--s4);left:auto;width:min(460px,calc(100% - 2 * var(--s4)));max-height:calc(100% - var(--mas-top,60px) - 20px);overflow:auto;overscroll-behavior:contain;
+  grid-row:auto;grid-column:auto;margin:0;padding:4px 0;background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r3);box-shadow:var(--sombra-alta)}
+html body #panel>#p-mas:not([open]){display:none}
+html body #panel>#p-mas>:is(div,#p-apuntes){border-top:1px solid var(--line)!important;border-bottom:0!important;background:none!important}
+html body #panel>#p-mas>:is(div,#p-apuntes):first-of-type{border-top:0!important}
+html body #panel>#p-mas :is(#p-marca,#p-delegar,#p-relevo){padding:10px var(--s4)!important;display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;font-size:var(--t-s)}
+html body #panel>#p-mas #p-apuntes{padding:4px var(--s4) 8px}
+html body #panel>#p-mas .fi-t{flex-basis:100%;font-size:var(--t-xs);font-weight:650;color:var(--muted);letter-spacing:.02em}
+html body #panel>#p-mas #p-relevo.largo{background:color-mix(in srgb,var(--espera) 9%,var(--panel))!important}
+html body #panel>#p-mas #p-relevo>span:first-child{flex-basis:100%}
+/* la línea de estado y la acción siguiente */
+html body #panel #p-sig{flex:none;display:flex;align-items:center;gap:10px;min-height:52px;padding:8px var(--s5);border-bottom:1px solid var(--line);background:var(--panel)}
+html body #panel #p-sig:has(.sig-b.pri){background:color-mix(in srgb,var(--humano-bg) 55%,var(--panel))}
+html body #panel #p-sig .chip{flex:none}
+html body #panel #p-sig .sig-t{flex:1 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:var(--t-m);font-weight:600;line-height:1.4;color:var(--ink);cursor:pointer}
+html body #panel #p-sig .sig-t.nada{font-weight:500;color:var(--ink-2)}
+html body #panel #p-sig.entero{align-items:flex-start}
+html body #panel #p-sig.entero .sig-t{white-space:normal}
+html body #panel #p-sig .sig-hace{flex:none;font-size:var(--t-xs);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+html body #panel #p-sig .sig-b{flex:none;white-space:nowrap;min-height:36px;padding:6px 14px;font-weight:700}
+html body #panel #p-sig .sig-b:not(.pri){background:none}
+html body #panel .dec-j.sig-luz{animation:sigLuz 1.2s ease-out}
+@keyframes sigLuz{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--acento) 55%,transparent)}100%{box-shadow:0 0 0 14px transparent}}
+/* el cuadro del principio de la conversación: solo lo que no cabe en la línea de arriba */
+html body #panel .resumen-hilo>:is(.rh-est,.rh-que,.rh-toca:not(.rh-ahora)),html body #panel .resumen-hilo .sig-dup{display:none}
+html body #panel .resumen-hilo.sig-vacio{display:none}
+html body #panel .resumen-hilo:not(:has(>.rh-toca.rh-ahora,>.rh-nota,>.rh-desp:not(.sig-dup))){border:0;background:none;box-shadow:none;padding:0 2px;font-size:var(--t-s);color:var(--muted)}
+html body #panel .resumen-hilo>.rh-ahora:first-of-type{margin-top:0}
+html body #panel .rh-sep{margin-top:var(--s1)}
+/* el hilo: cifras y decisiones / encargos */
+html body #panel .msg mark.cifra{background:color-mix(in srgb,var(--acento) 13%,transparent);color:inherit;font-weight:650;border-radius:4px;padding:0 3px;font-variant-numeric:tabular-nums}
+html body #panel .msg.m-decision{--c-m:light-dark(#15803d,#4ade80)}
+html body #panel .msg.m-encargo{--c-m:var(--espera)}
+html body #panel .msg:is(.m-decision,.m-encargo){box-shadow:inset 3px 0 0 var(--c-m)}
+html body #panel .msg.Humano:is(.m-decision,.m-encargo){box-shadow:inset -3px 0 0 var(--c-m)}
+html body #panel .msg .m-et{display:inline-block;margin:0 auto 0 8px;padding:1px 8px;border-radius:99px;font-size:10.5px;font-weight:750;letter-spacing:.05em;text-transform:uppercase;line-height:1.6;
+  background:color-mix(in srgb,var(--c-m) 15%,transparent);color:var(--c-m)}
+/* la caja de escribir: Plantillas en un desplegable y, en la misma línea, a quién despiertas y Enviar */
+html body #panel #p-plantillas{position:relative;overflow:visible;mask-image:none;-webkit-mask-image:none;padding:0}
+html body #panel #p-plantillas .pl-menu>summary{list-style:none;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 11px;border:1px solid var(--line-2);border-radius:var(--r2);font-size:var(--t-s);font-weight:600;color:var(--ink-2);background:var(--panel);white-space:nowrap;user-select:none}
+html body #panel #p-plantillas .pl-menu>summary::-webkit-details-marker{display:none}
+html body #panel #p-plantillas .pl-menu>summary::after{content:"▴";font-size:10px;color:var(--muted)}
+html body #panel #p-plantillas .pl-menu[open]>summary{background:var(--panel-2)}
+html body #panel #p-plantillas .pl-lista{position:absolute;left:0;bottom:calc(100% + 6px);z-index:9;display:flex;flex-direction:column;gap:1px;width:max-content;min-width:260px;max-width:min(440px,calc(100vw - 32px));max-height:50vh;overflow:auto;padding:6px;
+  background:var(--panel);border:1px solid var(--line-2);border-radius:var(--r3);box-shadow:var(--sombra-alta)}
+html body #panel #p-plantillas .pl-menu:not([open]) .pl-lista{display:none}
+html body #panel #p-plantillas .pl-lista .pl-chip{display:flex;align-items:center;gap:2px}
+html body #panel #p-plantillas .pl-lista .pl-chip .mu-op{flex:1 1 auto;min-width:0;text-align:left;justify-content:flex-start;border:0;background:none;box-shadow:none;border-radius:var(--r1);padding:8px 10px;font-size:var(--t-s);white-space:normal}
+html body #panel #p-plantillas .pl-lista .pl-chip .mu-op:hover{background:var(--panel-2)}
+html body #panel #p-plantillas .pl-lista .pl-x{position:static;flex:none;width:28px;height:28px;line-height:28px;opacity:.5;background:none;color:var(--muted);font-size:15px}
+html body #panel #p-plantillas .pl-lista .pl-x:hover{opacity:1;background:var(--panel-2)}
+html body #panel #p-plantillas .pl-lista .pl-mas{margin-top:4px;text-align:left;justify-content:flex-start;border:0;border-top:1px dashed var(--line-2);border-radius:0;background:none;padding:9px 10px 4px}
+html body #panel .p-resp>.para{flex-wrap:nowrap;gap:4px;min-width:0;overflow:hidden}
+html body #panel .p-resp>.para .ia-chip{padding:2px 9px 2px 6px;font-size:12px}
+html body #panel .p-resp>.para .para-nota{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media (min-width:641px){
+  html:not(.apaisado):not(.mv-a) body #panel .p-resp{grid-template-columns:auto minmax(0,1fr) auto;grid-auto-flow:row dense;row-gap:var(--s2)}
+  html:not(.apaisado):not(.mv-a) body #panel .p-resp>#p-plantillas{grid-column:1;order:2}
+  html:not(.apaisado):not(.mv-a) body #panel .p-resp>.para{grid-column:2;order:2}
+  html:not(.apaisado):not(.mv-a) body #panel .p-resp>.fila2{grid-column:3;order:2}
+}
 </style>
 </head>
 <body>
@@ -1721,7 +1805,7 @@ html.apaisado.teclado body #panel .p-resp textarea{flex:1 1 auto;min-height:56px
       <dt><kbd>G</kbd></dt><dd>Plegar / desplegar el Refugio</dd>
       <dt><kbd>T</kbd></dt><dd>Modo claro / oscuro</dd>
       <dt><kbd>A</kbd></dt><dd>Avisos y sonido sí / no</dd>
-      <dt><kbd>F</kbd></dt><dd>Modo TV: pantalla completa solo con el Refugio</dd>
+      <dt><kbd>F</kbd></dt><dd>Con solo el Refugio: abre o cierra el menú. Con lo demás a la vista: pantalla completa del Refugio</dd>
       <dt><kbd>P</kbd></dt><dd>Tema retro píxel sí / no</dd>
       <dt><kbd>W</kbd></dt><dd>Ver / ocultar el detalle del tiempo (también pulsando el tiempo de la cabecera)</dd>
     </dl>
@@ -1732,6 +1816,7 @@ html.apaisado.teclado body #panel .p-resp textarea{flex:1 1 auto;min-height:56px
 <aside id="panel" aria-label="Hilo">
   <div class="p-cab"><h3 id="p-tit"></h3><a id="p-slack" target="_blank" rel="noopener" class="btn">Slack ↗</a><button class="cerrar" id="p-cerrar" type="button" title="Cerrar (Esc)" aria-label="Cerrar">×</button></div>
   <div class="p-msgs" id="p-msgs"></div>
+  <div class="p-nuevos-caja"><button type="button" id="p-nuevos" hidden>↓ nuevos</button></div>
   <div class="p-resp">
     <div class="para" id="p-para" role="group" aria-label="A quién despiertas"></div>
     <div class="bots" id="p-bots"></div>
@@ -1782,6 +1867,7 @@ function ahoraDe(h){
   if(delegadoA(h)) return "";
   if(h.radar) return "";
   { const a=avisoGrokEn(h); if(a) return esc(textoAviso(a.b,a.t)); }
+  if(h.dueno&&h.dueno.permiso) return "🔐 "+esc(h.dueno.texto);   // v669: Coo esperando tu permiso en la app de Claude (no «no ha contestado»)
   if(h.dueno&&h.dueno.texto) return (h.dueno.tipo==="humano"?"🙋 ":"⏳ ")+esc(h.dueno.texto);   // v585: la causa, en vez de «Nadie trabajando»
   if(h.estado==="humano") return "🙋 Nadie trabajando en esto ahora: te toca a ti";
   const esp=(h.espera||[]).filter(x=>IAS.includes(x)), desde=(h.ult&&h.ult.t)||h.desde;
@@ -2533,7 +2619,9 @@ function confirmaOK(msg){ const r=prompt(msg+"\n\nEscribe OK para confirmar (cua
 document.getElementById("p-enviar").onclick=async()=>{
   const h=J.hilos.find(x=>x.ts===abierto); if(!h) return;
   const ta=document.getElementById("p-txt"), res=document.getElementById("p-res"), b=document.getElementById("p-enviar");
-  let txt=ta.value.trim(); if(!txt){ta.focus();return;}
+  let txt=ta.value.trim(); const adjs=window.ADJ?ADJ.ids():[];   // v656: imágenes y vídeos pegados, arrastrados o con 📎
+  if(window.ADJ&&ADJ.subiendo()){res.className="res";res.textContent="Espera: aún se están subiendo los adjuntos";return;}
+  if(!txt&&!adjs.length){ta.focus();return;}
   const q=h.ult.quien;
   if(!esCortesiaC(txt)&&!/@(coo|claude|cursor)\b/i.test(txt)){
     if(para.size) txt=[...para].map(x=>"@"+x).join(" ")+" "+txt;
@@ -2546,9 +2634,9 @@ document.getElementById("p-enviar").onclick=async()=>{
   if(J.envio&&J.envio.directo){
     b.disabled=true;res.className="res";res.textContent="Enviando…";
     try{
-      const r=await fetch("/api/enviar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:J.envio.k,hilo:h.ts,texto:txt,ok_escritura:okEscritura})});
+      const r=await fetch("/api/enviar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:J.envio.k,hilo:h.ts,texto:txt,ok_escritura:okEscritura,...(adjs.length?{adjuntos:adjs}:{})})});
       const k=await r.json();
-      if(k.ok){enviadoV92(txt);res.className="res ok";res.innerHTML=`✔️ Enviado${k.despierta&&k.despierta.length?" · despertando a "+esc(k.despierta.join(" y ")):k.aviso?"":" · ⚠️ no has mencionado a nadie: ninguna IA se despierta"}. ${urlSegura(k.url)?`<a href="${urlSegura(k.url)}" target="_blank" rel="noopener">Verlo en Slack ↗</a>`:""}`;if(k.aviso) res.innerHTML+=" · "+(/agradecimiento/.test(k.aviso)?"🙂 ":"⚠️ ")+esc(k.aviso);ta.value="";}
+      if(k.ok){if(adjs.length&&window.ADJ) ADJ.limpia();enviadoV92(txt);res.className="res ok";res.innerHTML=`✔️ Enviado${k.despierta&&k.despierta.length?" · despertando a "+esc(k.despierta.join(" y ")):k.aviso?"":" · ⚠️ no has mencionado a nadie: ninguna IA se despierta"}. ${urlSegura(k.url)?`<a href="${urlSegura(k.url)}" target="_blank" rel="noopener">Verlo en Slack ↗</a>`:""}`;if(k.aviso) res.innerHTML+=" · "+(/agradecimiento/.test(k.aviso)?"🙂 ":"⚠️ ")+esc(k.aviso);ta.value="";}
       else{res.className="res ko";res.textContent="✖ No se ha enviado: "+k.error;}
     }catch(e){res.className="res ko";res.textContent="✖ No se ha enviado: el servidor no responde";}
     b.disabled=false;
@@ -4310,13 +4398,16 @@ const plantillas=()=>AP.ajustes.plantillas||PLANT_DEF;
 function pintaPlantillas(){
   let b=document.getElementById("p-plantillas");
   if(!b){ b=document.createElement("div"); b.id="p-plantillas"; document.getElementById("p-txt").before(b); }
-  b.innerHTML=`<span class="pl-et">Plantillas:</span>`+plantillas().map((p,i)=>`<span class="pl-chip"><button type="button" class="mu-op" data-pl="${i}" title="${esc(p)}">${esc(p.length>28?p.slice(0,27)+"…":p)}</button><button type="button" class="pl-x" data-plx="${i}" aria-label="Quitar plantilla">×</button></span>`).join("")+
-    `<button type="button" class="mu-op pl-mas" data-plmas title="Guarda lo que hay escrito en la caja como plantilla">＋ guardar la caja</button>`;
+  // v665: en un desplegable («Plantillas ▴»), no una fila de botones que pesaba igual que todo lo demás; se abre hacia arriba
+  const ab=!!b.querySelector("details[open]");
+  b.innerHTML=`<details class="pl-menu"${ab?" open":""}><summary class="pl-sum" title="Respuestas guardadas">Plantillas</summary><div class="pl-lista" role="menu">`+plantillas().map((p,i)=>`<span class="pl-chip"><button type="button" class="mu-op" data-pl="${i}" title="${esc(p)}">${esc(p.length>60?p.slice(0,59)+"…":p)}</button><button type="button" class="pl-x" data-plx="${i}" aria-label="Quitar plantilla">×</button></span>`).join("")+
+    `<button type="button" class="mu-op pl-mas" data-plmas title="Guarda lo que hay escrito en la caja como plantilla">＋ guardar la caja</button></div></details>`;
 }
+document.addEventListener("pointerdown",e=>{ const d=document.querySelector("#p-plantillas details[open]"); if(d&&!d.contains(e.target)) d.open=false; },true);
 document.addEventListener("click",e=>{
   const b=e.target.closest&&e.target.closest("#p-plantillas button"); if(!b) return;
   const ta=document.getElementById("p-txt");
-  if(b.dataset.pl!==undefined){ const p=plantillas()[+b.dataset.pl]; ta.value=(ta.value.trim()?ta.value.trim()+" ":"")+p; ta.focus(); }
+  if(b.dataset.pl!==undefined){ const p=plantillas()[+b.dataset.pl]; ta.value=(ta.value.trim()?ta.value.trim()+" ":"")+p; const d=b.closest("details"); if(d) d.open=false; ta.focus(); }
   else if(b.dataset.plx!==undefined){ const l=[...plantillas()]; l.splice(+b.dataset.plx,1); AP.ajustes.plantillas=l; guardaApuntes(); pintaPlantillas(); }
   else if(b.dataset.plmas!==undefined){ const v=ta.value.trim().replace(/^(@(coo|claude|cursor)\s+)+/i,""); if(!v){ toast("Escribe algo en la caja y luego pulsa «＋ guardar la caja»"); return; }
     if(!plantillas().includes(v)){ AP.ajustes.plantillas=[...plantillas(),v].slice(-14); guardaApuntes(); pintaPlantillas(); toast("💾 Plantilla guardada"); } }
@@ -5429,7 +5520,52 @@ function panelMsgsSiCambia(h){
   const st=box.scrollTop, gitAbierto=!!box.querySelector("details.git-plegado[open]");
   pintaPanelMsgsBase(h); panelPaso91(h); clavePanel=k; box.dataset.hilo=h.ts;
   if(mismoHilo){ box.scrollTop=st; const d=box.querySelector("details.git-plegado"); if(d&&gitAbierto) d.open=true; }
+  abajoPanel658(box,h,mismoHilo,st);
 };
+// v658 (Humano: «cuando entre en un chat, que vaya directamente abajo del todo; siempre tengo que bajar»): al abrir un hilo la
+// conversación arranca en el último mensaje (y sigue allí mientras cargan imágenes o cambia la altura, hasta que subes tú).
+// Si has subido a leer, un mensaje nuevo no te mueve: sale «↓ nuevos»; al llegar abajo se va. Si estás abajo, sigues abajo.
+// v658b (27/11, Humano: «que cuando abra un tema ya comience desde abajo del todo... ni en medio ni al principio ni nada, abajo»):
+// el ancla al fondo solo la suelta TU mano (rueda, dedo, teclas o arrastrar la barra en el último segundo), no un scroll del
+// navegador o de otro paso; y aguanta lo que llega tarde: tarjetas, imágenes, «está trabajando», desplegables (MutationObserver,
+// ResizeObserver de cada hijo y «load» de las imágenes).
+const abajo658={pegado:true,n:0,obs:null,mut:null,ini:false,mano:0};
+function botonNuevos658(on){ const b=document.getElementById("p-nuevos"); if(b) b.hidden=!on; }
+function mide658(box){ abajo658.m={top:box.scrollTop,sh:box.scrollHeight,ch:box.clientHeight}; }
+function baja658(box){ box.scrollTop=box.scrollHeight; mide658(box); }
+// v658c: un salto de scroll sin mano y SIN que cambie la altura (ni del contenido ni de la caja) no es el navegador recolocando
+// lo que llega tarde: es alguien subiendo a leer (p. ej. v633, la cabecera se pliega al subir). Ese suelta el ancla; volver
+// arriba del todo (repintado) o un cambio de altura la mantiene.
+function sinCambio658(box){ const m=abajo658.m; return !!m&&box.scrollTop>0&&box.scrollTop!==m.top&&box.scrollHeight===m.sh&&box.clientHeight===m.ch; }
+function vigila658(box){
+  if(!abajo658.ini){ abajo658.ini=true;
+    const mano=()=>{ abajo658.mano=Date.now(); };
+    ["wheel","touchstart","touchmove","keydown","mousedown","pointerdown"].forEach(t=>box.addEventListener(t,mano,{passive:true}));
+    box.addEventListener("scroll",()=>{ const d=box.scrollHeight-box.clientHeight-box.scrollTop;
+      if(d<=40){ abajo658.pegado=true; botonNuevos658(false); }
+      else if(Date.now()-abajo658.mano<1000||sinCambio658(box)) abajo658.pegado=false;
+      else if(abajo658.pegado){ baja658(box); return; }
+      mide658(box); },{passive:true,capture:true});   // v658c: capture = antes que el de v633 (que pliega la cabecera y cambia las alturas)
+    box.addEventListener("load",()=>{ if(abajo658.pegado) baja658(box); },true);
+    box.addEventListener("toggle",()=>{ if(abajo658.pegado) baja658(box); },true);
+    const b=document.getElementById("p-nuevos"); if(b) b.addEventListener("click",()=>{ abajo658.pegado=true; baja658(box); botonNuevos658(false); }); }
+  const hijos=()=>{ try{ if(abajo658.obs){ abajo658.obs.disconnect(); abajo658.obs.observe(box); Array.from(box.children||[]).forEach(c=>abajo658.obs.observe(c)); } }catch(e){} };
+  try{ if(typeof ResizeObserver==="function"){ if(abajo658.obs) abajo658.obs.disconnect();
+    abajo658.obs=new ResizeObserver(()=>{ if(abajo658.pegado) baja658(box); }); hijos(); } }catch(e){}
+  try{ if(typeof MutationObserver==="function"&&!abajo658.mut){
+    abajo658.mut=new MutationObserver(()=>{ hijos(); if(abajo658.pegado) baja658(box); });
+    abajo658.mut.observe(box,{childList:true,subtree:true,characterData:true}); } }catch(e){}
+}
+function abajoPanel658(box,h,mismoHilo,st){
+  const n=(h.msgs||[]).length; vigila658(box);
+  if(!mismoHilo){ abajo658.pegado=true; abajo658.n=n; botonNuevos658(false); baja658(box); setTimeout(()=>{ if(abajo658.pegado) baja658(box); },300); return; }
+  const nuevos=n>abajo658.n; abajo658.n=n;
+  if(abajo658.pegado){ baja658(box); botonNuevos658(false); }
+  else{ box.scrollTop=st; if(nuevos) botonNuevos658(true); }
+}
+function abrirPaso658(ts){   // abrir otra vez el mismo hilo (sin repintar) también baja
+  const box=document.getElementById("p-msgs"); if(!box) return; vigila658(box); abajo658.pegado=true; botonNuevos658(false); baja658(box); setTimeout(()=>{ if(abajo658.pegado) baja658(box); },300);
+}
 document.addEventListener("click",e=>{ const a=e.target.closest&&e.target.closest("a[data-abrir]"); if(!a) return; e.preventDefault(); e.stopPropagation(); abrir(a.dataset.abrir); },true);
 function despiertaAudio(){ try{ avisos.ctx=avisos.ctx||new (window.AudioContext||window.webkitAudioContext)(); if(avisos.ctx.state==="suspended") avisos.ctx.resume(); }catch(e){} }
 document.addEventListener("pointerdown",despiertaAudio,{once:true});
@@ -5924,7 +6060,7 @@ document.addEventListener("click",async e=>{
     ok.textContent=co.cuerpo.length>1800?"(el texto era largo: revisa el final)":"";
   }
 },true);
-function panelPaso96(h){  const box=document.getElementById("p-msgs"); if(box) formateaMensajes(box); };
+function panelPaso96(h){ /* v251: paso de «pintaPanelMsgs» (antes la envolvía) */ const box=document.getElementById("p-msgs"); if(box){ formateaMensajes(box); try{ resaltaHilo(box); pintaSiguiente(); }catch(e){ console.error(e); } } };   // v665
 
 function riesgoDe(h){
   if(h.grokCaducada) return "caducada";   // v586: ya no hay nada que aprobar
@@ -6438,7 +6574,8 @@ window.__sinChismes=true;
   @keyframes dicho{0%{opacity:0;transform:translateY(6px) scale(.94)}10%,85%{opacity:1;transform:none}100%{opacity:0}}
   .corte .dicho{pointer-events:none;animation:dicho var(--dur,6s) ease-out forwards;transform-box:fill-box;transform-origin:50% 100%}`; document.head.appendChild(st); }
 function resumenCorto(t,max=86){
-  let s=String(t||"").replace(/<@[^>]+>|@\w+/g," ").replace(/https?:\S+/g," ").replace(/`[^`]*`/g," ").replace(/[*_~>#]/g,"").replace(/\s+/g," ").trim();
+  // v679: lo de entre comillas invertidas se queda («fusionar `subida-rapida` en `main`»); solo se van los shas («v678 @ `1bf887c`»)
+  let s=String(t||"").replace(/\s*@\s*`[0-9a-f]{7,40}`/g,"").replace(/<@[^>]+>|@\w+/g," ").replace(/https?:\S+/g," ").replace(/`([^`]*)`/g,(x,c)=>/^[0-9a-f]{7,40}$/.test(c)?" ":c).replace(/[*_~>#]/g,"").replace(/\s+/g," ").trim();
   for(let i=0;i<3;i++) s=s.replace(/^(humano|hola|buenas|listo|vale|ok|okey|perfecto|bien|claro|sí|si|hecho)\b[,:!.\s]*/i,"");
   const m=s.match(/(?:resumen|estado|resultado|conclusi[oó]n|en corto)\s*:\s*([^.!?]{6,}[.!?]?)/i); if(m) s=m[1];
   const f=s.match(/^(.{14,}?[.!?])(\s|$)/); if(f) s=f[1];
@@ -6585,13 +6722,13 @@ function quizaRecarga(j){
     // v559: tras recargarse sola por versión nueva, vuelve a donde estabas (scroll y hilo abierto), no arriba del todo
     try{ const v=JSON.parse(sessionStorage.getItem("oficina-vista")||"null"); sessionStorage.removeItem("oficina-vista");
       if(v&&Date.now()-v.t<60e3) setTimeout(()=>{ if(v.abierto&&typeof abrir==="function"&&J&&J.hilos.some(x=>x.ts===v.abierto)) abrir(v.abierto);
-        scrollTo(0,v.y||0); const b=document.getElementById("p-msgs"); if(b&&v.py) b.scrollTop=v.py; },300); }catch(e){}
+        scrollTo(0,v.y||0); const b=document.getElementById("p-msgs"); if(b&&v.py&&v.pa===false){ abajo658.pegado=false; b.scrollTop=v.py; } },300); }catch(e){}
     return; }
   if(j.version===versionPagina) return;
   const escribiendo=[...document.querySelectorAll("textarea,input[type=text],input:not([type])")].some(x=>x.value&&x.value.trim()&&document.activeElement===x);
   const formAbierto=document.querySelector("#kgr:not([hidden]) .kg-nuevo:not([hidden])");
   if(!escribiendo&&!formAbierto){ try{ guarda.set("oficina-recargada",String(Date.now())); }catch(e){}
-    try{ const b=document.getElementById("p-msgs"); sessionStorage.setItem("oficina-vista",JSON.stringify({t:Date.now(),y:scrollY,abierto:document.body.classList.contains("abierto")?abierto:null,py:b?b.scrollTop:0})); }catch(e){}
+    try{ const b=document.getElementById("p-msgs"); sessionStorage.setItem("oficina-vista",JSON.stringify({t:Date.now(),y:scrollY,abierto:document.body.classList.contains("abierto")?abierto:null,py:b?b.scrollTop:0,pa:abajo658.pegado})); }catch(e){}
     location.reload(); return; }
   if(!document.getElementById("aviso-version")){ const d=document.createElement("div"); d.id="aviso-version";
     d.style.cssText="position:fixed;left:50%;transform:translateX(-50%);bottom:64px;z-index:70;background:var(--ink);color:var(--panel);border-radius:99px;padding:8px 16px;font-size:13px;box-shadow:0 6px 20px rgba(0,0,0,.3)";
@@ -6967,7 +7104,11 @@ function avisosGrok(j){   // bot -> [{ts, tit, t, servidor}] de lo avisado sin r
   return out;
 }
 function avisoGrokEn(h){ const a=avisosGrok({hilos:[h]}); for(const b of BOTS_GROK) if(a[b]) return {b,t:a[b][0].t}; return null; }
-const textoAviso=(b,t)=>Date.now()-t>15*60e3?`⚠ ${b} no ha contestado (avisado a las ${hora(t)})`:`📨 ${b} avisado a las ${hora(t)} · contestará en el hilo`;
+// v669 (PRJB-1483, 21:51: Coo llevaba desde las 21:52 esperando una aprobación de permiso en la app de Claude): a Coo, pasados 3 min, no
+// se le acusa de «no ha contestado»: lo más probable es que espere tu permiso (la oficina no lo ve: heurística)
+// v677: aquí solo se llega con Grok Bot (avisosGrok sale vacío con grok-apagado): Coo no corre en la app de Claude
+const PERMISO_COO="Coo (Grok) no ha contestado en el hilo: mira si te pide permiso en Grok o si contestó fuera del hilo";
+const textoAviso=(b,t)=>b==="Coo"&&Date.now()-t>3*60e3?`🔐 ${PERMISO_COO} (avisado a las ${hora(t)})`:Date.now()-t>15*60e3?`⚠ ${b} no ha contestado (avisado a las ${hora(t)})`:`📨 ${b} avisado a las ${hora(t)} · contestará en el hilo`;
 // v580: x.por = lo hizo Claude por Cursor o por Coo (interruptor puesto): «✔ Claude (por Cursor) terminó a las 08:59», no «Cursor terminó»
 const terminoTxt=(x,conNombre)=>{ const n=x.por?`${x.ia} (por ${x.por})`:x.ia, p=!conNombre&&x.por?` (por ${x.por})`:"";
   return x.que?(conNombre?`⚠ ${mayA(x.que)}${/\b(a|al)\s+\w+\s*$/i.test(x.que)?"":" a "+n}`:`⚠ ${x.que}`)+` (${hora(x.fin)})`
@@ -6991,7 +7132,7 @@ function pintaEquipo(j){
       estTxt=(arr?`⚙️ arrancando…${desde?" · desde las "+hora(desde):""}`:`⚙️ trabajando${desde?` desde las ${hora(desde)} (${hace(desde)})`:""}`)+puntos; que=temas(t); }
     else if(sinS[ia].length){ const p=sinS[ia].sort((a,b)=>b.t-a.t); est="sinresp"; estTxt=`⚠ parado, sin señal desde las ${hora(p[0].t)}`; que=temas(p); }
     else if((avisos[ia]||[]).length){ const av=avisos[ia].sort((a,b)=>a.t-b.t), t0=av[0].t, tarde=ahora-t0>15*60e3; est=tarde?"sinresp":"avisado";
-      estTxt=tarde?`⚠ no ha contestado · avisado a las ${hora(t0)}`:`📨 avisado a las ${hora(t0)} · contestará en el hilo`; que=temas(av); }
+      estTxt=ia==="Coo"&&ahora-t0>3*60e3?`🔐 no ha contestado en el hilo (¿permiso en Grok o contestó fuera?) · avisado a las ${hora(t0)}`:tarde?`⚠ no ha contestado · avisado a las ${hora(t0)}`:`📨 avisado a las ${hora(t0)} · contestará en el hilo`; que=temas(av); }
     else if(BOTS_GROK.includes(ia)&&/trabaja|pensando/.test(m.estado||"")){ const tx=String(m.tarea||""), hh=(tx.match(/a las (\d{1,2}:\d{2})/)||[])[1], canal=/^\s*canal\b/i.test(tx);
       est="avisado"; estTxt=`📨 avisado${hh?" a las "+hh:""} · contestará ${canal?"entre las IAs":"en el hilo"}`;
       que=canal?"lo despertó el timbre (una petición entre las IAs)":esc(tareaLlana(tx)); }
@@ -7235,7 +7376,7 @@ function llano(t){ return String(t||"")
   .replace(/\b(?:del?\s+)?(?:el\s+)?bloque\s+(?:Claude|Cursor|Coo)\s*-\s*\d+\b/gi,"del borrador").replace(/\b(?:Claude|Cursor|Coo)\s*-\s*\d{1,4}\b/g,"")
   .replace(/`?\b[A-Z]{2,}(?:-[A-Za-z0-9]+)*-20\d{6}\b`?/g,"").replace(/`?\b(?:COO|CLAUDE|CURSOR)-[A-Z0-9-]{4,}\b`?/g,"")
   .replace(/\s*\([^()]*\b(?:sha|commit)\s*`?[0-9a-f]{7,40}`?[^()]*\)/gi,"")
-  .replace(/\(?\b(?:sha|commit)\s*`?[0-9a-f]{7,40}`?\)?/gi,"").replace(/`[0-9a-f]{7,40}`/g,"")
+  .replace(/\(?\b(?:sha|commit)\s*`?[0-9a-f]{7,40}`?\)?/gi,"").replace(/\s*@\s*`?[0-9a-f]{7,40}`?/g,"").replace(/`[0-9a-f]{7,40}`/g,"")   // v679: «(v678 @ `1bf887c`)» → «(v678)»
   .replace(/\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/g,"")
   .replace(/\b(cruzad[oa]s?|cruce)\s+3\s*\/\s*3\b/gi,"$1 por las tres IAs").replace(/\b3\s*\/\s*3\b/g,"las tres IAs")
   .replace(/\bcanal git\b/gi,"canal de las IAs").replace(/\(\s*[,;·]\s*/g,"(")
@@ -7255,17 +7396,112 @@ function cabeceraYEquipo(j){
 }
 // ---- v163 (diseño, tanda 2): el panel del tema ----
 // Arriba había 3 filas de gestión (¿Ya está? · notas · relevo) antes de leer nada: van plegadas en una línea.
+// v665 (26/11, Humano: «que no vuelva a aparecer el formato spaguetti ese… hazmelo más útil, que se note un diseño bueno»): con la
+// gestión desplegada (se recordaba abierta) salían 5 franjas apiladas antes de leer nada. Ahora la gestión (¿Ya está?, delegar y
+// paso automático, notas y recordar, relevo) va en el menú «⋯ Más» de la cabecera: se abre ENCIMA del hilo (no empuja nada),
+// siempre empieza cerrado, Esc o un clic fuera lo cierran y no se pierde ninguna función (son los mismos elementos, movidos).
+// El «Tema: …» y las otras conversaciones del tema van en la cabecera, debajo del título. Prueba: pruebas/tema-limpio.js.
 function ordenaPanel(){
   const pan=document.getElementById("panel"); if(!pan) return;
   pan.setAttribute("role","dialog"); pan.setAttribute("aria-modal","true"); pan.setAttribute("aria-labelledby","p-tit");
+  const cab=pan.querySelector(".p-cab");
   let mas=document.getElementById("p-mas");
-  if(!mas){ mas=document.createElement("details"); mas.id="p-mas"; mas.innerHTML="<summary></summary>"; mas.open=guarda.get("oficina-p-mas")==="1";
-    mas.addEventListener("toggle",()=>guarda.set("oficina-p-mas",mas.open?"1":"0")); }
-  const ancla=document.getElementById("p-otros")||pan.querySelector(".p-cab");
-  if(ancla&&ancla.nextElementSibling!==mas) ancla.after(mas);
+  if(!mas){ mas=document.createElement("details"); mas.id="p-mas"; mas.innerHTML="<summary></summary>";
+    mas.setAttribute("role","group"); mas.setAttribute("aria-label","Más: gestionar el tema");
+    mas.addEventListener("toggle",()=>{ const b=document.getElementById("p-mas-btn"); if(b) b.setAttribute("aria-expanded",String(mas.open));
+      if(mas.open){ const c=pan.querySelector(".p-cab"); if(c) pan.style.setProperty("--mas-top",(c.offsetTop+c.offsetHeight)+"px"); } }); }
+  if(cab&&cab.nextElementSibling!==mas) cab.after(mas);
   ["p-marca","p-apuntes","p-relevo"].forEach(id=>{ const el=document.getElementById(id); if(el&&el.parentElement!==mas) mas.appendChild(el); });
   const rel=document.getElementById("p-relevo"), largo=rel&&rel.classList.contains("largo");
-  mas.querySelector("summary").innerHTML=`Gestionar el tema: resuelto, pausa, delegar, notas y relevo${largo?` <span class="p-mas-aviso">· hilo largo: conviene un relevo</span>`:""}`;
+  mas.querySelector("summary").innerHTML=`Gestionar el tema${largo?` <span class="p-mas-aviso">· hilo largo: conviene un relevo</span>`:""}`;
+  let bt=document.getElementById("p-mas-btn");
+  if(!bt&&cab){ bt=document.createElement("button"); bt.type="button"; bt.id="p-mas-btn"; bt.className="btn";
+    bt.setAttribute("aria-haspopup","true"); bt.setAttribute("aria-controls","p-mas"); bt.setAttribute("aria-expanded","false");
+    bt.innerHTML=`<span class="pm-i" aria-hidden="true">⋯</span><span class="pm-t">Más</span>`;
+    bt.onclick=e=>{ e.stopPropagation(); mas.open=!mas.open; if(mas.open) setTimeout(()=>{ const f=mas.querySelector("button,textarea,summary:not(#p-mas>summary)"); if(f) f.focus({preventScroll:true}); },0); };
+    const x=cab.querySelector(".cerrar"); x?x.before(bt):cab.appendChild(bt); }
+  if(bt){ bt.classList.toggle("aviso",!!largo);
+    bt.title=`Más: lo he resuelto, quitar, pausa, delegar, notas y recordar, relevo${largo?" · hilo largo: conviene un relevo":""}`; }
+  // las otras conversaciones del tema: en el PC, pequeñas bajo el título; en el móvil (cabecera de una línea), arriba del «Más»
+  const ot=document.getElementById("p-otros"), movil=document.documentElement.classList.contains("mv-a");
+  if(ot&&movil&&ot.parentElement!==mas) mas.querySelector("summary").after(ot);
+  else if(ot&&!movil&&cab&&ot.parentElement!==cab) cab.appendChild(ot);
+}
+// el menú «⋯ Más»: Esc o un clic fuera lo cierran (antes que el propio panel)
+document.addEventListener("keydown",e=>{ const m=document.getElementById("p-mas"); if(e.key!=="Escape"||!m||!m.open) return;
+  e.stopImmediatePropagation(); e.preventDefault(); m.open=false; const b=document.getElementById("p-mas-btn"); if(b) b.focus({preventScroll:true}); },true);
+document.addEventListener("pointerdown",e=>{ const m=document.getElementById("p-mas"); if(!m||!m.open) return;
+  if(m.contains(e.target)||e.target.closest&&e.target.closest("#p-mas-btn")) return; m.open=false; },true);
+// v665: arriba, en UNA línea, el estado y LA acción siguiente (un solo botón principal). Lo que decía el cuadro grande del principio
+// de la conversación («Te toca» · «Qué pasa» · «Qué te toca» / «No tienes que hacer nada») sube aquí; en el cuadro solo queda lo que
+// no cabe en una línea (quién trabaja ahora, la lista de opciones de una decisión, avisos de Grok), y si no queda nada, no sale.
+// La acción: con una decisión o un OK pendiente, ir a él (no se aprueba nada desde aquí sin verlo); si te toca, responder; si hay
+// que despertar a una IA, despertarla (el mismo botón de siempre); si no, escribir (sin relleno: no hay nada que hacer).
+function textoSiguiente(h){
+  const teToca=h.estado==="humano", rt=quePasaYToca(h,teToca), corta=(s,n)=>{ s=String(s||"").replace(/\s+/g," ").trim(); return s.length>n?s.slice(0,n-1)+"…":s; };
+  if(delegadoA(h)&&rt.pasa) rt.pasa=String(rt.pasa).replace(/Lo lleva\s+coord-[\w-]+/,"Delegado").replace(/coord-salesforce/g,"el coordinador");
+  const pasa=String(rt.pasa||"").replace(/^[^\p{L}\p{N}«¿¡]+/u,"").replace(/[.\s]+$/,"");
+  if(teToca&&h.ahora) return {t:`Elige una opción${h.ahora.id?` (${h.ahora.id})`:""}`, nada:false};
+  if(teToca&&h.pideOk) return {t:`Te piden un OK: ${corta(h.pideOk.pregunta||rt.toca,300)}`, nada:false};
+  if(teToca) return {t:`Te toca: ${corta(rt.toca,300)}`, nada:false};
+  const fin=h.espera&&h.espera.length?`le toca a ${h.espera.join(" y ")}`:/^te toca/i.test(estDe(h))?"nadie más lo lleva: míralo tú":"no tienes que hacer nada";
+  return {t:pasa?`${corta(pasa,240)} · ${fin}`:fin.charAt(0).toUpperCase()+fin.slice(1), nada:true};
+}
+function accionSiguiente(h){
+  const dec=document.querySelector("#p-bots .dec-j:not(.dec-hecho)");
+  if(dec&&dec.querySelector(".btn,.dec-o")) return {l:h.ahora?"Elegir opción":"Revisar y decidir",pri:true,k:"dec"};
+  if(h.estado==="humano") return {l:"Responder",pri:true,k:"resp"};
+  const d=(h.despertar||[])[0]; if(d) return {l:`⟳ Despertar a ${d}`,pri:true,k:"desp",ia:d};
+  return {l:["cerrado","olvidado"].includes(h.estado)?"Escribir en el hilo":"Escribir",pri:false,k:"resp"};
+}
+function pintaSiguiente(){
+  const pan=document.getElementById("panel"), msgs=document.getElementById("p-msgs"); if(!pan||!msgs||!abierto||!J) return;
+  const h=J.hilos.find(x=>x.ts===abierto); if(!h) return;
+  let s=document.getElementById("p-sig");
+  if(!s){ s=document.createElement("div"); s.id="p-sig"; s.setAttribute("aria-live","polite");
+    s.addEventListener("click",e=>{
+      const tx=e.target.closest(".sig-t"); if(tx){ s.classList.toggle("entero"); return; }
+      const b=e.target.closest(".sig-b"); if(!b) return; const k=b.dataset.k;
+      if(k==="dec"){ const d=document.querySelector("#p-bots .dec-j:not(.dec-hecho)"); if(d){ d.scrollIntoView({block:"nearest",behavior:"smooth"});
+          if(pan.classList.contains("mv-dec-abierta")===false&&document.documentElement.classList.contains("mv-a")) pan.classList.add("mv-dec-abierta");
+          d.classList.remove("sig-luz"); void d.offsetWidth; d.classList.add("sig-luz");
+          const f=d.querySelector(".btn.pri,.dec-rec,.btn"); if(f) f.focus({preventScroll:true}); } return; }
+      if(k==="desp"){ const x=msgs.querySelector(`.rh-desp [data-despertar="${CSS.escape(b.dataset.ia||"")}"]`); if(x) x.click(); return; }
+      pan.classList.add("escribiendo"); const ta=document.getElementById("p-txt"); if(ta) ta.focus(); }); }
+  if(s.nextElementSibling!==msgs) msgs.before(s);
+  const tx=textoSiguiente(h), ac=accionSiguiente(h);
+  const html=`<span class="chip ${estCl(h)}">${esc(estDe(h))}</span><span class="sig-t${tx.nada?" nada":""}" title="${esc(tx.t)} (pulsa para verlo entero)">${esc(tx.t)}</span>`
+    +`<span class="sig-hace" title="lleva así">${esc(hace(h.desde))}</span>`
+    +`<button type="button" class="btn sig-b${ac.pri?" pri":""}" data-k="${ac.k}"${ac.ia?` data-ia="${esc(ac.ia)}"`:""}>${esc(ac.l)}</button>`;
+  if(s.dataset.html!==html){ s.dataset.html=html; s.innerHTML=html; if(s.dataset.hilo!==h.ts){ s.classList.remove("entero"); s.dataset.hilo=h.ts; } }
+  // el cuadro del principio de la conversación: fuera lo que ya dice la línea de arriba; si no queda nada, no sale
+  const rh=msgs.querySelector(".resumen-hilo");
+  if(rh){ const desp=rh.querySelector(".rh-desp"); if(desp) desp.classList.toggle("sig-dup",ac.k==="desp"&&(h.despertar||[]).length===1);
+    const queda=[...rh.children].some(c=>!c.matches(".rh-est,.rh-que,.rh-toca:not(.rh-ahora),.sig-dup")&&c.textContent.trim());
+    rh.classList.toggle("sig-vacio",!queda); }
+}
+function abrirPaso665(ts){ if(ts==="__temas") return; try{ pintaSiguiente(); }catch(e){ console.error(e); }
+  const bots=document.getElementById("p-bots"); if(bots&&!bots.dataset.obs665){ bots.dataset.obs665="1"; new MutationObserver(()=>{ try{ pintaSiguiente(); }catch(e){} }).observe(bots,{childList:true}); } }
+// v665: el hilo legible con lo importante resaltado: las cifras (importes, porcentajes, cantidades) en negrita suave, y los mensajes
+// que traen una decisión o un encargo, con su etiqueta y una franja a la izquierda. Solo marca lo que ya está escrito (no cambia texto).
+const RE_CIFRA=/(?<![\p{L}\p{N}_\/.:,·-])(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?(?:\s?(?:€|%|k€|M€|euros?\b|EUR\b|USD\b))?(?![\p{L}\p{N}_\/:-])/gu;
+function resaltaHilo(box){
+  box.querySelectorAll(".msg").forEach(m=>{
+    const c=m.querySelector(".c"); if(!c||c.dataset.res||m.closest(".git-plegado")) return; c.dataset.res="1";
+    const w=document.createTreeWalker(c,NodeFilter.SHOW_TEXT,{acceptNode:n=>n.parentElement.closest("a,button,code,pre,mark,.correo,.chat-borr,textarea")?NodeFilter.FILTER_REJECT:NodeFilter.FILTER_ACCEPT});
+    const ns=[]; while(w.nextNode()) ns.push(w.currentNode);
+    ns.forEach(n=>{ const t=n.nodeValue; RE_CIFRA.lastIndex=0; if(!RE_CIFRA.test(t)) return; RE_CIFRA.lastIndex=0;
+      const f=document.createDocumentFragment(); let i=0, x;
+      while((x=RE_CIFRA.exec(t))){ const v=x[0]; if(!/[€%]|euro|EUR|USD/.test(v)&&v.replace(/\D/g,"").length<2) continue;
+        f.append(t.slice(i,x.index)); const mk=document.createElement("mark"); mk.className="cifra"; mk.textContent=v; f.append(mk); i=x.index+v.length; }
+      if(i===0) return; f.append(t.slice(i)); n.replaceWith(f); });
+    const tt=c.textContent||"", humano=m.classList.contains("Humano");
+    const et=humano&&/^\s*(?:@\w+\s+)*(?:ok\b|vale\b|adelante\b|s[ií][,.!\s]|no[,.!\s]|c[aá]mbialo|hazlo|aprobado)/i.test(tt)?"Tu decisión"
+      :/\b(?:decisi[oó]n|decidid[oa]|decido|acordad[oa])\b/i.test(tt)?"Decisión"
+      :/\b(?:encargad[oa]|encargo|te encargo)\b/i.test(tt)?"Encargo":"";
+    if(et){ m.classList.add(et==="Encargo"?"m-encargo":"m-decision"); const q=m.querySelector(".q b");
+      if(q&&!m.querySelector(".m-et")) q.insertAdjacentHTML("afterend",`<span class="m-et">${et}</span>`); }
+  });
 }
 function marcaPanelSinNada(ts){ const pan=document.getElementById("panel"); if(!pan) return;
   const h=J&&J.hilos.find(x=>x.ts===ts), nada=!!h&&["cerrado","olvidado"].includes(h.estado)&&!pan.classList.contains("con-ok");
@@ -7400,6 +7636,14 @@ function abrir(ts){
   abrirPaso118(ts);
   abrirPaso161(ts);
   abrirPasoDelegar(ts);
+  abrirPaso658(ts);     // v658: abajo del todo
+  abrirPaso665(ts);     // v665: estado + la acción siguiente en una línea, arriba
+}
+// v659b: misma regla que server.js (sinPruebas): fuera de «Te toca» lo que tenga título de prueba o sea de un hilo de prueba
+function quitaPruebasDeTi(j){
+  if(!j||!Array.isArray(j.deTi)) return; const es=t=>/^\s*(?:PRUEBA|Prueba v)/.test(String(t||""));
+  const pr=new Set((j.hilos||[]).filter(h=>es(h.titulo)||es(h.tema)).map(h=>h.ts));
+  j.deTi=j.deTi.filter(d=>!(es(d.titulo)||es(d.tema)||(d.hilo&&pr.has(d.hilo))));
 }
 function pinta(j){
   aplicaPausas(j);
@@ -7424,6 +7668,7 @@ function pinta(j){
   try{ if(abierto) marcaPanelSinNada(abierto); }catch(e){}
   try{ pintaTurno(j); }catch(e){ console.error(e); }
   try{ pintaAvisos(j); }catch(e){ console.error(e); }
+  quitaPruebasDeTi(j);                   // v659b: las pruebas («PRUEBA…», «Prueba v…») nunca te tocan (como en el servidor)
 }
 { const cdbV168=contestaDesdeBandeja; contestaDesdeBandeja=function(h,texto,b){ if(soloLectura()){ toast("👀 "+textoTurno()); return; } return cdbV168.apply(this,arguments); }; }
 { const gaV168=guardaApuntes; guardaApuntes=function(){ if(soloLectura()){ toast("👀 "+textoTurno()+" No se guarda."); cargaApuntes(); return; } return gaV168.apply(this,arguments); }; }
@@ -7929,7 +8174,7 @@ function cierraActualizar(){ const h=document.getElementById("act-hoja"); if(h) 
 async function recargaApp(){
   try{ if("serviceWorker" in navigator){ const r=await navigator.serviceWorker.getRegistration(); if(r) await Promise.race([r.update().catch(()=>{}),new Promise(x=>setTimeout(x,2500))]); } }catch(e){}
   try{ if(window.caches) for(const k of await caches.keys()) await caches.delete(k); }catch(e){}
-  try{ const b=document.getElementById("p-msgs"); sessionStorage.setItem("oficina-vista",JSON.stringify({t:Date.now(),y:scrollY,abierto:document.body.classList.contains("abierto")?abierto:null,py:b?b.scrollTop:0})); }catch(e){}
+  try{ const b=document.getElementById("p-msgs"); sessionStorage.setItem("oficina-vista",JSON.stringify({t:Date.now(),y:scrollY,abierto:document.body.classList.contains("abierto")?abierto:null,py:b?b.scrollTop:0,pa:abajo658.pegado})); }catch(e){}
   location.reload();
 }
 document.addEventListener("click",async ev=>{
@@ -7967,6 +8212,7 @@ carga();setInterval(carga,15000);
 <script src="refugio-personajes.js"></script>
 <script src="refugio-vivo.js"></script>
 <script src="feedback.js"></script>
+<script src="adjuntos.js"></script><!-- v656: pegar, arrastrar o 📎 imágenes y vídeos en la caja de escribir (se guardan en local) -->
 <script>/* ATRÁS en el móvil (24/11, Humano, con la oficina instalada como app: dentro de un tema, el gesto o el botón ATRÁS de Android
    cerraba la app entera en vez de volver a la lista). Cada vista que se abre encima (el tema, la ficha de una IA, el buscador, el
    kanban, los informes, los muñecos, las fechas, la ayuda, los ajustes y la pantalla completa del Refugio) deja UNA entrada en el

@@ -1,0 +1,112 @@
+// encargo-abierto.js - v661 (26/11, Humano en PRJB-1483, 1795688198.023679: «¿por qué me toca si no me toca realmente?»). A las 19:19
+// preguntó a Coo, Claude y Cursor; la oficina puso «Claude y Cursor están en ello… [lo hace: Coo — juntar la respuesta]» y, mientras Coo
+// no daba la respuesta conjunta, el tema salió en «Te toca» con «Claude ya dijo que lo suyo está hecho y nadie tiene el siguiente paso».
+// Falso: el siguiente paso era de Coo. Reglas (puras, sin Slack ni disco; las usan server.js y auditor-toca.js):
+//   - un hilo con un encargo abierto a una IA («[lo hace: Coo — …]», «Encargado a Coo: …») sin cerrar, o cuya última pregunta de Humano
+//     no tiene todavía respuesta final, NUNCA va a «Te toca»;
+//   - lo que la oficina publica sola no cuenta como de Humano (ni como pregunta suya ni como respuesta de nadie).
+"use strict";
+const IAS = ["Coo", "Claude", "Cursor", "Grok"];
+const MIN = 60e3, PLAZO_ENCARGO = 15 * MIN;
+const RE_LINEA = /respuesta conjunta hacia las \d{1,2}:\d{2}/i;
+const PREFIJO_OFICINA = "🤖 Oficina:";
+const RE_PREFIJO = /^\s*(?:🤖|:robot_face:)\s*\*?Oficina\*?\s*:/i;
+// «[lo hace: Coo — …]» o «Encargado a Coo: …» / «Encargo a Coo: …»
+const reEncargo = (ia) => new RegExp(`\\[\\s*lo hace\\s*:?\\s*[*_]*${ia}\\b|\\bEncarga(?:do|o)\\s+a\\s+[*_]*${ia}\\b`, "i");
+// acuse: «lo miro», «te traigo una sola respuesta», «están en ello»… sin resultado. Un [hecho] o un [te toca] ya es respuesta.
+const RE_ACUSE = /\b(lo miro|lo miramos|lo reviso|te traigo|os traigo|traigo una|en ello|estoy con ello|respuesta (?:conjunta|única)|cuando lo crucemos|ahora te digo|enseguida)\b/i;
+const RE_FINAL = /\[\s*(hecho|te toca|espera)\b/i;
+
+const txt = (m) => String((m && m.texto) || "");
+// ¿lo publicó la oficina sola? Con el prefijo (v661), o la línea de la respuesta conjunta, o con la cuenta de Humano desde la app de la
+// oficina hablando de «Humano» en tercera persona (el «resuelto: … la mergeó Humano» del cierre del 26/11 18:47 no lo escribió él).
+function esDeOficina(m) {
+  const t = txt(m);
+  if (RE_PREFIJO.test(t)) return true;
+  if (m && m.quien === "la oficina") return true;
+  if (m && m.quien === "Humano" && RE_LINEA.test(t)) return true;
+  if (m && m.quien === "Humano" && m.ofi && /\bHumano\b/.test(t.replace(/^\s*\*?Hilo:[^\n]*\n?/, ""))) return true;
+  return false;
+}
+const esCabecera = (m) => /^\s*\*?Hilo:/.test(txt(m));
+const deHumano = (m) => m && m.quien === "Humano" && !esDeOficina(m) && !esCabecera(m);
+const esAcuse = (m) => !RE_FINAL.test(txt(m)) && (RE_ACUSE.test(txt(m)) || RE_LINEA.test(txt(m))) && txt(m).length < 900;
+const deIA = (m) => m && IAS.includes(m.quien) && !esDeOficina(m);
+const tDe = (m) => +(m && m.t) || 0;
+
+// El último encargo abierto: { ia, t, texto } o null. Se cierra cuando esa IA escribe después algo que no es un acuse.
+// v669: «cierran» = otras respuestas de las IAs que solo sirven para cerrar (los bloques del canal git del hilo, h.git): no abren nada.
+const tras = (ms, i, cierran) => ms.slice(i + 1).concat((cierran || []).filter((x) => tDe(x) > tDe(ms[i])));
+function encargoAbierto(msgs, cierran = []) {
+  const ms = (msgs || []).slice().sort((a, b) => tDe(a) - tDe(b));
+  for (let i = ms.length - 1; i >= 0; i--) {
+    const m = ms[i];
+    if (RE_FINAL.test(txt(m)) && /\[\s*hecho\b/i.test(txt(m)) && !/\[\s*lo hace\b/i.test(txt(m))) return null;   // lo último cierra
+    const ia = IAS.find((x) => reEncargo(x).test(txt(m)));
+    if (!ia) continue;
+    if (m.quien === ia && !esDeOficina(m)) continue;   // «[lo hace: Coo]» de Coo es su estado, no un encargo a otro
+    const cerrado = tras(ms, i, cierran).some((x) => x.quien === ia && !esDeOficina(x) && !esAcuse(x));
+    return cerrado ? null : { ia, t: tDe(m), texto: txt(m).slice(0, 200) };
+  }
+  return null;
+}
+// La última pregunta de Humano sin respuesta final: { t, texto, a } o null. Pregunta = mensaje suyo (no de la oficina) que nombra a
+// una IA. Respuesta final = cualquier mensaje posterior de una IA que no sea un acuse.
+function preguntaSinRespuesta(msgs, cierran = []) {
+  const ms = (msgs || []).slice().sort((a, b) => tDe(a) - tDe(b));
+  let i = ms.length - 1;
+  for (; i >= 0; i--) if (deHumano(ms[i])) break;
+  if (i < 0) return null;
+  const q = ms[i], t = txt(q);
+  const a = IAS.filter((x) => new RegExp(`\\b${x}\\b`, "i").test(t));
+  if (!a.length) return null;   // a una persona («Eva, ¿…?») no: eso no lo contesta una IA
+  if (tras(ms, i, cierran).some((x) => deIA(x) && !esAcuse(x))) return null;
+  return { t: tDe(q), texto: t.slice(0, 200), a };
+}
+// ¿Bloquea «Te toca»? { ia, causa, texto, encargo, pregunta } o null
+function bloqueaTeToca(h) {
+  const msgs = (h && h.msgs) || [];
+  // v669: lo que una IA ya contestó en el canal git del hilo («Revisado.» de Claude a las 12:52) también cierra el encargo o la pregunta
+  const git = ((h && h.git) || []).map((b) => ({ quien: b && b.de, t: +(b && b.t) || 0, texto: String((b && (b.cuerpo || b.tit)) || "") }));
+  const e = encargoAbierto(msgs, git), p = preguntaSinRespuesta(msgs, git);
+  if (!e && !p) return null;
+  // v669: lo más nuevo manda (PRJB-1483 21:51: el «@Coo respuesta: OK, adelante» es posterior al «[lo hace: Claude — publicar…]» de las 21:29)
+  const deP = p && (p.a.find((x) => x === "Coo") || p.a[0]);
+  const ia = (p && (!e || p.t >= e.t) && deP) || (e && e.ia) || deP || "Coo";
+  const causa = e ? `encargo abierto a ${e.ia}` : "pregunta de Humano sin respuesta";
+  return { ia, causa, texto: e ? `Encargado a ${e.ia}: falta su respuesta` : `Falta la respuesta a la pregunta de Humano (le toca a ${ia})`, encargo: e, pregunta: p };
+}
+// v661 b) Un encargo a Coo de más de 15 min sin cerrar: la oficina lo despierta UNA vez; si a los 15 min siguientes sigue igual, lo marca
+// «Coo no ha contestado» (para las IAs: en el estado y en temas-sin-dueno.json; a Humano no se le enseña ni se escribe en Slack).
+// mem: { "<hilo>|<t encargo>": { fase: "redespertado"|"sin-respuesta", t } }. Devuelve { despertar: [h], marcar: [h], mem }.
+function vigilaEncargos(hilos, { ahora = Date.now(), mem = {}, plazo = PLAZO_ENCARGO } = {}) {
+  const out = { despertar: [], marcar: [], mem: {} };
+  for (const h of hilos || []) {
+    const b = bloqueaTeToca(h), e = b && b.encargo;
+    if (!e || e.ia !== "Coo" || !e.t) continue;
+    const k = `${h.ts}|${e.t}`, r = mem[k];
+    if (!r) { if (ahora - e.t > plazo) { out.despertar.push(h); out.mem[k] = { fase: "redespertado", t: ahora }; } continue; }
+    out.mem[k] = r;
+    if (r.fase === "redespertado" && ahora - r.t > plazo) { out.marcar.push(h); out.mem[k] = { fase: "sin-respuesta", t: ahora }; }
+    else if (r.fase === "sin-respuesta") out.marcar.push(h);
+  }
+  return out;
+}
+// v669 (PRJB-1483, 26/11 21:51: Humano «@Coo respuesta: OK, adelante»; la oficina despertó a Coo, webhook 200, y Coo no contestó: llevaba
+// desde las 21:52 esperando una aprobación de permiso en la app de Claude, «¿Permitir que Coo · Coordinador envíe desde Slack?»). La oficina
+// no puede ver ese permiso (ni la routine ni la app de Claude dan su estado): HEURÍSTICA, Coo despertado de verdad (h.cooAvisado: el aviso
+// por webhook salió bien, actividad.json) y más de 3 min sin escribir nada en el hilo -> es una acción de Humano: aprobar el permiso.
+// { ia, t, texto } o null.
+const PLAZO_PERMISO = 3 * MIN, PERMISO_MAX = 2 * 3600e3;
+const TEXTO_PERMISO = "Coo puede estar esperando tu permiso en la app de Claude (Slack): apruébalo allí";
+// v677 (27/11 11:20, portátil, hilo DA-CL-020: «¿por qué sale lo del candado? y Coo ya ha acabado»): con Grok Bot (sin herramientas/grok-apagado,
+// v580) Coo no corre en la app de Claude: no hay permiso que aprobar allí. Puede pedirlo en Grok o haber contestado fuera del hilo.
+const TEXTO_PERMISO_GROK = "Coo (Grok) no ha contestado en el hilo: mira si te pide permiso en Grok o si contestó fuera del hilo";
+function esperaPermiso(h, ahora = Date.now(), plazo = PLAZO_PERMISO, cooEnGrok = false) {
+  const av = h && h.cooAvisado, t = +(av && av.t) || 0;
+  if (!t || ahora - t <= plazo || ahora - t > PERMISO_MAX) return null;
+  if (((h && h.msgs) || []).some((m) => m.quien === "Coo" && !esDeOficina(m) && tDe(m) > t - 5e3)) return null;   // ya contestó
+  return { ia: "Coo", t, texto: cooEnGrok ? TEXTO_PERMISO_GROK : TEXTO_PERMISO, grok: !!cooEnGrok };
+}
+const conPrefijo = (t) => RE_PREFIJO.test(String(t || "")) ? String(t) : `${PREFIJO_OFICINA} ${t}`;
+module.exports = { encargoAbierto, preguntaSinRespuesta, bloqueaTeToca, vigilaEncargos, esperaPermiso, TEXTO_PERMISO, TEXTO_PERMISO_GROK, PLAZO_PERMISO, esDeOficina, conPrefijo, PREFIJO_OFICINA, RE_PREFIJO, RE_LINEA, PLAZO_ENCARGO };

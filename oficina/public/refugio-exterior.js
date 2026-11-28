@@ -5,6 +5,7 @@
 "use strict";
 const cl=(v,a,b)=>Math.max(a,Math.min(b,v)), suave=t=>{ t=cl(t,0,1); return t*t*(3-2*t); };
 const azar=s=>{ let k=s; return ()=>{ k=k*16807%2147483647; return k/2147483647; }; };
+const semCelda=c=>{ let t=Math.imul((c+1e6)^0x9e3779b9,0x85ebca6b); t^=t>>>13; t=Math.imul(t,0xc2b2ae35); t^=t>>>16; return (t>>>0)%2147483646+1; };   // v660
 const hex=s=>[1,3,5].map(i=>parseInt(s.substr(i,2),16));
 const mezcla=(a,b,t)=>{ const A=hex(a),B=hex(b); return "#"+A.map((v,i)=>Math.round(v+(B[i]-v)*t).toString(16).padStart(2,"0")).join(""); };
 const lienzo=(w,h)=>{ const c=document.createElement("canvas"); c.width=Math.max(1,Math.ceil(w)); c.height=Math.max(1,Math.ceil(h)); return c; };
@@ -147,8 +148,10 @@ function crea({W,ROCA,ASC,pisos,salas}){
     // manto de hierba y flores sobre la línea del terreno
     q.strokeStyle="#4f6a2d"; q.lineWidth=6; q.lineJoin="round"; q.beginPath(); for(let x=xa;x<=xb;x+=paso){ const y=alt(x)+2; x===xa?q.moveTo(x,y):q.lineTo(x,y); } q.stroke();
     q.strokeStyle="#7d9a42"; q.lineWidth=2; q.beginPath(); for(let x=xa;x<=xb;x+=paso){ const y=alt(x)-.5; x===xa?q.moveTo(x,y):q.lineTo(x,y); } q.stroke();
-    const h=azar(Math.max(1,Math.floor(xa+5000))); q.lineWidth=1.2;
-    for(let x=xa;x<xb;x+=3.5+h()*4){ if(x>PUERTA.m0-20&&x<ROCA+ASC+8){ h();h();h(); continue; } const y=alt(x), l=3+h()*7, d=(h()-.5)*4; q.strokeStyle=h()>.5?"#8aa64a":"#587a33"; q.beginPath(); q.moveTo(x,y+1); q.lineTo(x+d,y-l); q.stroke(); if(h()>.94){ q.fillStyle=["#e8d9f0","#f2c94c","#e7846a"][Math.floor(h()*3)]; q.fillRect(x+d-1.2,y-l-1.2,2.6,2.6); } }
+    // v660 (Humano: «el parpadeo de las hierbas»): cada brizna sale de su celda del mundo (5,5 px), no de una semilla por trozo pintado:
+    // el mapa barato y cada losa pintan la misma hierba (antes cada losa sacaba otra y al cambiar de una a otra la hierba «parpadeaba»)
+    q.lineWidth=1.2;
+    for(let cX=Math.floor(xa/5.5);cX*5.5<xb;cX++){ const h=azar(semCelda(cX)); const x=cX*5.5+h()*2; if(x>PUERTA.m0-20&&x<ROCA+ASC+8) continue; const y=alt(x), l=3+h()*7, d=(h()-.5)*4; q.strokeStyle=h()>.5?"#8aa64a":"#587a33"; q.beginPath(); q.moveTo(x,y+1); q.lineTo(x+d,y-l); q.stroke(); if(h()>.94){ q.fillStyle=["#e8d9f0","#f2c94c","#e7846a"][Math.floor(h()*3)]; q.fillRect(x+d-1.2,y-l-1.2,2.6,2.6); } }
     // el sendero, empedrado, y su margen de piedra seca
     if(x0<0&&x1>X0-80){ for(let x=X0-80;x<-12;x+=11){ const y=alt(x), a=azar(Math.floor(-x*7)+11); q.fillStyle=mezcla("#a59479","#6f6252",a()); q.beginPath(); q.ellipse(x,y+2.5,4.6+a()*2,1.7,0,0,7); q.fill(); } for(let x=-336;x<-44;x+=13){ const y=alt(x)+11, a=azar(Math.floor(-x*3)+3); for(let k=0;k<3;k++){ q.fillStyle=mezcla("#8d7c67","#5c5044",a()); q.beginPath(); q.roundRect(x+(k%2)*5,y+k*5.2,11,4.8,1.5); q.fill(); } } }
     for(const v of veg) pintaVeg(q,v,x0,x1);
@@ -157,21 +160,46 @@ function crea({W,ROCA,ASC,pisos,salas}){
   /* ---------- mapa barato + losas nítidas ---------- */
   const MS=.42, topM=minAlt, mapa=lienzo((B.x1-B.x0)*MS,(B.y1-topM)*MS);
   { const q=mapa.getContext("2d"); q.scale(MS,MS); q.translate(-B.x0,-topM); pintaSuelo(q,B.x0,topM,B.x1,B.y1); }
-  const losas=new Map(), colaL=new Map(); let tic=0;
+  /* v660 (Humano: «el parpadeo de las hierbas ... también sigue»): (1) si faltaba UNA losa nítida se pintaba el mapa barato debajo de TODA
+     la vista: sus matas borrosas asomaban por detrás de las nítidas (la parte de arriba de cada losa es transparente) y entraban y salían;
+     ahora el mapa solo va donde falta su losa. (2) Solo cabían 34 losas y en la pantalla de Humano (3826 px) se ven más: se tiraban y
+     rehacían sin parar, en reposo. Ahora nunca se tira una losa que se está viendo y caben las que se ven más un margen. (3) Mientras falta
+     la nítida va la de la otra escala si la hay (si no, el mapa), y la nueva entra con un fundido de FUNDE ms: sin cambio de golpe. */
+  const losas=new Map(), colaL=new Map(), FUNDE=900; let tic=0, enUso=0, hechas=0, ahoraT=0;
   const claveL=(i,j,S)=>i+":"+j+"@"+S;
   function hazLosa(i,j,S){
-    const c=lienzo(LOSA*S,LOSA*S), q=c.getContext("2d"); q.scale(S,S); q.translate(-i*LOSA,-j*LOSA); pintaSuelo(q,i*LOSA,j*LOSA,(i+1)*LOSA,(j+1)*LOSA);
-    losas.set(claveL(i,j,S),{c,i,j,S,t:tic});
-    if(losas.size>34){ const v=[...losas.entries()].sort((a,b)=>a[1].t-b[1].t)[0]; v[1].c.width=v[1].c.height=0; losas.delete(v[0]); }
+    const c=lienzo(LOSA*S,LOSA*S), q=c.getContext("2d"); q.scale(S,S); q.translate(-i*LOSA,-j*LOSA); pintaSuelo(q,i*LOSA,j*LOSA,(i+1)*LOSA,(j+1)*LOSA); hechas++;
+    losas.set(claveL(i,j,S),{c,i,j,S,t:tic,t0:ahoraT});
+    const tope=Math.max(34,enUso+12);
+    while(losas.size>tope){ let v=null; for(const e of losas) if(e[1].t<tic-1&&(!v||e[1].t<v[1].t)) v=e; if(!v) break; v[1].c.width=v[1].c.height=0; losas.delete(v[0]); }
   }
-  function tierra(g,z,dpr,vx0,vy0,vx1,vy1,moviendo){
-    tic++;
+  /* v660b: fundido CRUZADO de verdad. Antes la de debajo (la otra escala o el mapa) iba entera y la nueva encima con alfa: por la parte
+     transparente de la nueva (sobre la línea del terreno: hierba y matas) asomaba la de debajo con toda su fuerza y, al acabar el fundido,
+     desaparecía de golpe (test quieto-refugio: 0,21 % de la superficie en un fotograma, todas las losas que acababan a la vez). Ahora se
+     mezclan en un lienzo aparte, (1-a)·vieja + a·nueva (premultiplicado, «lighter»), y eso se pinta: continuo al empezar y al acabar. */
+  let tmpL=null;
+  function cruza(g,e,o,x,y,a){
+    const n=LOSA*e.S; if(!tmpL||tmpL.width!==n) tmpL=lienzo(n,n); const q=tmpL.getContext("2d");
+    q.setTransform(1,0,0,1,0,0); q.globalCompositeOperation="copy"; q.globalAlpha=1-a;
+    if(o){ o.t=tic; q.drawImage(o.c,0,0,n,n); }
+    else { const a0=Math.max(B.x0,x), b0=Math.max(topM,y), c0=Math.min(B.x1,x+LOSA), d0=Math.min(B.y1,y+LOSA); q.clearRect(0,0,n,n); q.globalCompositeOperation="source-over";
+      if(c0>a0&&d0>b0) q.drawImage(mapa,(a0-B.x0)*MS,(b0-topM)*MS,(c0-a0)*MS,(d0-b0)*MS,(a0-x)*e.S,(b0-y)*e.S,(c0-a0)*e.S,(d0-b0)*e.S); }
+    q.globalCompositeOperation="lighter"; q.globalAlpha=a; q.drawImage(e.c,0,0,n,n); q.globalCompositeOperation="source-over"; q.globalAlpha=1;
+    g.drawImage(tmpL,0,0,n,n,x,y,LOSA,LOSA);
+  }
+  function trozoMapa(g,a,b,c,d){ if(c>a&&d>b) g.drawImage(mapa,(a-B.x0)*MS,(b-topM)*MS,(c-a)*MS,(d-b)*MS,a,b,c-a,d-b); }
+  function tierra(g,z,dpr,vx0,vy0,vx1,vy1,moviendo,ahora){
+    tic++; ahoraT=ahora===undefined?performance.now():ahora;
     const zd=z*dpr, S=zd<1.35?1:2, i0=Math.floor(Math.max(vx0,B.x0)/LOSA), i1=Math.floor(Math.min(vx1,B.x1-1)/LOSA), j0=Math.floor(Math.max(vy0,topM)/LOSA), j1=Math.floor(Math.min(vy1,B.y1-1)/LOSA);
-    // v607: el mapa barato solo hace falta si alguna losa nítida aún no está
-    let faltan=zd<=.72; if(!faltan) for(let j=j0;j<=j1&&!faltan;j++) for(let i=i0;i<=i1;i++) if(!losas.has(claveL(i,j,S))){ faltan=true; break; }
-    if(faltan){ const a=Math.max(vx0,B.x0), b=Math.max(vy0,topM), c=Math.min(vx1,B.x1), d=Math.min(vy1,B.y1); if(c>a&&d>b) g.drawImage(mapa,(a-B.x0)*MS,(b-topM)*MS,(c-a)*MS,(d-b)*MS,a,b,c-a,d-b); }
-    if(zd<=.72) return;
-    for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){ const k=claveL(i,j,S), e=losas.get(k); if(e){ e.t=tic; g.drawImage(e.c,i*LOSA,j*LOSA,LOSA,LOSA); } else if(!moviendo) colaL.set(k,[i,j,S]); }
+    const A=Math.max(vx0,B.x0), Bv=Math.max(vy0,topM), C=Math.min(vx1,B.x1), D=Math.min(vy1,B.y1);
+    if(zd<=.72){ trozoMapa(g,A,Bv,C,D); return; }
+    enUso=(i1-i0+1)*(j1-j0+1);
+    for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){ const k=claveL(i,j,S), e=losas.get(k), o=losas.get(claveL(i,j,3-S)), x=i*LOSA, y=j*LOSA;
+      const debajo=()=>{ if(o){ o.t=tic; g.drawImage(o.c,x,y,LOSA,LOSA); } else trozoMapa(g,Math.max(A,x),Math.max(Bv,y),Math.min(C,x+LOSA),Math.min(D,y+LOSA)); };
+      if(!e){ debajo(); if(!moviendo) colaL.set(k,[i,j,S]); continue; }
+      e.t=tic; const u=e.t0==null?1:(ahoraT-e.t0)/FUNDE;
+      if(u>=1){ e.t0=null; g.drawImage(e.c,x,y,LOSA,LOSA); continue; }
+      cruza(g,e,o,x,y,Math.max(0,u*u*(3-2*u))); }
     if(!moviendo&&colaL.size){ const t0=performance.now(); for(const [k,[i,j,Sq]] of colaL){ colaL.delete(k); if(i<i0||i>i1||j<j0||j>j1||Sq!==S||losas.has(k)) continue; hazLosa(i,j,Sq); if(performance.now()-t0>2.5) break; } }
   }
 
@@ -328,7 +356,7 @@ function crea({W,ROCA,ASC,pisos,salas}){
     g.restore();
   }
   return {bordes:B,Y,alt,X0,PUERTA,cajaEntrada:{x:EX-70,y:Y-EH-125,w:EW+102,h:EH+151},navegacion:{x0:X0,m0:PUERTA.m0,m1:PUERTA.m1,y:Y},fondo,tierra,entradaAtras,entradaDelante,delante,clima,veloFranja,leeTiempo,
-    info:()=>({losas:losas.size,cola:colaL.size,mapaPx:mapa.width*mapa.height})};
+    info:()=>({losas:losas.size,cola:colaL.size,mapaPx:mapa.width*mapa.height,hechas,enUso})};
 }
 window.RefugioExterior={crea};
 })();

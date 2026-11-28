@@ -46,22 +46,25 @@ module.exports = async ({ prueba, igual }) => {
     const ev = async (expression) => { const x = await manda("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, S); if (x.exceptionDetails) throw new Error(x.exceptionDetails.exception ? x.exceptionDetails.exception.description : x.exceptionDetails.text); return x.result.value; };
     const hasta = async (expr, q) => { for (let i = 0; i < 80; i++) { if (await ev(expr)) return; await espera(100); } throw new Error("no llega: " + q); };
     await manda("Page.navigate", { url: `http://127.0.0.1:${web.address().port}/` }, S); await hasta("!!(window.refugioVivo&&typeof J!=='undefined'&&J)", "la página");
-    await ev("verTodo(true);document.getElementById('det-torre').open=true;document.querySelector('.torre-caja')&&document.querySelector('.torre-caja').scrollIntoView()");
+    await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click();verTodo(true);document.getElementById('det-torre').open=true;document.querySelector('.torre-caja')&&document.querySelector('.torre-caja').scrollIntoView()");
     await hasta("refugioVivo.motor().raf&&refugioVivo.salas().length>0", "el motor en marcha");
     const { esperaF, hastaF, fija } = require("./refugio-reloj.js").reloj(ev); await fija();   // v626: tiempos en fotogramas (equipos sin GPU)
 
-    await prueba("v615: el casco de las salas ya no se pinta pieza a pieza en el lienzo principal (va en láminas)", async () => {
+    // v666: al revés que en v615. La lámina se rehacía con cada zoom, paseo o reordenación y mientras tanto el casco, las puertas y la alfombra
+    // cambiaban de golpe (Humano: alfombras y puertas que parpadean). Ahora van en vivo en el lienzo principal y no hay láminas (ni con tope
+    // que vigilar): se comprueba que el casco se pinta en el lienzo, en reposo y al moverse, y que no se hace ninguna lámina.
+    await prueba("v666: el casco de las salas se pinta en vivo en el lienzo principal y no se hace ninguna lámina (antes v615: en láminas)", async () => {
       await ev("(()=>{const A=window.RefugioArte,f=A.casco;window.__casco={vivo:0,lam:0};A.casco=function(q,...r){ if(q&&q.canvas&&q.canvas.id==='rv-lienzo') __casco.vivo++; else __casco.lam++; return f.call(this,q,...r); };})()");
       await ev("(()=>{const s=refugioVivo.salas();refugioVivo.enfoca(s[0].id)})()"); await hastaF("(()=>{const c=refugioVivo.camara();return Math.abs(c.cam.z-c.obj.z)<.002})()", "el zoom de cerca"); await esperaF(600);   // v622: el tope de acercar es mayor y el zoom tarda más de 600 ms
       await ev("__casco.vivo=0;__casco.lam=0"); await esperaF(800);
       const quieto = await ev("({...__casco,d:refugioVivo.motor().dibujos})");
-      if (!(quieto.vivo === 0)) throw new Error("casco pintado en vivo en reposo: " + quieto.vivo + " veces");
+      if (!(quieto.vivo > 0 && quieto.lam === 0)) throw new Error("el casco no se pinta en vivo en reposo: " + JSON.stringify(quieto));
       for (let i = 0; i < 25; i++) { await ev(`refugioVivo.mueve(${i % 2 ? 9 : -7},${i % 3 ? 3 : -4})`); await esperaF(30); }
-      const l = await ev("refugioVivo.motor().laminas");
-      if (!l || !(l.laminas > 0)) throw new Error("no hay láminas: " + JSON.stringify(l));
-      if (!(l.mpx <= l.tope && l.mpx >= 0)) throw new Error("láminas fuera de tope: " + JSON.stringify(l));
+      const l = await ev("refugioVivo.motor().laminas"), mov = await ev("({...__casco})");
+      if (!(mov.vivo > quieto.vivo && mov.lam === 0)) throw new Error("el casco no se pinta en vivo al moverse: " + JSON.stringify(mov));
+      if (!l || l.laminas !== 0 || l.rehechas !== 0) throw new Error("se hacen láminas: " + JSON.stringify(l));
     });
-    await prueba("v615: con láminas el Refugio sigue pintando sin errores", async () => { igual(errores.filter((e) => !/ResizeObserver/.test(e)).slice(0, 2), [], "errores"); igual(await ev("refugioVivo.motor().raf"), true, "bucle vivo"); });
+    await prueba("v615: sin láminas (v666) el Refugio sigue pintando sin errores", async () => { igual(errores.filter((e) => !/ResizeObserver/.test(e)).slice(0, 2), [], "errores"); igual(await ev("refugioVivo.motor().raf"), true, "bucle vivo"); });
   } finally {
     await cierraNav(); await espera(700);
     try { if (ws) ws.close(); } catch (e) {}

@@ -15,3 +15,5 @@ node "$(pwd)/herramientas/estado-oficina.js" baja || echo "AVISO: no he podido t
 # v563: y lo que falló hoy en la oficina del otro equipo (su diario de errores viaja con el estado), para verlo aquí
 echo
 node "$(pwd)/herramientas/estado-oficina.js" errores || true
+# v680: el contexto de trabajo (CONTEXTO-TRABAJO.md) al día en este equipo, para el Claude que empiece aquí
+node "$(pwd)/herramientas/contexto-trabajo.js" || true

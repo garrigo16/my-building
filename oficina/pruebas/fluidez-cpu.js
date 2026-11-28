@@ -47,7 +47,7 @@ module.exports = async ({ prueba, igual }) => {
     const ev = async (expression) => { const x = await manda("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, S); if (x.exceptionDetails) throw new Error(x.exceptionDetails.exception ? x.exceptionDetails.exception.description : x.exceptionDetails.text); return x.result.value; };
     const hasta = async (expr, q) => { for (let i = 0; i < 80; i++) { if (await ev(expr)) return; await espera(100); } throw new Error("no llega: " + q); };
     await manda("Page.navigate", { url: `http://127.0.0.1:${web.address().port}/` }, S); await hasta("!!(window.refugioVivo&&typeof J!=='undefined'&&J)", "la página");
-    await ev("verTodo(true);document.getElementById('det-torre').open=true;document.getElementById('rv-vista').scrollIntoView({block:'center'})");
+    await ev("document.body.classList.contains('rv-solo')&&document.getElementById('rv-ver').click();verTodo(true);document.getElementById('det-torre').open=true;document.getElementById('rv-vista').scrollIntoView({block:'center'})");
     await hasta("refugioVivo.motor().raf&&refugioVivo.salas().length>0", "el motor en marcha");
     await ev("document.getElementById('rv-vista').scrollIntoView({block:'start'})"); await espera(500);
     const { esperaF, fija } = require("./refugio-reloj.js").reloj(ev); await fija();   // v626: tiempos en fotogramas (equipos sin GPU)

@@ -1,4 +1,8 @@
 //   node estado-oficina.js errores   → lo que falló el último día apuntado en cada equipo (trae antes lo último subido)
+// v680 (27/11: un Claude nuevo en el portátil empezó sin contexto; handoffs\ no viaja): también viaja CONTEXTO-TRABAJO.md
+// (herramientas/contexto-trabajo.js), como «contexto--<equipo>.md» en ~/.oficina y en la rama. Como los diarios: cada equipo sube
+// el suyo y conserva el del otro; que solo cambie la línea «Generado:» no cuenta como cambio. Al bajar, el del otro equipo pasa
+// a la raíz del repo (CONTEXTO-TRABAJO.md, sin versionar) si lo subieron después de la última vez que se escribió el de aquí.
 //
 // Uso: node estado-oficina.js sube|baja|ver|errores [--seco] [--forzar]     (--forzar: baja aunque lo último lo subiera este equipo)
 // Pruebas: OFICINA_ESTADO_DIR=<carpeta> (en vez de ~/.oficina), OFICINA_EQUIPO=<nombre>, ESTADO_REPO=<repo git>,
@@ -30,7 +34,11 @@ function deLogs(logs = LOGS) {
   return o;
 }
 const DIARIO = require(path.join(__dirname, "..", "oficina", "diario.js"));
-const locales = () => FICH.map((f) => ({ nombre: f, ruta: path.join(DIR, f) })).concat(deLogs()).concat(DIARIO.enCarpeta(DIR).map(({ nombre, ruta }) => ({ nombre, ruta })));
+// v680: los contextos de trabajo de cada equipo (contexto--<equipo>.md) que hay en ~/.oficina
+const CONTEXTO = /^contexto--([\w-]{1,40})\.md$/;
+const contextos = (dir = DIR) => (quiza(() => fs.readdirSync(dir)) || []).filter((f) => CONTEXTO.test(f)).sort().map((f) => ({ nombre: f, ruta: path.join(dir, f) }));
+const sinFecha = (t) => String(t || "").split(/\r?\n/).filter((l) => !/^Generado:/.test(l)).join("\n").trim();
+const locales = () => FICH.map((f) => ({ nombre: f, ruta: path.join(DIR, f) })).concat(deLogs()).concat(DIARIO.enCarpeta(DIR).map(({ nombre, ruta }) => ({ nombre, ruta }))).concat(contextos());
 const lineasDe = (t) => String(t || "").replace(/^﻿/, "").split(/\r?\n/).map((l) => l.trimEnd()).filter((l) => l.trim());
 function juntaLineas(bajado, local) {
   const vistas = new Set(), o = [];
@@ -56,7 +64,8 @@ function sube({ seco } = {}) {
   for (const { nombre: f, ruta: p } of locales()) {
     if (!fs.existsSync(p)) continue;
     const blob = git(["hash-object", "-w", p]);
-    if (!padre || quiza(() => git(["rev-parse", `${REF}:${f}`])) !== blob) cambian.push(f);
+    const enRama = padre ? quiza(() => git(["rev-parse", `${REF}:${f}`])) : null;   // v680: en un contexto, la hora sola no cuenta
+    if (enRama !== blob && !(CONTEXTO.test(f) && enRama && sinFecha(quiza(() => git(["show", `${REF}:${f}`]))) === sinFecha(fs.readFileSync(p, "utf8")))) cambian.push(f);
     filas.push(`100644 blob ${blob}\t${f}`);
   }
   const m = meta();
@@ -103,7 +112,7 @@ function baja({ seco, forzar } = {}) {
     if (!seco) escribe(p, f, queda);
     hechos.push(f);
   }
-  hechos.push(...bajaDiarios({ seco }));
+  hechos.push(...bajaDiarios({ seco }), ...bajaContextos({ seco, t: m.t }));
   // en ~/.oficina/antes quedan las 30 copias más nuevas
   quiza(() => fs.readdirSync(antes).sort().reverse().slice(30).forEach((f) => fs.unlinkSync(path.join(antes, f))));
   const de = m.equipo ? `de «${m.equipo}», ${new Date(m.t || 0).toLocaleString("es-ES")}` : "";
@@ -124,9 +133,23 @@ function bajaDiarios({ seco } = {}) {
   }
   return o;
 }
+// v680: los contextos de trabajo de los OTROS equipos → ~/.oficina; además, a la raíz del repo si el de aquí es más viejo que la
+// subida (t = meta.t). El de este equipo no se toca. Devuelve los nombres escritos.
+function bajaContextos({ seco, t = 0 } = {}) {
+  const o = [], raiz = path.join(REPO, "CONTEXTO-TRABAJO.md");
+  for (const f of (quiza(() => git(["ls-tree", "--name-only", REF])) || "").split(/\r?\n/).filter((x) => CONTEXTO.test(x))) {
+    if (f.match(CONTEXTO)[1].toLowerCase() === EQUIPO) continue;
+    const txt = quiza(() => git(["show", `${REF}:${f}`])); if (!txt || !txt.startsWith("# ")) continue;   // nunca algo roto o vacío
+    const p = path.join(DIR, f);
+    if (quiza(() => fs.readFileSync(p, "utf8")) !== txt + "\n") { if (!seco) { fs.mkdirSync(DIR, { recursive: true }); fs.writeFileSync(p + ".tmp", txt + "\n"); fs.renameSync(p + ".tmp", p); } o.push(f); }
+    if ((quiza(() => fs.statSync(raiz).mtimeMs) || 0) < t) { if (!seco) { fs.writeFileSync(raiz + ".tmp", txt + "\n"); fs.renameSync(raiz + ".tmp", raiz); } o.push("CONTEXTO-TRABAJO.md"); }
+  }
+  return o;
+}
 // lo que falló el último día apuntado en cada equipo (primero el otro: es lo que no se ve desde aquí)
-function errores() {
-  if (traer()) bajaDiarios();
+// (v680: sinTraer, para contexto-trabajo.js: lo de la red ya lo hacen la subida y la bajada del estado)
+function errores({ sinTraer } = {}) {
+  if (!sinTraer && traer()) bajaDiarios();
   const ds = DIARIO.enCarpeta(DIR).sort((a, b) => (a.equipo === EQUIPO) - (b.equipo === EQUIPO));
   if (!ds.length) return "Ningún equipo tiene diario de errores todavía (lo escribe la oficina desde la v563: git pull y reiniciarla en los dos).";
   const m = meta() || {}, o = [];
@@ -135,7 +158,7 @@ function errores() {
   return o.join("\n");
 }
 
-module.exports = { sube, baja, meta, FICH, RAMA, FICH_LOGS, deLogs, mezcla, juntaLineas, bajaDiarios, errores };
+module.exports = { sube, baja, meta, FICH, RAMA, FICH_LOGS, deLogs, mezcla, juntaLineas, bajaDiarios, errores, bajaContextos, contextos, sinFecha };
 
 if (require.main === module) {
   const [orden] = process.argv.slice(2), seco = process.argv.includes("--seco"), forzar = process.argv.includes("--forzar");

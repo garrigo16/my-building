@@ -32,12 +32,13 @@ function casco(g,s,v,t,lod){
   cuad(g,"rgba(8,6,5,.26)",s,v,[0,0,.72],[0,0,1],[0,H,1],[0,H,.72]);
   cuad(g,"rgba(8,6,5,.26)",s,v,[w,0,.72],[w,0,1],[w,H,1],[w,H,.72]);
   cuad(g,"rgba(255,240,210,.07)",s,v,[0,H,0],[w,H,0],[w,H,.34],[0,H,.34]);
-  if(lod<1) return;
+  // v654 (Humano, 26/11: «las puertas, las alfombras y el pop-in»): el casco y las puertas ya no cambian con el nivel de detalle. Son pocos
+  // trazos y van en una lámina por sala; antes, al parar el zoom y cruzar z 1,1, las juntas, el brillo y el pomo de las puertas cambiaban de golpe.
   // juntas del suelo y paneles laterales, en un solo trazo
   g.beginPath();
-  const paso=lod>=2?t.junta||30:(t.junta||30)*2;
+  const paso=t.junta||30;
   for(let x=0;x<=w;x+=paso){ const a=proy(s,v,x,H,0), b=proy(s,v,x,H,1); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); }
-  for(const p of lod>=2?[.14,.3,.5,.74]:[.3,.74]){ const a=proy(s,v,0,H,p), b=proy(s,v,w,H,p); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); }
+  for(const p of [.14,.3,.5,.74]){ const a=proy(s,v,0,H,p), b=proy(s,v,w,H,p); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); }
   for(const p of [.25,.5,.75]) for(const x of [0,w]){ const a=proy(s,v,x,0,p), b=proy(s,v,x,H,p); g.moveTo(a[0],a[1]); g.lineTo(b[0],b[1]); }
   g.strokeStyle=t.linea||"rgba(20,14,10,.3)"; g.lineWidth=.7; g.stroke();
 }
@@ -49,7 +50,7 @@ function puertaLateral(g,s,v,lado,a,t,lod){
   if(a>.02){ const c=`rgba(255,226,170,${(.28+.5*a).toFixed(3)})`; cuad(g,c,s,v,[X,Y,p0],[X,Y,p1],[X,H,p1],[X,H,p0]); }
   const pm=p1-(p1-p0)*(1-a*.86);   // la hoja gira hacia el fondo
   cuad(g,t.puerta||"#6a5340",s,v,[X,Y,pm],[X,Y,p1],[X,H,p1],[X,H,pm]);
-  if(lod>=1){ const q=(pm+p1)/2; cuad(g,"rgba(255,255,255,.1)",s,v,[X,Y+6,q],[X,Y+6,p1-.02],[X,Y+24,p1-.02],[X,Y+24,q]); const m=proy(s,v,X,H-30,pm+.03); kit.O(g,"#d8c49a",m[0],m[1],lod>=2?1.3:1); }
+  { const q=(pm+p1)/2; cuad(g,"rgba(255,255,255,.1)",s,v,[X,Y+6,q],[X,Y+6,p1-.02],[X,Y+24,p1-.02],[X,Y+24,q]); const m=proy(s,v,X,H-30,pm+.03); kit.O(g,"#d8c49a",m[0],m[1],1.3); }
   cuad(g,t.marco||"#2b2320",s,v,[X,Y-3,p1],[X,Y-3,p1+.03],[X,H,p1+.03],[X,H,p1]);
   // luz que cae por el umbral al abrirse
   if(a>.02){ const d=lado?-1:1; cuad(g,`rgba(255,220,150,${(.24*a).toFixed(3)})`,s,v,[X,H,p0],[X,H,p1],[X+d*46,H,p1-.12],[X+d*46,H,p0+.08]); }

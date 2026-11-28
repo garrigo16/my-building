@@ -73,13 +73,20 @@ const escala=zd=>ESCALAS.find(e=>e>=zd-.02)||8;
    tiempo libre (requestIdleCallback, una capa por hueco y nunca dentro de un fotograma), y (2) cuando una capa cambia de mapa de bits
    (la de reserva por la nítida, o la del gesto por la de reposo), la nueva entra con un fundido de FUNDE_MS sobre la vieja.
    Solo las capas quietas (paredes, muebles, texturas): la gente se pinta aparte y nunca se funde (v623: el fundido les dejaba «sombra»). */
-const FUNDE_MS=250;
+const FUNDE_MS=700;   // v654: 250 → 400 ms (Humano, vídeo de las 18:42: con 250 ms, al parar el zoom el afinado de las capas seguía viéndose como un pop-in)
+/* v660 (Humano, vídeo de las 19:22, ya con v654: «me temo que no se ha corregido»): al parar el zoom el cartel, las tazas y los azulejos
+   seguían entrando de golpe. (1) Si a una capa le llegaba otro mapa de bits a media transición (la reserva y luego la nítida, o la
+   precarga), el fundido volvía a empezar desde el último y la mitad que ya se veía desaparecía en un fotograma: un salto. Ahora el
+   mapa nuevo espera a que acabe el fundido en curso. (2) Mientras falta la nítida se sigue viendo la que ya se veía (escalada), no otra
+   escala intermedia que luego también se cambia. (3) Lo que se está viendo o fundiendo nunca se tira de la caché a media transición.
+   (4) 400 → 700 ms: cada fotograma cambia menos de 1/25 de la diferencia, por debajo de lo que se nota. */
 function creaCache({maxPx=46e6,maxPre=24e6,maxLado=4096,reloj=()=>performance.now()}={}){
-  const m=new Map(), cola=new Map(), porBase=new Map(), sinCaja=new Map(), cajas=new Map(); let px=0, tic=0, hechas=0, lecturas=0;
+  const m=new Map(), cola=new Map(), porBase=new Map(), sinCaja=new Map(), cajas=new Map(); let px=0, tic=0, hechas=0, lecturas=0, rehechas=0; const yaHechas=new Set();
   const ultimo=new Map(), funden=new Map(), ocio=new Map(); let fundidos=0, reservas=0, precargadas=0, ocioPedido=false, prePx=0;
   // lo que se devuelve para cada base: si cambia de mapa de bits respecto al que se pintó hace nada, empieza un fundido
-  const sale=(base,c)=>{ const u=ultimo.get(base); if(u&&u.c!==c&&u.c.width>0&&u.tic>=tic-2){ funden.set(base,{de:u.c,t0:reloj()}); fundidos++; } if(u){ u.c=c; u.tic=tic; } else { if(ultimo.size>3000) ultimo.clear(); ultimo.set(base,{c,tic}); } return c; };
-  function fundido(base){ const f=funden.get(base); if(!f) return null; const u=(reloj()-f.t0)/FUNDE_MS; if(u>=1||!f.de.width){ funden.delete(base); return null; } return {de:f.de,a:u*u*(3-2*u)}; }
+  const toca=c=>{ if(c&&c._e&&m.get(c._e.k)===c._e) c._e.t=tic; };
+  const sale=(base,c)=>{ const u=ultimo.get(base); if(u&&u.c!==c&&u.c.width>0&&u.tic>=tic-2){ const f=funden.get(base); if(f&&f.de.width&&reloj()-f.t0<FUNDE_MS){ u.tic=tic; toca(u.c); toca(f.de); return u.c; } funden.set(base,{de:u.c,t0:reloj()}); fundidos++; } if(u){ u.c=c; u.tic=tic; } else { if(ultimo.size>3000) ultimo.clear(); ultimo.set(base,{c,tic}); } return c; };
+  function fundido(base){ const f=funden.get(base); if(!f) return null; toca(f.de); const u=(reloj()-f.t0)/FUNDE_MS; if(u>=1||!f.de.width){ funden.delete(base); return null; } return {de:f.de,a:u*u*(3-2*u)}; }
   // v623: la caja útil de cada base@escala se guarda aunque se tire el lienzo: al rehacerlo (la caché va llena al acercar) se pinta lo
   // mismo y la caja es la misma, sin volver a leer píxeles (cada lectura espera a la GPU: con CPU lenta, tirones al hacer zoom).
   const midela=(c,k)=>{ let bb=cajas.get(k); if(!bb){ bb=cajaUtil(c); lecturas++; if(cajas.size>=4000) cajas.clear(); cajas.set(k,bb); } c._bb=bb; };
@@ -90,13 +97,14 @@ function creaCache({maxPx=46e6,maxPre=24e6,maxLado=4096,reloj=()=>performance.no
   const recorta=()=>{ if(px<=maxPx) return; [...m.entries()].sort((a,b)=>a[1].t-b[1].t).some(([k,e])=>{ if(e.pre) return false; if(e.t>=tic-1) return true; borra(k); return px<=maxPx; }); };   // v636: las precargas van aparte
   function hace(base,S,w,h,pinta,pre){
     const Sr=Math.min(S,maxLado/Math.max(w,h)), c=document.createElement("canvas"); c.width=Math.ceil(w*Sr); c.height=Math.ceil(h*Sr);
-    const q=c.getContext("2d"); q.scale(Sr,Sr); pinta(q); hechas++;   /* v609: la caja útil obliga a leer píxeles: se mide luego, en reposo */
-    const k=base+"@"+S; if(cajas.has(k)) c._bb=cajas.get(k); else sinCaja.set(c,k); borra(k); const en={c,base,S,t:tic,pre:!!pre}; m.set(k,en); if(!porBase.has(base)) porBase.set(base,new Set()); porBase.get(base).add(en); if(pre) prePx+=area(c); else px+=area(c); recorta(); return c;
+    const q=c.getContext("2d"); q.scale(Sr,Sr); pinta(q); hechas++; { const kk=base+"@"+S; if(yaHechas.has(kk)) rehechas++; else yaHechas.add(kk); }   /* v609: la caja útil obliga a leer píxeles: se mide luego, en reposo */
+    const k=base+"@"+S; if(cajas.has(k)) c._bb=cajas.get(k); else sinCaja.set(c,k); borra(k); const en={c,base,S,t:tic,pre:!!pre,k}; c._e=en; m.set(k,en); if(!porBase.has(base)) porBase.set(base,new Set()); porBase.get(base).add(en); if(pre) prePx+=area(c); else px+=area(c); recorta(); return c;
   }
   // v636: «clave» (por defecto, la base) es lo que se funde: el modo cámara y el reposo guardan la misma capa con bases distintas
   function pide(base,S,w,h,pinta,enMovimiento,clave=base){
     const k=base+"@"+S, e=m.get(k); if(e){ e.t=tic; if(e.pre){ e.pre=false; prePx-=area(e.c); px+=area(e.c); recorta(); } return sale(clave,e.c); }   // v636: la precarga que se usa pasa a la caché de siempre
     let mejor=null; for(const v of porBase.get(base)||[]) if(!mejor||Math.abs(v.S-S)<Math.abs(mejor.S-S)) mejor=v;
+    { const u=ultimo.get(clave), e2=u&&u.c._e; if(e2&&e2.base===base&&m.get(e2.k)===e2&&u.tic>=tic-2) mejor=e2; }   // v660: mientras, la que ya se ve
     if(!mejor) return sale(clave,hace(base,Math.min(S,1.5),w,h,pinta));   // primera vez: una versión barata ya
     mejor.t=tic; if(!enMovimiento){ cola.set(k,{base,S,w,h,pinta}); reservas++; } return sale(clave,mejor.c);
   }
@@ -121,7 +129,7 @@ function creaCache({maxPx=46e6,maxPre=24e6,maxLado=4096,reloj=()=>performance.no
   const hay=(base,S)=>m.has(base+"@"+S);
   const vacia=()=>{ [...m.keys()].forEach(borra); cola.clear(); ocio.clear(); cajas.clear(); funden.clear(); ultimo.clear(); px=0; prePx=0; };
   const olvida=pre=>{ [...m.keys()].filter(k=>k.startsWith(pre)).forEach(borra); for(const k of [...cajas.keys()]) if(k.startsWith(pre)) cajas.delete(k); };
-  return {pide,tiene,prepara,trabaja,precarga,hay,fundido,vacia,olvida,info:()=>({capas:m.size,mpx:+(px/1e6).toFixed(1),preMpx:+(prePx/1e6).toFixed(1),pendientes:cola.size,hechas,lecturas,ocio:ocio.size,precargadas,reservas,fundidos,fundiendo:funden.size,reparto:()=>{ const o={}; for(const e of m.values()){ const k="S"+e.S+(e.pre?"p":"")+(e.t>=tic-30?"v":""); o[k]=+(((o[k]||0)+area(e.c)/1e6).toFixed(1)); } return o; }})};
+  return {pide,tiene,prepara,trabaja,precarga,hay,fundido,vacia,olvida,info:()=>({rehechas,capas:m.size,mpx:+(px/1e6).toFixed(1),preMpx:+(prePx/1e6).toFixed(1),pendientes:cola.size,hechas,lecturas,ocio:ocio.size,precargadas,reservas,fundidos,fundiendo:funden.size,reparto:()=>{ const o={}; for(const e of m.values()){ const k="S"+e.S+(e.pre?"p":"")+(e.t>=tic-30?"v":""); o[k]=+(((o[k]||0)+area(e.c)/1e6).toFixed(1)); } return o; }})};
 }
 /* v615: láminas. Lo que cambia poco y se dibujaba pieza a pieza en cada fotograma (el casco y las puertas de cada sala, el ascensor parado)
    se pinta una vez en un lienzo alineado con los píxeles de la pantalla y se copia entero con un solo drawImage.

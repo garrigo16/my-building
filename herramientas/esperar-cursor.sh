@@ -28,7 +28,11 @@ trap 'rm -f "$CURLCFG"' EXIT
 FIN=$(( $(date +%s) + ${ESPERA_MAX_S:-3600} ))
 
 RUNJ=$(mktemp); RESF=$(mktemp)
-trap 'rm -f "$CURLCFG" "$RUNJ" "$RESF"' EXIT
+# v672: la oficina lee este log (como los cursor-slack-*.log): al empezar, «canal C agente bc-… sha S [hilo H]» = Cursor trabajando
+# en el tema del bloque S (o en el hilo H, si lo lanzó un Claude que atiende ese hilo); al salir, «estado final: X» = ya no trabaja.
+ST=""
+trap 'rm -f "$CURLCFG" "$RUNJ" "$RESF"; echo "estado final: ${ST:-FIN}"' EXIT
+echo "canal $CANAL agente $ID sha ${DESDE:0:10}$(printf '%s' "${CANAL_HILO:-}" | grep -qE '^[0-9]{9,}\.[0-9]{6}$' && printf ' hilo %s' "$CANAL_HILO")"
 
 # Cursor 484 (hueco 1): el listado de runs NO trae el texto. Del listado sale el estado y el id del
 # run más nuevo; el texto (result) se pide a GET /runs/{runId}. Todo va por fichero (hueco 2: un

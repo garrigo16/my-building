@@ -38,7 +38,7 @@ function alcanceDePregunta({ mensajes, ts, humanoId, idsIA }) {
 
 function decideEscritura(d) {
   const linea = primeraLinea(d.texto), alcance = alcanceDe(linea), avisa = !/gracias/i.test(linea);
-  // v624 (24/11, «más datos … nada en PROD ni mensajes a Daniel sin OK de Humano»): «pide» (el aviso «¿Das el OK aquí?» si acaba sin
+  // v624 (24/11, «más datos … nada en PROD ni mensajes a Eva sin OK de Humano»): «pide» (el aviso «¿Das el OK aquí?» si acaba sin
   // escribir) es que ESTE mensaje sea un OK que no se ha podido validar: la marca de la oficina, el OK de Humano en su primera línea o
   // el reenvío de Coo con enlace. Nunca que el texto diga «OK» o «PROD» en algún sitio. (Una escritura que la guardia de sf corta de
   // verdad lo pide aparte, en atender-slack.sh.)

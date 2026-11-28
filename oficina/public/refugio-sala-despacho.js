@@ -1,4 +1,4 @@
-// v604: «el despacho de Humano». Verde botella y nogal, biblioteca a medida, plano del Refugio enmarcado, escritorio grande con lámpara de banquero y la pila REAL de lo que le espera.
+// v604: «el despacho de Humano». Verde botella y nogal, biblioteca a medida, pizarra del kanban (v659; antes, v604, un plano del Refugio), escritorio grande con lámpara de banquero y la pila REAL de lo que le espera.
 // La pila sale de refugioVivo.salas() (el motor ya cachea esta sala por ese número): ni una carpeta inventada.
 (function(){
 "use strict";
@@ -7,6 +7,11 @@ const centro=w=>Math.round(w*.5+(w>300?w*.06:0));
 const anchoM=w=>Math.min(136,w*.52);
 const puestos=s=>[{x:Math.round(s.x+centro(s.w)-anchoM(s.w)/2-9),p:.4}];
 const pilaDe=s=>{ try{ const d=window.refugioVivo.salas().find(x=>x.id===s.id); return (d&&d.pila)||0; }catch(e){ return 0; } };
+// v659: la pizarra (sitio en la pared del fondo, en coordenadas de la sala) y sus columnas: lo apunta refugio-vivo.js (lectura) en «kan»
+const pizarra=w=>{ const pw=Math.min(112,w*.34); return {px:centro(w)-pw/2,py:26,pw,ph:56}; };
+const kanDe=s=>{ try{ const d=window.refugioVivo.salas().find(x=>x.id===s.id); return (d&&d.kan)||[0,0,0]; }catch(e){ return [0,0,0]; } };
+const nocheAhora=()=>{ try{ if(typeof franja==="function") return franja()==="noche"; }catch(e){} const h=new Date().getHours(); return h>=21||h<7; };
+window.RefugioDespacho={pizarra};
 const LOM=["#7a2f2b","#2d4a3e","#b08a3f","#e4d8bc","#34476b","#5c3a26","#8c5f3a"];
 
 function fondo(q,c){
@@ -19,14 +24,24 @@ function fondo(q,c){
   V(q,"#5d3a24","#452a19",0,H-38,w,38); R(q,"#c8a15c",0,H-39,w,1); R(q,"#2c1a10",0,H-6,w,6);
   const pc=Math.max(30,Math.min(46,w/8));
   for(let x=5;x<w-pc;x+=pc+4){ B(q,"#4d2f1d",x,H-34,pc,25,.8,"#2b1a0f",.7); if(lod>=1) B(q,"#5a3822",x+2.4,H-31.6,pc-4.8,20,.5,"rgba(230,190,130,.2)",.5); if(lod>=2){ for(let k=0;k<3;k++) L(q,"rgba(30,16,8,.32)",.3,x+4,H-29+k*6,x+pc-4,H-28+k*6); } }
-  // plano del Refugio enmarcado: la casa vista en corte, dibujada por nosotros
-  const pw=Math.min(112,w*.34), px=centro(w)-pw/2, py=26, ph=56;
-  B(q,"#2a190f",px-5,py-5,pw+10,ph+10,1,"#c8a15c",1); V(q,on?"#1f4a70":"#14283c",on?"#173a58":"#101f30",px,py,pw,ph);
-  q.strokeStyle="rgba(220,236,250,.76)"; q.lineWidth=.7; q.beginPath(); q.moveTo(px+5,py+18); q.lineTo(px+pw*.3,py+9); q.lineTo(px+pw*.55,py+15); q.lineTo(px+pw*.78,py+7); q.lineTo(px+pw-5,py+14);
-  for(let f=0;f<3;f++){ const y=py+22+f*10.5; q.moveTo(px+10,y); q.lineTo(px+pw-10,y); q.moveTo(px+10,y+8); q.lineTo(px+pw-10,y+8); for(let i=0;i<=(f===1?5:4);i++){ const x=px+10+(pw-20)*i/(f===1?5:4); q.moveTo(x,y); q.lineTo(x,y+8); } } q.stroke();
-  if(lod>=1){ R(q,"#f0c24a",px+pw*.42,py+33,pw*.15,6); }
-  if(lod>=2){ q.strokeStyle="rgba(220,236,250,.42)"; q.lineWidth=.3; q.beginPath(); for(let x=px+3;x<px+pw;x+=5){ q.moveTo(x,py); q.lineTo(x,py+ph); } for(let y=py+3;y<py+ph;y+=5){ q.moveTo(px,y); q.lineTo(px+pw,y); } q.stroke(); P(q,"#e4d8bc",[px+pw-9,py+ph-3,px+pw-6,py+ph-11,px+pw-3,py+ph-3,px+pw-6,py+ph-5]); }
-  // aplique de latón sobre el plano
+  // v659 (26/11, Humano: «quiero otra vez la pizarra dentro de mi despacho»): vuelve la pizarra del kanban (v67/v88/v93 del dibujo
+  // antiguo, index.html tipoDecoTras55) donde v604 puso un plano del Refugio: POR HACER · EN MARCHA · HECHO, un pósit por tema (6 como
+  // mucho y «+N»), y si no hay nada por hacer, el pósit «mesa limpia ✓» (de noche, «hasta mañana»). Pulsarla abre el kanban grande.
+  const {px,py,pw,ph}=pizarra(w), kan=kanDe(s), cw=pw/3;
+  B(q,"#6b5a45",px-3,py-3,pw+6,ph+6,2); B(q,"#f7f3ea",px-1.5,py-1.5,pw+3,ph+3,1.2);
+  const COLS=[["POR HACER","#fde68a"],["EN MARCHA","#bfdbfe"],["HECHO","#bbf7d0"]], pz=Math.min(11,(cw-7)/2), fz=Math.max(3.4,Math.min(5,cw/8.6));
+  COLS.forEach(([t,c],i)=>{ const cx=px+i*cw, n=kan[i]||0;
+    if(lod>=1){ q.fillStyle="#5b4b3a"; q.font=`900 ${fz}px "Segoe UI",system-ui,sans-serif`; q.textAlign="center"; q.textBaseline="alphabetic"; q.fillText(t,cx+cw/2,py+fz+1.2); } else R(q,"#8a7a66",cx+cw*.2,py+2,cw*.6,2);
+    const np=n>6?5:n;   // con más de 6, el sexto hueco dice «+N» (abajo lo taparía la pantalla del escritorio)
+    for(let k=0;k<np;k++){ const x=cx+(cw-2*pz-2)/2+(k%2)*(pz+2), y=py+fz+4+Math.floor(k/2)*(pz+2.4); q.save(); q.translate(x+pz/2,y+pz/2); q.rotate(((k*7%9)-4)*Math.PI/180); R(q,"rgba(0,0,0,.12)",-pz/2+.5,-pz/2+.6,pz,pz); R(q,c,-pz/2,-pz/2,pz,pz); if(lod>=2){ R(q,"rgba(90,70,40,.35)",-pz/2+1.5,-pz/2+2.5,pz-3,.5); R(q,"rgba(90,70,40,.35)",-pz/2+1.5,-pz/2+4.5,pz-5,.5); } q.restore(); }
+    if(n>6&&lod>=1){ const x=cx+(cw-2*pz-2)/2+pz+2, y=py+fz+4+2*(pz+2.4); q.fillStyle="#5b4b3a"; q.font=`800 ${Math.min(fz+1.4,pz*.62)}px "Segoe UI",system-ui,sans-serif`; q.textAlign="center"; q.textBaseline="middle"; q.fillText("+"+(n-5),x+pz/2,y+pz/2); q.textBaseline="alphabetic"; }
+    if(i<2) L(q,"#d6cbb8",.8,cx+cw,py+1,cx+cw,py+ph-1); });
+  if(!kan[0]&&!pilaDe(s)){ const noche=nocheAhora(), t1=noche?"hasta":"mesa", t2=noche?"mañana":"limpia ✓", x=px+2, y=py+fz+4, pw2=cw-4, ph2=Math.min(24,ph-fz-8);
+    q.save(); q.translate(x+pw2/2,y+ph2/2); q.rotate(-5*Math.PI/180); R(q,noche?"#fde68a":"#bbf7d0",-pw2/2,-ph2/2,pw2,ph2);
+    if(lod>=1){ q.fillStyle="#5b4510"; q.font=`900 ${Math.min(6,pw2/5)}px "Segoe UI",system-ui,sans-serif`; q.textAlign="center"; q.fillText(t1,0,-1); q.fillText(t2,0,ph2/2-3); } q.restore(); }
+  // repisa de la pizarra con su borrador y dos rotuladores
+  R(q,"#8a7a66",px-2,py+ph+3,pw+4,1.6); B(q,"#3a3530",px+pw*.62,py+ph+1,9,2.4,.6); R(q,"#c2410c",px+pw*.78,py+ph+1.8,6,1); R(q,"#1d4ed8",px+pw*.86,py+ph+1.8,6,1);
+  // aplique de latón sobre la pizarra
   R(q,"#b08a3f",px+pw/2-10,py-9,20,1.6); R(q,"#b08a3f",px+pw/2-.6,py-13,1.2,4);
   // diploma y dos marcos pequeños en el lado libre
   if(w>270){ const fx=w-Math.min(72,w*.22)-20; B(q,"#2a190f",fx,32,34,26,.5,"#c8a15c",.9); R(q,"#efe6cf",fx+3,35,28,20); if(lod>=1){ for(let i=0;i<3;i++) R(q,"#7c6d52",fx+7+i,39+i*4,20-i*2,.8); O(q,"#a33a2c",fx+23,50,2.4); } B(q,"#2a190f",fx+6,63,16,20,.5,"#c8a15c",.7); R(q,"#46634f",fx+8,65,12,16); if(lod>=1) O(q,"rgba(240,226,190,.72)",fx+14,71,2.8); }
