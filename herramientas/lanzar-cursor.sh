@@ -24,13 +24,23 @@ if cursor_desviado "$AQUI_C"; then
   CANAL_DESVIO_CURSOR=1 exec bash "$AQUI_C/lanzar-claude.sh" "$CANAL" "$NOTA" "$SHA" "$DESDE"
 fi
 
-bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/freno.sh" cursor || {
+# v649: cuenta con la que se llama: Team SIEMPRE primero; la personal solo si Team está agotado (apagado o freno por cuota, que se
+# reprueba cada hora); con ambas frenadas, a Claude. Ver cursor_elegir (cursor-cuenta.sh).
+cursor_elegir "$AQUI_C"
+a_claude_sin_cuota() {   # $1 = lo que se apunta en el log; el recado pasa a Claude (el PC), como con cursor-apagado
+  mkdir -p "$HOME/.canal-logs"; echo "$(date -Is) DESVIO canal $CANAL ${SHA:0:10} a Claude ($1)" >> "$HOME/.canal-logs/cursor-arranques.log"
+  if grep -qiE '^para:.*claude' "$NOTA"; then echo "Cursor sin cuota ($CUENTA): la nota ya va a Claude"; exit 0; fi
+  CANAL_DESVIO_CURSOR=1 exec bash "$AQUI_C/lanzar-claude.sh" "$CANAL" "$NOTA" "$SHA" "$DESDE"
+}
+if [ "$CUENTA" = ninguna ]; then a_claude_sin_cuota "Cursor sin cuota en ninguna cuenta (Team y personal), freno puesto: no llamo a la API"; fi
+
+# (en el reintento con la personal tras un 402 de Team, el lanzamiento ya contó en el freno)
+[ -n "${CURSOR_REINTENTO:-}" ] || bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/freno.sh" cursor || {
   echo "$(date -Is) FRENO: no lanzo a Cursor para $CANAL ${SHA:0:10}" >> "$HOME/.canal-logs/freno.log"; exit 12; }
 unset CANAL_ORIGEN_HUMANO   # v638: «viene de Humano» vale para este salto; lo siguiente ya cuenta en el freno
 
 CFG="$HOME/.config/canal-slack.env"
 if [ -z "${CURSOR_API_KEY:-}" ] && [ -f "$CFG" ]; then set -a; . <(tr -d '\r' < "$CFG"); set +a; fi   # sin CR: el Bloc de notas guarda CRLF
-cursor_personal || true   # v580: con clave personal en este equipo, esa manda
 [ -n "${CURSOR_API_KEY:-}" ] || { echo "SIN CURSOR: no hay CURSOR_API_KEY ni en $CFG" >&2; exit 8; }
 
 # Cursor 478 (hueco 3): el host es fijo. CURSOR_API_URL solo vale en pruebas (CANAL_PRUEBAS=1),
@@ -105,6 +115,7 @@ mkdir -p "$HOME/.canal-logs"
 if [ "${CODE:0:1}" = "2" ]; then echo "$(date -Is) SI canal $CANAL ${SHA:0:10}" >> "$HOME/.canal-logs/cursor-arranques.log"
 else echo "$(date -Is) NO canal $CANAL ${SHA:0:10} http ${CODE:-?} $(printf '%s' "$JSON" | tr -d '\n' | cut -c1-160)" >> "$HOME/.canal-logs/cursor-arranques.log"; fi
 if [ "${CODE:0:1}" = "2" ]; then
+  [ "$CUENTA" = team ] && [ -f "$AQUI_C/cursor-sin-cuota.js" ] && node "$AQUI_C/cursor-sin-cuota.js" libera team   # Team acepta: fuera el freno
   INFO=$(JSON="$JSON" node -e 'try{const j=JSON.parse(process.env.JSON);console.log((j.agent&&j.agent.id||"?")+" "+(j.agent&&j.agent.url||""))}catch(x){console.log("? (respuesta no JSON)")}')
   echo "CURSOR lanzado ($CANAL ${SHA:0:10}): $INFO"
   # Aviso de vuelta sin vigía: un proceso sin modelo espera a ESTE agente y se cierra solo.
@@ -118,6 +129,12 @@ if [ "${CODE:0:1}" = "2" ]; then
     echo "  esperando su respuesta en segundo plano (log ~/.canal-logs/esperar-$AID.log)"
   fi
 else
+  if [ -f "$AQUI_C/cursor-sin-cuota.js" ] && node "$AQUI_C/cursor-sin-cuota.js" es "${CODE:-?}" "$JSON" 2>/dev/null; then
+    node "$AQUI_C/cursor-sin-cuota.js" marca "$CUENTA" "http ${CODE:-?} $(printf '%s' "$JSON" | tr -d '\n' | cut -c1-160)"
+    # Team agotado y personal disponible: el trabajo no para, se repite UNA vez con la personal (CURSOR_REINTENTO evita el bucle)
+    if [ "$CUENTA" = team ] && [ -z "${CURSOR_REINTENTO:-}" ] && cursor_hay_personal; then CURSOR_REINTENTO=1 exec bash "$0" "$CANAL" "$NOTA" "$SHA" "$DESDE"; fi
+    a_claude_sin_cuota "Cursor sin cuota en la cuenta $CUENTA, http ${CODE:-?}; freno puesto"
+  fi
   # Sin imprimir la key: solo codigo y un trozo del cuerpo.
   echo "CURSOR NO lanzado: http ${CODE:-?} $(printf '%s' "$JSON" | tr -d '\n' | cut -c1-200)" >&2
   echo "  reintento: lanzar-cursor.sh $CANAL $NOTA $SHA $DESDE" >&2

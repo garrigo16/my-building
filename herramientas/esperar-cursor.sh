@@ -20,7 +20,9 @@ case "$CANAL" in
 esac
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CFG="$HOME/.config/canal-slack.env"; set -a; . <(tr -d '\r' < "$CFG"); set +a   # sin CR: el Bloc de notas guarda CRLF
-. "$AQUI/cursor-cuenta.sh"; cursor_personal || true   # v580: el agente se lanzó con la cuenta personal si este equipo la tiene
+. "$AQUI/cursor-cuenta.sh"
+# v649: el agente es de la cuenta con la que se lanzó (CURSOR_CUENTA); sin dato (lanzamientos viejos), como antes: la personal si la hay
+if [ "${CURSOR_CUENTA:-}" = personal ] || [ -z "${CURSOR_CUENTA:-}" ]; then cursor_personal || true; fi
 API=https://api.cursor.com/v1/agents
 if [ "${CANAL_PRUEBAS:-0}" = 1 ] && [ -n "${CURSOR_API_URL:-}" ]; then API=$CURSOR_API_URL; fi
 CURLCFG=$(umask 077; mktemp); printf 'user = "%s:"\n' "$CURSOR_API_KEY" > "$CURLCFG"

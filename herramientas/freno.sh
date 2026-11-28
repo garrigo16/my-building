@@ -13,11 +13,19 @@ MAX=${FRENO_MAX:-40}; MAX_HILO=${FRENO_MAX_HILO:-6}
 CERROJO="$LOG.cerrojo"
 # v141: el cerrojo dura milisegundos; si lleva más de 2 min es de un freno.sh que murió con él puesto (si no, todo lo de
 # entre IAs se quedaría frenado para siempre).
-[ -n "$(find "$CERROJO" -maxdepth 0 -mmin +2 2>/dev/null)" ] && rmdir "$CERROJO" 2>/dev/null
-TENGO=0
-for i in $(seq 1 300); do mkdir "$CERROJO" 2>/dev/null && { TENGO=1; break; }; sleep 0.2; done
+# No conseguir el cerrojo NO es ping-pong: se espera y, si aun así no, se deja pasar (y se apunta igual).
+# rc98: la espera eran 300 vueltas de sleep 0.2, que en Git Bash cargado pasaban de 60 s, y el guardián mata
+# lanzar-claude.sh a su tope → rc 98. Ahora la espera es de 30 s POR RELOJ (date +%s) y el cerrojo viejo
+# (más de 2 min) se mira también DENTRO del bucle, cada ~2 s (un freno que murió mientras este esperaba).
+TENGO=0; HASTA=$(( $(date +%s) + 30 )); VUELTA=0
+while :; do
+  [ $((VUELTA % 10)) = 0 ] && [ -n "$(find "$CERROJO" -maxdepth 0 -mmin +2 2>/dev/null)" ] && { rmdir "$CERROJO" 2>/dev/null || true; }
+  mkdir "$CERROJO" 2>/dev/null && { TENGO=1; break; }
+  [ "$(date +%s)" -ge "$HASTA" ] && break
+  VUELTA=$((VUELTA + 1)); sleep 0.2
+done
 if [ "$TENGO" = 1 ]; then trap 'rmdir "$CERROJO" 2>/dev/null' EXIT
-else echo "$(date +%s) $QUIEN $HILO" >> "$LOG"; echo "freno: sin cerrojo en 60 s, dejo pasar a $QUIEN" >&2; exit 0; fi
+else echo "$(date +%s) $QUIEN $HILO" >> "$LOG"; echo "freno: sin cerrojo en 30 s, dejo pasar a $QUIEN" >&2; exit 0; fi
 AHORA=$(date +%s)
 touch "$LOG"
 NH=0; NQ=0
