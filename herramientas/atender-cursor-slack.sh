@@ -25,22 +25,6 @@ cp "$J" "$TMP/encargo.json" 2>/dev/null || true   # v599: por si Cursor no arran
 rm -f "$J"
 responder() { printf '%s' "$1" > "$TMP/r.txt"; bash "$AQUI/responder-slack.sh" "$CH" "$HILO" "$TMP/r.txt" || true; }
 echo "$(date -Is) mención a Cursor de $QUIEN en $CH ($TS), hilo $HILO"
-# v648 (26/11, cuota de Cursor Team al 100 % hasta el 7/12): rechazo por cuota (402/429 o usage/limit/quota) = freno en
-# ~/.canal-logs/cursor-sin-cuota.json; con el freno puesto no se llama a la API y el encargo pasa a Claude (el PC), con UNA línea por hilo.
-pasar_a_claude() {   # $1 = motivo; deja en JC el encargo para atender-slack.sh (sin marcas de escritura); falla si no puede
-  JC=$(mktemp --suffix=.json)
-  [ -f "$AQUI/atender-slack.sh" ] && J0="$TMP/encargo.json" JC="$JC" MOTIVO="$1" node -e 'const fs=require("fs"),e=process.env,j=JSON.parse(fs.readFileSync(e.J0,"utf8"));fs.writeFileSync(e.JC,JSON.stringify({text:`[Encargo para Cursor que te pasa la oficina porque Cursor no ha podido arrancar (${e.MOTIVO}): hazlo tú, sin escribir en ningún org, y no se lo pases a Cursor.]\n${String(j.text||"")}`,channel:j.channel,ts:j.ts,thread_ts:j.thread_ts,quien:j.quien,...(j.oficina===true?{oficina:true}:{}),...(j.autor_id?{autor_id:j.autor_id}:{}),...(j.app_id?{app_id:j.app_id}:{})}))' 2>/dev/null || { rm -f "$JC"; return 1; }
-}
-# v649: cuenta con la que se llama: Team SIEMPRE primero; la personal solo si Team está agotado (apagado o freno por cuota, que se
-# reprueba cada hora); con ambas frenadas, a Claude. Ver cursor_elegir (cursor-cuenta.sh).
-cursor_elegir "$AQUI"
-linea_sin_cuota() { node "$AQUI/cursor-sin-cuota.js" aviso "$HILO" && responder "$(node "$AQUI/cursor-sin-cuota.js" linea "$CUENTA")"; }
-if [ "$CUENTA" = ninguna ]; then
-  echo "$(date -Is) DESVIO hilo $HILO a Claude (Cursor sin cuota en ninguna cuenta, freno puesto: no llamo a la API)" >> "$HOME/.canal-logs/cursor-arranques.log"
-  linea_sin_cuota || true
-  if pasar_a_claude "Cursor sin cuota en Team ni en la personal"; then bash "$AQUI/atender-slack.sh" "$JC" || echo "Claude no ha podido con el encargo de Cursor (rc $?)"; exit 0; fi
-  exit 12
-fi
 
 if [ "$QUIEN" != "Humano" ] && ! FRENO_POR=$(bash "$AQUI/freno.sh" cursor "$HILO" 2>&1 >/dev/null); then
   echo "$(date -Is) FRENO: no lanzo Cursor por API para $QUIEN en el hilo $HILO (${FRENO_POR:-sin motivo})" >> "$HOME/.canal-logs/freno.log"
@@ -56,6 +40,7 @@ fi
 # v638 (auditoría 25/11, punto 3): lo que nace de un mensaje de Humano no cuenta como lanzamiento automático en freno.sh (el primer
 # salto: la IA a la que esta IA pase el recado); un recado de una IA sí cuenta.
 if [ "$QUIEN" = "Humano" ]; then export CANAL_ORIGEN_HUMANO=1; else unset CANAL_ORIGEN_HUMANO; fi
+cursor_personal || true   # v580: con clave personal en este equipo, esa manda
 [ -n "${CURSOR_API_KEY:-}" ] && [ -n "${SLACK_BOT_TOKEN:-}" ] || { echo "falta CURSOR_API_KEY o SLACK_BOT_TOKEN"; exit 8; }
 
 CH="$CH" HILO="$HILO" OUT="$TMP/hilo.json" node -e '
@@ -124,28 +109,16 @@ if [ "${CODE:0:1}" != "2" ] || [ -z "$ID" ]; then
   # marcas de escritura) y con una primera línea que no es un OK: de este desvío no sale ningún permiso para un org.
   MOTIVO=$(CURSOR_INFO="http ${CODE:-?} $(printf '%s' "$JSON" | tr -d '\n' | cut -c1-300)" node "$AQUI/cursor-motivo.js" 2>/dev/null)
   [ -n "$MOTIVO" ] || MOTIVO="la API de Cursor ha fallado (http ${CODE:-?})"
-  if node "$AQUI/cursor-sin-cuota.js" es "${CODE:-?}" "$JSON" 2>/dev/null; then
-    node "$AQUI/cursor-sin-cuota.js" marca "$CUENTA" "http ${CODE:-?} $(printf '%s' "$JSON" | tr -d '\n' | cut -c1-160)"
-    MOTIVO="Cursor sin cuota ($CUENTA)"
-    echo "$(date -Is) DESVIO hilo $HILO a Claude (Cursor sin cuota en la cuenta $CUENTA, http ${CODE:-?}; freno puesto)" >> "$HOME/.canal-logs/cursor-arranques.log"
-    # Team agotado y personal disponible: el trabajo no para, se repite UNA vez con la personal (CURSOR_REINTENTO evita el bucle)
-    if [ "$CUENTA" = team ] && [ -z "${CURSOR_REINTENTO:-}" ] && cursor_hay_personal; then
-      R=$(mktemp --suffix=.json); cp "$TMP/encargo.json" "$R" && { rm -rf "$TMP"; CURSOR_REINTENTO=1 exec bash "$0" "$R"; }
-    fi
-    linea_sin_cuota || true
-    if pasar_a_claude "$MOTIVO"; then bash "$AQUI/atender-slack.sh" "$JC" || echo "Claude no ha podido con el encargo de Cursor (rc $?)"; fi
-    exit 10
-  fi
-  if pasar_a_claude "$MOTIVO"; then
+  JC=$(mktemp --suffix=.json)
+  if [ -f "$AQUI/atender-slack.sh" ] && J0="$TMP/encargo.json" JC="$JC" MOTIVO="$MOTIVO" node -e 'const fs=require("fs"),e=process.env,j=JSON.parse(fs.readFileSync(e.J0,"utf8"));fs.writeFileSync(e.JC,JSON.stringify({text:`[Encargo para Cursor que te pasa la oficina porque Cursor no ha podido arrancar (${e.MOTIVO}): hazlo tú, sin escribir en ningún org, y no se lo pases a Cursor.]\n${String(j.text||"")}`,channel:j.channel,ts:j.ts,thread_ts:j.thread_ts,quien:j.quien,...(j.oficina===true?{oficina:true}:{}),...(j.autor_id?{autor_id:j.autor_id}:{}),...(j.app_id?{app_id:j.app_id}:{})}))' 2>/dev/null; then
     echo "$(date -Is) DESVIO hilo $HILO a Claude (Cursor no arranca: $MOTIVO)" >> "$HOME/.canal-logs/cursor-arranques.log"
     responder "*Cursor no ha arrancado: $MOTIVO.* El encargo pasa a Claude, sin escribir en ningún org."
     bash "$AQUI/atender-slack.sh" "$JC" || echo "Claude no ha podido con el encargo de Cursor (rc $?)"
   else
-    responder "*Cursor no ha arrancado: $MOTIVO.* Si corre prisa, menciónalo a mano en su app."
+    rm -f "$JC"; responder "*Cursor no ha arrancado: $MOTIVO.* Si corre prisa, menciónalo a mano en su app."
   fi
   exit 10
 fi
-[ "$CUENTA" = team ] && node "$AQUI/cursor-sin-cuota.js" libera team   # Team acepta: fuera el freno
 echo "$(date -Is) SI hilo $HILO agente $ID${REUSO:+ (follow-up)}" >> "$HOME/.canal-logs/cursor-arranques.log"
 node "$AQUI/cursor-agente.js" apunta "slack:$HILO" "$ID" 2>/dev/null || true
 [ -z "$RUN0" ] && RUN0=$(JSON="$JSON" node -e 'try{const j=JSON.parse(process.env.JSON);process.stdout.write((j.run&&j.run.id)||"")}catch(x){}')
