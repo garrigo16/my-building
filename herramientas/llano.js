@@ -5,7 +5,7 @@ function llano(t) {
     .replace(/\b(?:del?\s+)?(?:el\s+)?bloque\s+(?:Claude|Cursor|Coo)\s*-\s*\d+\b/gi, "del borrador").replace(/\b(?:Claude|Cursor|Coo)\s*-\s*\d{1,4}\b/g, "")
     .replace(/`?\b[A-Z]{2,}(?:-[A-Za-z0-9]+)*-20\d{6}\b`?/g, "").replace(/`?\b(?:COO|CLAUDE|CURSOR)-[A-Z0-9-]{4,}\b`?/g, "")
     .replace(/\s*\([^()]*\b(?:sha|commit)\s*`?[0-9a-f]{7,40}`?[^()]*\)/gi, "")
-    .replace(/\(?\b(?:sha|commit)\s*`?[0-9a-f]{7,40}`?\)?/gi, "").replace(/\s*@\s*`?[0-9a-f]{7,40}`?/g, "").replace(/`[0-9a-f]{7,40}`/g, "")   // v679: «(v678 @ `1bf887c`)» → «(v678)»
+    .replace(/\(?\b(?:sha|commit)\s*`?[0-9a-f]{7,40}`?\)?/gi, "").replace(/\s*[@＠]\s*`?[0-9a-f]{7,40}`?/g, "").replace(/`[0-9a-f]{7,40}`/g, "")   // v679: «(v678 @ `1bf887c`)» → «(v678)»
     .replace(/\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/g, "")
     .replace(/\b(cruzad[oa]s?|cruce)\s+3\s*\/\s*3\b/gi, "$1 por las tres IAs").replace(/\b3\s*\/\s*3\b/g, "las tres IAs")
     .replace(/\bcanal git\b/gi, "canal de las IAs").replace(/\(\s*[,;·]\s*/g, "(")

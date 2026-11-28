@@ -64,6 +64,12 @@ module.exports = async ({ prueba, igual, casa, C, T, setAhora }) => {
       casa(s, /\(v678\)/, "con (v678)");
       casa(s, /subida-rapida/, "conserva subida-rapida");
     });
+    // (b) con la arroba ancha («v678 ＠ `1bf887c`», la que ya aceptan las menciones ＠coo) salía «(v678 ＠ )»
+    await prueba(`v679b: ${quien} con arroba ancha deja «(v678)», sin «＠ )»`, () => {
+      const s = f(P.replace("@", "＠"));
+      igual(/[@＠]\s*\)|\(\s*\)|1bf887c/.test(s), false, s);
+      casa(s, /\(v678\)/, "con (v678)");
+    });
   }
   // (c) resumenCorto quitaba TODO lo que iba entre comillas invertidas («¿OK para fusionar en del Edificio?»)
   const resumenCorto = sacar("resumenCorto");
@@ -71,5 +77,10 @@ module.exports = async ({ prueba, igual, casa, C, T, setAhora }) => {
     const s = resumenCorto(P, 200);
     casa(s, /fusionar subida-rapida \(v678\) en main del Edificio/, "resumen");
     igual(/1bf887c|`/.test(s), false, s);
+  });
+  await prueba("v679b: resumenCorto con arroba ancha tampoco deja «＠»", () => {
+    const s = resumenCorto(P.replace("@", "＠"), 200);
+    casa(s, /fusionar subida-rapida \(v678\) en main del Edificio/, "resumen");
+    igual(/[＠`]|1bf887c/.test(s), false, s);
   });
 };

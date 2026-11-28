@@ -6575,7 +6575,7 @@ window.__sinChismes=true;
   .corte .dicho{pointer-events:none;animation:dicho var(--dur,6s) ease-out forwards;transform-box:fill-box;transform-origin:50% 100%}`; document.head.appendChild(st); }
 function resumenCorto(t,max=86){
   // v679: lo de entre comillas invertidas se queda («fusionar `subida-rapida` en `main`»); solo se van los shas («v678 @ `1bf887c`»)
-  let s=String(t||"").replace(/\s*@\s*`[0-9a-f]{7,40}`/g,"").replace(/<@[^>]+>|@\w+/g," ").replace(/https?:\S+/g," ").replace(/`([^`]*)`/g,(x,c)=>/^[0-9a-f]{7,40}$/.test(c)?" ":c).replace(/[*_~>#]/g,"").replace(/\s+/g," ").trim();
+  let s=String(t||"").replace(/\s*[@＠]\s*`[0-9a-f]{7,40}`/g,"").replace(/<@[^>]+>|@\w+/g," ").replace(/https?:\S+/g," ").replace(/`([^`]*)`/g,(x,c)=>/^[0-9a-f]{7,40}$/.test(c)?" ":c).replace(/[*_~>#]/g,"").replace(/\s+/g," ").trim();
   for(let i=0;i<3;i++) s=s.replace(/^(humano|hola|buenas|listo|vale|ok|okey|perfecto|bien|claro|sí|si|hecho)\b[,:!.\s]*/i,"");
   const m=s.match(/(?:resumen|estado|resultado|conclusi[oó]n|en corto)\s*:\s*([^.!?]{6,}[.!?]?)/i); if(m) s=m[1];
   const f=s.match(/^(.{14,}?[.!?])(\s|$)/); if(f) s=f[1];
@@ -7376,7 +7376,7 @@ function llano(t){ return String(t||"")
   .replace(/\b(?:del?\s+)?(?:el\s+)?bloque\s+(?:Claude|Cursor|Coo)\s*-\s*\d+\b/gi,"del borrador").replace(/\b(?:Claude|Cursor|Coo)\s*-\s*\d{1,4}\b/g,"")
   .replace(/`?\b[A-Z]{2,}(?:-[A-Za-z0-9]+)*-20\d{6}\b`?/g,"").replace(/`?\b(?:COO|CLAUDE|CURSOR)-[A-Z0-9-]{4,}\b`?/g,"")
   .replace(/\s*\([^()]*\b(?:sha|commit)\s*`?[0-9a-f]{7,40}`?[^()]*\)/gi,"")
-  .replace(/\(?\b(?:sha|commit)\s*`?[0-9a-f]{7,40}`?\)?/gi,"").replace(/\s*@\s*`?[0-9a-f]{7,40}`?/g,"").replace(/`[0-9a-f]{7,40}`/g,"")   // v679: «(v678 @ `1bf887c`)» → «(v678)»
+  .replace(/\(?\b(?:sha|commit)\s*`?[0-9a-f]{7,40}`?\)?/gi,"").replace(/\s*[@＠]\s*`?[0-9a-f]{7,40}`?/g,"").replace(/`[0-9a-f]{7,40}`/g,"")   // v679: «(v678 @ `1bf887c`)» → «(v678)»
   .replace(/\b(?=[0-9a-f]*\d)(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}\b/g,"")
   .replace(/\b(cruzad[oa]s?|cruce)\s+3\s*\/\s*3\b/gi,"$1 por las tres IAs").replace(/\b3\s*\/\s*3\b/g,"las tres IAs")
   .replace(/\bcanal git\b/gi,"canal de las IAs").replace(/\(\s*[,;·]\s*/g,"(")
