@@ -36,7 +36,7 @@ module.exports = async ({ prueba, igual, casa, T }) => {
         igual(sincronas, 0, "lecturas o escrituras síncronas de esos ficheros en 3 vueltas");
         if (ms > LENTO) throw new Error(`3 vueltas pararon a la oficina ${Math.round(ms)} ms (con el disco a ${LENTO} ms por lectura)`);
       } finally { quitaLento(); }
-      await espera(50);
+      for (let i = 0; i < 100 && !fs.existsSync(SEN); i++) await espera(20);   // escritura asíncrona: con la suite cargada puede tardar más de 50 ms
       casa(fs.readFileSync(SEN, "utf8"), /"temas":\[\]/, "la señal para el guardián se escribe igual (en asíncrono)");
     });
 

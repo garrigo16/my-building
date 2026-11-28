@@ -4,7 +4,7 @@
 const fs = require("fs"), path = require("path"), os = require("os"), http = require("http"), { execFileSync, execFile } = require("child_process");
 const SUBE = path.join(__dirname, "..", "..", "herramientas", "sube.sh");
 // v678: SUBE_PUERTA_PRUEBAS para un equipo sin la puerta de casa (el portátil); sin ella, la de verdad
-const PUERTA = process.env.SUBE_PUERTA_PRUEBAS || "C:/Users/humano/.claude/osiris/herramientas/puerta_main.py";
+const PUERTA = process.env.SUBE_PUERTA_PRUEBAS || path.join(__dirname, "..", "..", "herramientas", "puerta_main.py");   // copia del repo
 
 module.exports = async ({ prueba, igual, casa }) => {
   console.log("sube.sh (v652: de rama lista a producción en un comando)");

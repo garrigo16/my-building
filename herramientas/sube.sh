@@ -38,7 +38,7 @@ if [ -f "$CONF" ]; then
 fi
 PUERTA_CASA="${SUBE_PUERTA_DEFECTO:-C:/Users/humano/.claude/osiris/herramientas/puerta_main.py}"
 RELEVO_CASA="${SUBE_RELEVO_DEFECTO:-C:/Users/humano/.claude/handoffs/oficina/coordinador.md}"
-if [ -n "${SUBE_PUERTA:-}" ]; then PUERTA="$SUBE_PUERTA"; elif [ -f "$PUERTA_CASA" ]; then PUERTA="$PUERTA_CASA"; else PUERTA=""; fi
+if [ -n "${SUBE_PUERTA:-}" ]; then PUERTA="$SUBE_PUERTA"; elif [ -f "$PUERTA_CASA" ]; then PUERTA="$PUERTA_CASA"; elif [ -f "${SUBE_PUERTA_REPO:-$AQUI/puerta_main.py}" ]; then PUERTA="${SUBE_PUERTA_REPO:-$AQUI/puerta_main.py}"; else PUERTA=""; fi   # copia que viaja con el repo
 if [ -n "${SUBE_RELEVO+x}" ]; then RELEVO="$SUBE_RELEVO"; elif [ -d "$(dirname "$RELEVO_CASA")" ]; then RELEVO="$RELEVO_CASA"; else RELEVO=""; fi
 LOG="${SUBE_LOG:-$REPO/.evidencia/subidas.log}"
 HUMO_URL="${SUBE_HUMO_URL:-http://127.0.0.1:4317}"; HUMO_SEG="${SUBE_HUMO_SEG:-60}"
@@ -181,6 +181,8 @@ EVF="$REPO/.evidencia/${RAMA//\//-}.md"; mkdir -p "$REPO/.evidencia"; BAK=""
   echo "Arranque real: humo de producción tras la subida ($HUMO_URL 200 y /api/estado), con vuelta atrás automática si falla."
   echo "equipo: $(hostname)"; } >> "$EVF"
 PSAL=$("$PY" "$PUERTA" "$REPO" "$RAMA" 2>&1); PRC=$?
+grep -q '^puerta_main: ' <<< "$PSAL" || { PRC=1; PSAL="$PSAL
+FALTA puerta de verdad: $PUERTA no se presenta como puerta_main.py (puerta de mentira)"; }
 if [ -n "$BAK" ]; then cp "$BAK" "$EVF"; else rm -f "$EVF"; fi
 echo "$PSAL"
 if [ "$PRC" != 0 ]; then

@@ -23,7 +23,7 @@ const corre = (fichs, env = {}) => new Promise((ok) => execFile(process.execPath
 module.exports = async ({ prueba, igual, casa }) => {
   console.log("correr-lotes.js (p1: tests de zona en paralelo, reintento único)");
   await prueba("en paralelo (3 a la vez) da los mismos casos y el mismo bien/mal que en serie (1 a la vez)", async () => {
-    const fichs = ["correr.js", "titulos.js", "vigia.js", "estado.js"];
+    const fichs = ["horario-laboral.js", "estoy-en-ello-juntar.js", "espera-humano.js", "cuentas-ia.js"];
     const casos = (o) => o.split("\n").filter((l) => /^\s+[✔✘] /.test(l)).map((l) => l.trim()).sort();
     const [s, p] = await Promise.all([corre(fichs, { LOTES_N: "1" }), corre(fichs, { LOTES_N: "3" })]);
     igual(s.rc, 0, "serie en verde (" + s.ult + ")"); igual(p.rc, 0, "paralelo en verde (" + p.ult + ")");
