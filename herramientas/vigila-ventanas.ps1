@@ -23,14 +23,21 @@ $HEADLESS = '^chrome-headless-shell\.exe$'
 # al verlo por primera vez y no cambia (si el padre muere y su PID se reutiliza, el hijo sigue siendo de la suite).
 $padre = @{}; $nombre = @{}; $cre = @{}; $miembro = @{}; $raiz = @{}
 function Id($p) { "$p|$($cre[$p])" }
-function Refresca { $nuevos = @()
+# vigila-padre-vivo: la ficha de un PID MUERTO de la suite seguía valiendo como padre. Si Windows da ese PID a un proceso ajeno de vida corta
+# que no llega a verse (nace y muere entre dos fotos) y éste lanza una bash/sleep de otra sesión, colgaban de la suite. Ahora un padre muerto
+# solo vale para hijos nacidos antes de verlo muerto ($muerte: Id -> hora en que faltó por primera vez).
+$vivo = @{}; $muerte = @{}
+function Refresca { $nuevos = @(); $ahora = (Get-Date).Ticks; $antes = $script:vivo; $script:vivo = @{}
   foreach ($x in Get-CimInstance Win32_Process) { $p = [int]$x.ProcessId; $c = if ($x.CreationDate) { ([datetime]$x.CreationDate).Ticks } else { 0 }
+    $script:vivo["$p|$c"] = 1
     if (-not $cre.ContainsKey($p) -or $cre[$p] -ne $c) { $padre[$p] = [int]$x.ParentProcessId; $nombre[$p] = $x.Name; $cre[$p] = $c; $nuevos += $p } }
+  foreach ($k in @($antes.Keys)) { if (-not $script:vivo.ContainsKey($k) -and -not $muerte.ContainsKey($k)) { $muerte[$k] = $ahora } }
   Marca $nuevos }
+function PadreVale($q, $p) { $iq = Id $q; $script:vivo.ContainsKey($iq) -or -not $muerte.ContainsKey($iq) -or $cre[$p] -le $muerte[$iq] }
 function Marca($nuevos) {
   foreach ($p in $nuevos) { if ($raiz.ContainsKey($p) -and $raiz[$p] -eq 0) { $raiz[$p] = 1; $miembro[(Id $p)] = 1 } }
   do { $mas = $false; foreach ($p in $nuevos) { if ($miembro.ContainsKey((Id $p))) { continue }; $q = $padre[$p]
-      if ($q -and $q -ne $p -and $cre.ContainsKey($q) -and $miembro.ContainsKey((Id $q)) -and $cre[$q] -le $cre[$p]) { $miembro[(Id $p)] = 1; $mas = $true } } } while ($mas) }
+      if ($q -and $q -ne $p -and $cre.ContainsKey($q) -and $miembro.ContainsKey((Id $q)) -and $cre[$q] -le $cre[$p] -and (PadreVale $q $p)) { $miembro[(Id $p)] = 1; $mas = $true } } } while ($mas) }
 function Cuelga($p) { $cre.ContainsKey($p) -and $miembro.ContainsKey((Id $p)) }
 Refresca
 $baseW = @{}; foreach ($x in [VW3]::All()) { $baseW[$x.Split('|')[0]] = 1 }
@@ -54,7 +61,10 @@ while (-not (Test-Path $Fin)) {
 for ($i = 0; $i -lt 15; $i++) { Start-Sleep -Milliseconds 1000
   Refresca   # vivo = mismo pid y misma hora de nacimiento; solo los de la suite (y sus navegadores), nunca la raíz
   $vivos = @{}; foreach ($x in Get-CimInstance Win32_Process) { $p = [int]$x.ProcessId; $c = if ($x.CreationDate) { ([datetime]$x.CreationDate).Ticks } else { 0 }; $vivos["$p|$c"] = $x.Name }
-  $huer = @($vivos.Keys | ? { -not $basePid.ContainsKey($_) -and ($ajenos.ContainsKey($_) -or $miembro.ContainsKey($_)) -and -not $raiz.ContainsKey([int]($_.Split('|')[0])) })
+  # huérfano = sin padre vivo: si el proceso que hoy tiene el PID de su padre nació antes que él, es su padre y sigue vivo (no cuenta; cuenta el de arriba)
+  $crePid = @{}; foreach ($k in $vivos.Keys) { $f = $k.Split('|'); $crePid[[int]$f[0]] = [long]$f[1] }
+  $huer = @($vivos.Keys | ? { -not $basePid.ContainsKey($_) -and ($ajenos.ContainsKey($_) -or $miembro.ContainsKey($_)) -and -not $raiz.ContainsKey([int]($_.Split('|')[0])) } |
+    ? { $f = $_.Split('|'); $h = [int]$f[0]; $q = $padre[$h]; -not ($q -and $q -ne $h -and $crePid.ContainsKey($q) -and $crePid[$q] -le [long]$f[1]) })
   if ($huer.Count -eq 0) { break } }
 if ($huer.Count) { "HUÉRFANOS: $((@($huer | % { "$($vivos[$_])($($_.Split('|')[0]))" })) -join ', ')" | Out-File -Append -Encoding utf8 $Salida }
 "RESUMEN $vis/$clo/$($ajenos.Count)/$($huer.Count)" | Out-File -Append -Encoding utf8 $Salida
