@@ -111,6 +111,8 @@ petición sin contestar durante el cambio). No se ha probado contra un Slack de 
 
 La carpeta del repo se detecta sola: puede estar donde quieras.
 
+**IDs de Slack**: `oficina.appId` y los IDs de Slack (`persona.slackId`, `slack.ias.*`) mandan desde `config.local.json`; el `.env` (`canal-slack.env`) es solo respaldo y avisa si los encuentra ahí.
+
 **Modo demo**, para mirar la oficina sin instalar nada y sin tocar las tareas del equipo:
 `OFICINA_DEMO=1 OFICINA_PORT=4399 node oficina/server.js` (sin tokens pinta vacío y avisa de que falta el de Slack).
 En demo no arranca ni para la escucha, no usa las tareas programadas y los estrenos van sin el relanzador de reserva.

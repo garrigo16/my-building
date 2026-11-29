@@ -58,6 +58,7 @@ Hay dos niveles. Empieza por **A**; **B** solo cuando A funcione.
      `conversations.replies`, `conversations.list`, `users.list` y `chat.postMessage`. Suscríbete a los eventos de mensajes del canal.
    - La app de Slack necesita también el scope `users:read` (si falta, la oficina funciona con los IDs de `config.local.json` pero no encuentra a otras personas).
    - Invita al bot a tu canal. Apunta los IDs: el tuyo, el del canal y el de cada bot (Claude, Coo, Cursor si lo usas). Estos IDs van SOLO en `config.local.json` (persona.slackId, slack.ias.claude/coo/cursor, oficina.appId; paso 8), no en `canal-slack.env`: si estuvieran en los dos sitios, manda `config.local.json`.
+   - Ojo: el **Client ID** que sale en «App credentials» de la app NO es el ID del bot. El ID de miembro del bot se ve en Slack: abre el perfil del bot → ⋮ → «Copiar ID de miembro» (empieza por `U` o `B`). Ese valor va en `config.local.json`, en `slack.ias.claude` / `slack.ias.coo` / `slack.ias.cursor` (el de la app que envía lo que sale de la oficina, en `oficina.appId`).
    - Opcional, para enviar con tu nombre desde la oficina: token de usuario (`xoxp-…`) en `oficina-slack.env`.
 7. **Secretos**: crea `%USERPROFILE%\.config\canal-slack.env` siguiendo `.env.example` (y los otros ficheros si los usas).
    Deja todas las líneas aunque no uses esa pieza (Cursor, Coo/Grok, Jira, Bitbucket), con el valor vacío: `salud.js` y el instalador miran los nombres.
@@ -73,6 +74,13 @@ Hay dos niveles. Empieza por **A**; **B** solo cuando A funcione.
     - http://127.0.0.1:4317 responde. Escribe en tu canal «@Claude hola»: debe contestarte en el hilo.
 11. **Coo** (opcional): es una rutina de Grok que se despierta por webhook (`GROK_WEBHOOK_URL`, `GROK_WEBHOOK_KEY`). Su
     instrucción genérica está en `prompts/COO.md`. Sin Coo, Claude y Cursor funcionan igual.
+
+## Si la oficina se cae
+
+- **¿Está viva?** Abre http://127.0.0.1:4317 (debe pintar la página) y http://127.0.0.1:4317/api/estado (debe devolver JSON con los hilos). Si no responde, está caída.
+- **Logs**: carpeta `%USERPROFILE%\.canal-logs`. La escucha de Slack escribe en `escucha-slack.log` y el vigía en `vigia-canal.log` (una línea solo cuando hace algo). La oficina avisa en su propia página si la escucha se ha parado.
+- **Relanzar**: la oficina y la escucha son tareas programadas que arrancan al iniciar sesión, y «Canal IAs - vigila oficina» las revisa cada 5 minutos y relanza la que no conteste (con tope de intentos en 24 h; si lo agota, lo dice en el log). A mano, en PowerShell: `Start-ScheduledTask 'Canal IAs - oficina'` (y `'Canal IAs - escucha Slack'` para la escucha). Si falta alguna tarea, repite `.\instalar.ps1 -Equipo <tu-equipo>` en la carpeta del repo.
+- **Diagnóstico**: `node herramientas/salud.js` (solo lee; dice qué falta).
 
 ## Dos equipos (casa y portátil)
 
