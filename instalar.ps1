@@ -3,7 +3,9 @@
 # Hace: comprueba lo necesario, guarda el nombre del equipo y crea las tareas programadas
 param([Parameter(Mandatory=$true)][string]$Equipo)
 $ErrorActionPreference = 'Stop'
-$relevo = $PSScriptRoot   # la carpeta de este repo, este donde este
+# P0 (28/11): la raíz es la carpeta de este script (u OFICINA_RAIZ), nunca una ruta fija.
+$relevo = if ($env:OFICINA_RAIZ) { $env:OFICINA_RAIZ } else { $PSScriptRoot }
+if (-not (Test-Path (Join-Path $relevo 'herramientas\oculto-node.vbs'))) { Write-Host "No encuentro $relevo\herramientas\oculto-node.vbs: ejecuta instalar.ps1 desde la carpeta del clon (o pon OFICINA_RAIZ)." -ForegroundColor Red; exit 1 }
 $cfg = Join-Path $env:USERPROFILE '.config'
 New-Item -ItemType Directory -Force $cfg | Out-Null
 
@@ -59,6 +61,12 @@ $sV = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBa
 $nV = "Canal IAs - vig$([char]0xED)a"   # sin BOM, PowerShell 5.1 leería mal la «í»
 Register-ScheduledTask -TaskName $nV -Action $aV -Trigger $tV -Settings $sV -Force | Out-Null
 Write-Host "   $nV creada (cada 15 min)"
+# P0 (28/11): vigilante propio de la oficina, cada 5 min, sin Git Bash ni turno: si node cae, la relanza (vigila-oficina.js).
+$aO = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "`"$vbsNode`" `"$(Join-Path $relevo 'herramientasigila-oficina.js')`"" -WorkingDirectory (Join-Path $relevo 'herramientas')
+$tO = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
+$sO = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+Register-ScheduledTask -TaskName 'Canal IAs - vigila oficina' -Action $aO -Trigger $tO -Settings $sO -Force | Out-Null
+Write-Host "   Canal IAs - vigila oficina creada (cada 5 min)"
 Write-Host ""
 Write-Host "Listo. Para que ESTE equipo atienda Slack: doble clic en «Atender desde aqui.cmd»." -ForegroundColor Green
 Write-Host "La oficina: http://127.0.0.1:4317 (arranca sola al iniciar sesión; ahora: Start-ScheduledTask 'Canal IAs - oficina')."

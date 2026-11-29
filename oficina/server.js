@@ -43,6 +43,8 @@ const canal = require(path.join(__dirname, "..", "herramientas", "canal-bloques.
 const ENC = require(path.join(__dirname, "..", "herramientas", "encargo-abierto.js"));   // v661: encargo abierto / pregunta sin respuesta → nunca «Te toca»
 
 const HOME = os.homedir();
+const RAIZ = require("./raiz.js");   // P0: la raíz del repo, de OFICINA_RAIZ o de esta carpeta (nunca fija en ~/.claude/relevo)
+if (!PRUEBAS) try { RAIZ.compruebaRaiz(); } catch (e) { console.error("oficina: " + e.message); process.exit(1); }
 const LOGS = path.join(HOME, ".canal-logs");
 const PORT = +process.env.OFICINA_PORT || 4317;
 const CONF = require(path.join(__dirname, "..", "herramientas", "config.js")).config(PRUEBAS ? { fichero: "ninguno" } : {});
@@ -3985,7 +3987,7 @@ function relanzaPendientes(lista, lanzar = lanzaScript, logf = path.join(LOGS, "
   relanzados = relanzados.filter((t) => Date.now() - t < 30 * MIN);
   // v491: el vigilante barato (mirada con un modelo pequeño), solo con VIGILANTE_BARATO=1 y solo para Claude (atender-slack.sh)
   if (barato === undefined) barato = String(cfg().VIGILANTE_BARATO || "").trim() === "1";
-  const H = path.join(HOME, ".claude", "relevo", "herramientas"), hechos = [];
+  const H = path.join(RAIZ.raiz(), "herramientas"), hechos = [];
   const orden = [...(lista || []).filter((r) => !r.proceso), ...(lista || []).filter((r) => r.proceso)];
   for (const r of orden) {
     if (r.proceso && relanzados.length >= 2) continue;
@@ -4084,7 +4086,7 @@ function encargoCursorComoHumano(texto, ts, hilo) { return { text: texto, channe
 function lanzarClaudeComoHumano(texto, ts, hilo, extra) {
   const f = path.join(os.tmpdir(), `slack-mencion-${Date.now()}-oficina.json`);
   try { fs.writeFileSync(f, JSON.stringify(encargoComoHumano(texto, ts, hilo, extra))); } catch (e) { anota(`hilo ${hilo} no se pudo preparar el lanzamiento de Claude`); return; }
-  const sc = path.join(HOME, ".claude", "relevo", "herramientas", "atender-slack.sh");
+  const sc = RAIZ.herramienta("atender-slack.sh");
   anota(`hilo ${hilo} lanzo Claude como Humano (mensaje ${ts})`);
   if (lanzaScript([sc, f], `hilo ${hilo} Claude lanzado como Humano`, { hilo, ia: "Claude" })) marcaArranque(hilo, "Claude");   // v506/v508
 }
@@ -4386,7 +4388,7 @@ function avisoSinPeticion(m) {
 function lanzarCursorComoHumano(texto, ts, hilo) {
   const f = path.join(os.tmpdir(), `slack-cursor-${Date.now()}-oficina.json`);
   try { fs.writeFileSync(f, JSON.stringify(encargoCursorComoHumano(texto, ts, hilo))); } catch (e) { anota(`hilo ${hilo} no se pudo preparar el lanzamiento de Cursor`); return; }
-  const sc = path.join(HOME, ".claude", "relevo", "herramientas", "atender-cursor-slack.sh");
+  const sc = RAIZ.herramienta("atender-cursor-slack.sh");
   anota(`hilo ${hilo} lanzo Cursor por API como Humano (mensaje ${ts})`);
   if (lanzaScript([sc, f], `hilo ${hilo} Cursor lanzado como Humano`, { hilo, ia: "Cursor" })) marcaArranque(hilo, "Cursor");   // v506/v508
 }
@@ -4488,7 +4490,7 @@ function enviar(req, res) {
         return;
       }
       if (/@coo\b/i.test(texto)) {
-        const sc = path.join(HOME, ".claude", "relevo", "herramientas", "avisar-coo.sh");
+        const sc = RAIZ.herramienta("avisar-coo.sh");
         if (lanzaScript([sc, CH, hilo, "Humano", k.ts, ["Claude", "Cursor"].filter((n) => new RegExp(`@${n}\\b`, "i").test(texto)).join(","), ...(adjs.length ? [ADJ.rutasCoo(adjs)] : [])], `hilo ${hilo} aviso a Coo`, { hilo, ia: "Coo" })) { despierta.push("Coo"); marcaArranque(hilo, "Coo"); }   // v157: «varias» → Coo da la única respuesta
       }
       let aviso = "";
@@ -4561,7 +4563,7 @@ function crearTema(req, res) {
       anota(`tema nuevo «${titulo}» ${k.ok ? "ok " + k.ts : "error " + k.error}`);
       if (!k.ok) return fin(502, { ok: false, error: "Slack: " + k.error });
       const despierta = [];
-      if (desp.includes("Coo")) { const sc = path.join(HOME, ".claude", "relevo", "herramientas", "avisar-coo.sh");
+      if (desp.includes("Coo")) { const sc = RAIZ.herramienta("avisar-coo.sh");
         if (lanzaScript([sc, CH, k.ts, "Humano", k.ts], `tema ${k.ts} aviso a Coo`, { hilo: k.ts, ia: "Coo" })) { despierta.push("Coo"); marcaArranque(k.ts, "Coo"); } }
       if (desp.includes("Claude")) { lanzarClaudeComoHumano(texto, k.ts, k.ts); despierta.push("Claude"); }
       if (desp.includes("Cursor")) { lanzarCursorComoHumano(texto, k.ts, k.ts); despierta.push("Cursor"); }

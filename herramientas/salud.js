@@ -27,7 +27,7 @@ const cola = (f, n = 50) => { try { return fs.readFileSync(f, "utf8").split(/\r?
 
   console.log("Código");
   const estado = sh("git", ["-C", REPO, "status", "--porcelain"]);
-  if (estado === null) fallo("no encuentro el repo con git", "este repo tiene que ser un clon de git (SETUP.md, paso 5)");
+  if (estado === null) fallo("no encuentro el repo con git", "este repo tiene que ser un clon de git (SETUP.md, paso 5), en cualquier carpeta; o pon OFICINA_RAIZ");
   else if (estado) ojo("hay cambios sin subir en el repo", "git status");
   sh("git", ["-C", REPO, "fetch", "-q", "--no-write-fetch-head", "origin", "main:refs/remotes/origin/main"], 60e3);
   const detras = sh("git", ["-C", REPO, "rev-list", "--count", "HEAD..origin/main"]);
@@ -51,8 +51,8 @@ const cola = (f, n = 50) => { try { return fs.readFileSync(f, "utf8").split(/\r?
     "[Console]::OutputEncoding=[Text.Encoding]::UTF8; Get-ScheduledTask | Where-Object { $_.TaskName -like 'Canal IAs*' } | ForEach-Object { $_.TaskName + '|' + $_.State }"], 60e3) || "")
     .split(/\r?\n/).filter(Boolean).map((l) => l.split("|"));
   const ESTADO = { Running: "en marcha", Ready: "lista (arranca cuando toca)", Disabled: "DESHABILITADA", Queued: "en cola" };
-  for (const [t, debe] of [["Canal IAs - oficina", "Running"], ["Canal IAs - escucha Slack", "Running"], ["Canal IAs - vig", ""]]) {
-    const x = tareas.find(([n]) => n.startsWith(t));
+  for (const [t, debe] of [["Canal IAs - oficina", "Running"], ["Canal IAs - escucha Slack", "Running"], ["Canal IAs - vigila oficina", ""], ["Canal IAs - vig", ""]]) {
+    const x = tareas.find(([n]) => n.startsWith(t) && (t !== "Canal IAs - vig" || !n.startsWith("Canal IAs - vigila")));
     if (!x) fallo(`no está la tarea «${t}…»`, ".\\instalar.ps1 -Equipo <nombre>");
     else if (t === "Canal IAs - oficina" && x[1] === "Ready" && oficinaViva()) bien(`tarea «${x[0]}»: lista; la oficina corre fuera de la tarea desde su último estreno (sin corte)`);
     else if (x[1] === "Disabled" || (debe && x[1] !== debe)) ojo(`tarea «${x[0]}»: ${ESTADO[x[1]] || x[1]}`, `Start-ScheduledTask '${x[0]}'`);
