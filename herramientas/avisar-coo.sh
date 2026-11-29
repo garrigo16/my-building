@@ -5,6 +5,7 @@ CH=${1:?channel}; HILO=${2:?thread_ts}; QUIEN=${3:-una IA}; TS=${4:-$HILO}; VARI
 ADJ=${6:-}   # v656: rutas de los adjuntos locales de Humano (una por línea), si los hay
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CFG="$HOME/.config/canal-slack.env"; set -a; . <(tr -d '\r' < "$CFG"); set +a
+eval "$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null)"   # IDs de Slack: config.local.json manda sobre el .env
 LOGF="$HOME/.canal-logs/avisar-coo.log"
 # Interruptor de Grok Bot: Coo va por Grok Bot y comparte interruptor con Grok (herramientas/grok-apagado). Con él no se llama al
 # webhook: el encargo pasa a Claude, desacoplado porque quien avisa no espera. cursor-apagado ya no lo para.

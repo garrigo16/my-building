@@ -16,6 +16,7 @@ if [ -z "${SLACK_WEBHOOK_CANAL:-}" ] && [ -f "$CFG" ]; then
   # shellcheck disable=SC1090
   set -a; . <(tr -d '\r' < "$CFG"); set +a   # sin CR: el Bloc de notas guarda CRLF
 fi
+eval "$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null)"   # IDs de Slack: config.local.json manda sobre el .env
 [ -n "${SLACK_WEBHOOK_CANAL:-}" ] || { echo "SIN NOTA: no hay SLACK_WEBHOOK_CANAL ni $CFG" >&2; exit 8; }
 
 bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/validar-nota.sh" "$NOTA" || exit 2

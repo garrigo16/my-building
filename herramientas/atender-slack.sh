@@ -50,6 +50,7 @@ if [ "$QUIEN" = "Humano" ] && [ "$OK_INICIO" = 1 ] \
 if [ "$OK_REENV" = "true" ] && [ "$QUIEN" = "Humano" ]; then ES_OK=1; OK_TODO=1; OK_PR=1; OK_PRIV=1; fi
 # v589 (informe 23/11, punto 1): la decisión final, en regla-ok.js. Si no se puede decidir, sin escritura.
 HUMANO_ID=$({ tr -d '\r' < "$HOME/.config/canal-slack.env"; } 2>/dev/null | sed -n 's/^SLACK_HUMANO_ID=//p' | tail -1 | tr -d "\"' ")
+_ID_CFG=$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null | sed -n "s/^export SLACK_HUMANO_ID=//p" | tr -d "'"); [ -n "$_ID_CFG" ] && HUMANO_ID=$_ID_CFG   # config.local.json manda sobre el .env
 OK_ANTES=$ES_OK
 # v589c: un OK sin entorno solo vale si responde a la última pregunta de una IA que nombra uno, no productivo. Si no se lee, sin escritura.
 OK_PREGUNTA=""; OK_PREGUNTA_FALLO=""

@@ -56,7 +56,7 @@ Hay dos niveles. Empieza por **A**; **B** solo cuando A funcione.
    - Socket Mode activado, con un token de app (`xapp-…`) → `SLACK_APP_TOKEN`.
    - Token de bot (`xoxb-…`) → `SLACK_BOT_TOKEN`. La oficina y los scripts usan: `conversations.history`,
      `conversations.replies`, `conversations.list`, `users.list` y `chat.postMessage`. Suscríbete a los eventos de mensajes del canal.
-   - Invita al bot a tu canal. Apunta los IDs: el tuyo, el del canal y el de cada bot (Claude, Coo, Cursor si lo usas).
+   - Invita al bot a tu canal. Apunta los IDs: el tuyo, el del canal y el de cada bot (Claude, Coo, Cursor si lo usas). Estos IDs van SOLO en `config.local.json` (persona.slackId, slack.ias.claude/coo/cursor, oficina.appId; paso 8), no en `canal-slack.env`: si estuvieran en los dos sitios, manda `config.local.json`.
    - Opcional, para enviar con tu nombre desde la oficina: token de usuario (`xoxp-…`) en `oficina-slack.env`.
 7. **Secretos**: crea `%USERPROFILE%\.config\canal-slack.env` siguiendo `.env.example` (y los otros ficheros si los usas).
    Deja todas las líneas aunque no uses esa pieza (Cursor, Coo/Grok, Jira, Bitbucket), con el valor vacío: `salud.js` y el instalador miran los nombres.

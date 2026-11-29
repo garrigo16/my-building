@@ -6,6 +6,7 @@ set -euo pipefail
 TXT=${1:?texto}
 CFG="$HOME/.config/canal-slack.env"
 [ -f "$CFG" ] && { set -a; . <(tr -d '\r' < "$CFG"); set +a; }   # sin CR: el Bloc de notas guarda CRLF
+eval "$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null)"   # IDs de Slack: config.local.json manda sobre el .env
 [ -n "${SLACK_WEBHOOK_CANAL:-}" ] || { echo "sin webhook: $TXT" >&2; exit 8; }
 M="@humano"; [ -n "${SLACK_HUMANO_ID:-}" ] && M="<@$SLACK_HUMANO_ID>"
 TXF=$(mktemp); printf '%s %s' "$M" "$TXT" > "$TXF"

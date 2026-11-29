@@ -24,7 +24,7 @@ if (-not (Test-Path (Join-Path $cfg 'canal-slack.env'))) { $falta += '~/.config/
 $envf = Join-Path $cfg 'canal-slack.env'
 if (Test-Path $envf) {
   $hay = @(Get-Content $envf | ForEach-Object { if ($_ -match '^([A-Z_][A-Z0-9_]*)=') { $Matches[1] } })
-  foreach ($k in 'SLACK_WEBHOOK_CANAL','SLACK_CURSOR_ID','CURSOR_API_KEY','CLAUDE_CODE_OAUTH_TOKEN','SLACK_HUMANO_ID','GROK_WEBHOOK_URL','GROK_WEBHOOK_KEY','SLACK_BOT_TOKEN','SLACK_APP_TOKEN','JIRA_EMAIL','JIRA_API_TOKEN','BITBUCKET_EMAIL','BITBUCKET_API_TOKEN') {
+  foreach ($k in 'SLACK_WEBHOOK_CANAL','CURSOR_API_KEY','CLAUDE_CODE_OAUTH_TOKEN','GROK_WEBHOOK_URL','GROK_WEBHOOK_KEY','SLACK_BOT_TOKEN','SLACK_APP_TOKEN','JIRA_EMAIL','JIRA_API_TOKEN','BITBUCKET_EMAIL','BITBUCKET_API_TOKEN') {
     if ($hay -notcontains $k) { $falta += "linea $k en ~/.config/canal-slack.env (ver .env.example)" }
   }
 }
@@ -42,7 +42,7 @@ $repo = $candRepo | Where-Object { $_ -and (Test-Path $_) } | Select-Object -Fir
 if (-not $repo) { $falta += "clon de oca-salesforce (no esta en OFICINA_REPO/CANAL_REPO ni en Documents\Oca Global Repository\oca-salesforce)" }
 # wt-canal-claude: el worktree de tu canal principal. (El de un segundo canal, wt-proyecto-claude, solo si lo pones en config.local.json.)
 foreach ($wt in @('wt-canal-claude')) { if (-not (Test-Path (Join-Path $env:USERPROFILE $wt))) { $falta += "worktree $wt (SETUP.md, paso 4)" } }
-if (-not (Test-Path (Join-Path $relevo 'config.local.json'))) { $falta += 'config.local.json (copia config.ejemplo.json y rellena tu nombre, tus IDs de Slack y tu rama del canal)' }
+if (-not (Test-Path (Join-Path $relevo 'config.local.json'))) { $falta += 'config.local.json (copia config.ejemplo.json y rellena tu nombre, tus IDs de Slack (persona.slackId, slack.ias.*, oficina.appId: solo aqui, ya no en canal-slack.env) y tu rama del canal)' }
 if ($falta.Count) { Write-Host "   Falta:" -ForegroundColor Yellow; $falta | ForEach-Object { Write-Host "   - $_" -ForegroundColor Yellow } } else { Write-Host "   Todo listo." -ForegroundColor Green }
 
 Write-Host "2) Nombre de este equipo: $Equipo"

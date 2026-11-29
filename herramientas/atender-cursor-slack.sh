@@ -7,6 +7,7 @@ mkdir -p "$HOME/.canal-logs"
 LOGF="$HOME/.canal-logs/cursor-slack-$(date +%Y%m%d-%H%M%S).log"
 exec >>"$LOGF" 2>&1
 CFG="$HOME/.config/canal-slack.env"; set -a; . <(tr -d '\r' < "$CFG"); set +a
+eval "$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null)"   # IDs de Slack: config.local.json manda sobre el .env
 leer() { J="$J" K="$1" node -e 'const j=JSON.parse(require("fs").readFileSync(process.env.J,"utf8"));process.stdout.write(String(j[process.env.K]||""))'; }
 CH=$(leer channel); TS=$(leer ts); HILO=$(leer thread_ts); QUIEN=$(leer quien)
 RAWTXT=$(leer text)   # v157: para saber si Humano escribió también a Coo

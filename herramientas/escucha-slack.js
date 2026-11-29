@@ -21,12 +21,14 @@ function toqueOficina(datos) {
 }
 const IA_DE_SCRIPT = { "atender-slack.sh": "Claude", "atender-cursor-slack.sh": "Cursor", "atender-grok.sh": "Coo" };
 
+const AVISADOS = new Set();
 function cfg() {  // se relee en cada conexión: si Humano cambia un token, no hace falta reiniciar
   const f = path.join(HOME, ".config", "canal-slack.env");
   const o = {};
   for (const l of fs.readFileSync(f, "utf8").split(/\r?\n/)) {
     const m = l.match(/^([A-Z_]+)=(.*)$/); if (m) o[m[1]] = m[2].trim().replace(/^["']|["']$/g, "");
   }
+  try { for (const a of require("./ids-slack.js").aplicaIds(o)) if (!AVISADOS.has(a)) { AVISADOS.add(a); console.error("ids-slack: " + a); } } catch (e) {}   // config.local.json manda sobre el .env
   return o;
 }
 

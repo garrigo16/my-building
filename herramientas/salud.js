@@ -37,7 +37,7 @@ const cola = (f, n = 50) => { try { return fs.readFileSync(f, "utf8").split(/\r?
   console.log("Claves (solo los nombres)");
   const nombres = (f) => { try { return fs.readFileSync(path.join(CFG, f), "utf8").split(/\r?\n/).map((l) => (l.match(/^([A-Z_][A-Z0-9_]*)=/) || [])[1]).filter(Boolean); } catch (e) { return null; } };
   const hay = nombres("canal-slack.env");
-  const deben = ["SLACK_WEBHOOK_CANAL", "SLACK_CURSOR_ID", "CURSOR_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "SLACK_HUMANO_ID", "GROK_WEBHOOK_URL", "GROK_WEBHOOK_KEY",
+  const deben = ["SLACK_WEBHOOK_CANAL", "CURSOR_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "GROK_WEBHOOK_URL", "GROK_WEBHOOK_KEY",
     "SLACK_BOT_TOKEN", "SLACK_APP_TOKEN", "JIRA_EMAIL", "JIRA_API_TOKEN", "BITBUCKET_EMAIL", "BITBUCKET_API_TOKEN"];
   if (!fs.existsSync(path.join(REPO, "config.local.json"))) fallo("no está config.local.json (tu nombre, tus IDs de Slack y tu rama del canal)", "copia config.ejemplo.json a config.local.json y rellénalo (SETUP.md, paso 8); después: node herramientas/config.js");
   if (!hay) fallo("no está ~/.config/canal-slack.env (nivel B)", "créalo siguiendo .env.example (SETUP.md, paso 7); si ya lo tienes en tu otro equipo, cópialo de allí (USB o gestor; nunca por GitHub ni Slack)");

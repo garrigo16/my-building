@@ -3,6 +3,7 @@ set -uo pipefail
 CANAL=${1:?canal}; NOTA=${2:?nota}; SHA=${3:?sha}
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CFG="$HOME/.config/canal-slack.env"; set -a; . <(tr -d '\r' < "$CFG"); set +a
+eval "$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null)"   # IDs de Slack: config.local.json manda sobre el .env
 CH=${SLACK_CANAL_ID:-CCANAL00001}
 L="$HOME/.canal-logs"; mkdir -p "$L"; TSF="$L/timbre-hilo.txt"
 NT=$(tr -d '\r' < "$NOTA")

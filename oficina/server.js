@@ -72,6 +72,7 @@ function cfg(txt) {
       const m = l.match(/^\s*([A-Z0-9_]+)=(.*)$/); if (m) o[m[1]] = m[2].trim().replace(/^["']|["']$/g, "");
     }
   } catch (e) {}
+  if (!PRUEBAS) { try { require(path.join(__dirname, "..", "herramientas", "ids-slack.js")).aplicaIds(o); } catch (e) {} }   // IDs de Slack: config.local.json manda sobre el .env
   if (delDisco && !PRUEBAS) cfgCache = { t: Date.now(), v: { ...o } };
   return o;
 }
