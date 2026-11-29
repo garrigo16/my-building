@@ -29,8 +29,17 @@ if (Test-Path $envf) {
   }
 }
 foreach ($f in 'oficina-slack.env','mulesoft.env','oficina-calendario.env') { if (-not (Test-Path (Join-Path $cfg $f))) { $falta += "~/.config/$f (ver .env.example; opcional)" } }
-$repo = Join-Path $env:USERPROFILE 'Documents\Oca Global Repository\oca-salesforce'
-if (-not (Test-Path $repo)) { $falta += "clon de oca-salesforce en $repo" }
+# El clon de oca-salesforce puede estar en cualquier ruta. Se busca en la ruta configurada (OFICINA_REPO / CANAL_REPO, del entorno o de canal-slack.env),
+# en la de siempre y en el repo del que cuelgan los worktrees; solo se avisa si no existe ninguna.
+$candRepo = @($env:OFICINA_REPO, $env:CANAL_REPO)
+if (Test-Path $envf) { $candRepo += @(Get-Content $envf | ForEach-Object { if ($_ -match '^(?:OFICINA_REPO|CANAL_REPO)="?([^"]+)"?\s*$') { $Matches[1] } }) }
+$candRepo += (Join-Path $env:USERPROFILE 'Documents\Oca Global Repository\oca-salesforce')
+foreach ($wt in 'wt-canal-claude') {
+  $wtp = Join-Path $env:USERPROFILE $wt
+  if ((Test-Path $wtp) -and (Get-Command git -ErrorAction SilentlyContinue)) { $comun = (& git -C $wtp rev-parse --path-format=absolute --git-common-dir 2>$null); if ($comun) { $candRepo += (Split-Path -Parent ($comun | Select-Object -First 1)) } }
+}
+$repo = $candRepo | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+if (-not $repo) { $falta += "clon de oca-salesforce (no esta en OFICINA_REPO/CANAL_REPO ni en Documents\Oca Global Repository\oca-salesforce)" }
 # wt-canal-claude: el worktree de tu canal principal. (El de un segundo canal, wt-proyecto-claude, solo si lo pones en config.local.json.)
 foreach ($wt in @('wt-canal-claude')) { if (-not (Test-Path (Join-Path $env:USERPROFILE $wt))) { $falta += "worktree $wt (SETUP.md, paso 4)" } }
 if (-not (Test-Path (Join-Path $relevo 'config.local.json'))) { $falta += 'config.local.json (copia config.ejemplo.json y rellena tu nombre, tus IDs de Slack y tu rama del canal)' }
