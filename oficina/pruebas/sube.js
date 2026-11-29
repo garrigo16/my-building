@@ -17,7 +17,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   const LOG = path.join(base, "subidas.log"), RELEVO = path.join(base, "relevo.md");
   const sube = (rama, extra = {}) => new Promise((ok) => execFile("bash", [SUBE, rama], { cwd: prod, encoding: "utf8", timeout: 120000, env: { ...process.env,
     SUBE_REPO: prod, SUBE_TESTS: "true", SUBE_REINICIO: "true", SUBE_VIGILA: "0", SUBE_PUERTA: PUERTA, SUBE_LOG: LOG, SUBE_RELEVO: RELEVO,
-    SUBE_HUMO_URL: "http://127.0.0.1:" + srv.address().port, SUBE_HUMO_SEG: "4", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", ...extra } },
+    SUBE_HUMO_URL: "http://127.0.0.1:" + srv.address().port, SUBE_HUMO_SEG: "4", SUBE_OK_TERCEROS: "0", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", ...extra } },
     (e, so, se) => ok({ rc: e ? e.code : 0, out: so + se })));
   const rama = (n, f, t, msg, desde = "main") => { git(prod, "branch", n, desde); const wt = path.join(base, "wt-" + n); git(prod, "worktree", "add", "-q", wt, n);
     escribe(wt, f, t); git(wt, "add", "-A"); git(wt, "commit", "-qm", msg); git(prod, "worktree", "remove", "--force", wt); };

@@ -76,7 +76,8 @@ if [ "$QUIEN" = "Humano" ] && [ "$DESDE_OFICINA" != "true" ] && { [ -z "$AUTOR_I
 INSTR_PRIV="Privados de Slack: si en este hilo se trajo la respuesta de alguien por privado («💬 X contestó por privado»), puedes contestarle en ese mismo privado con bash $AQUI/responder-privado.sh $HILO <fichero_texto> (prueba antes con --prueba). Sale con la cuenta de Humano y deja copia en el hilo. SOLO con el OK de Humano en su mensaje para ESA respuesta; si no lo hay, propón el texto y pídeselo. Tono de Humano: cercano, corto, sin firmas."
 INSTR_PR="PRs en Bitbucket: bash $AQUI/abrir-pr.sh <rama-origen> <rama-destino> \"<LÍNEA | TICKET | Descripción>\" <descripcion.md> (prueba antes con --prueba). Título SIEMPRE con el formato de OCA: «LÍNEA | TICKET | Descripción», p. ej. «INDUSTRIA | BDXN-401 | …», «TRANSVERSAL | PRJB-1296 | …», «CERTIFICACION | CERTA-226 | …» (líneas: TRANSVERSAL, INDUSTRIA, CERTIFICACION, INTERNACIONAL, FORMACION, DTT; la línea es la del negocio del cambio, no siempre la del prefijo del ticket); descripción corta en español, sin repetir el ticket al final. SOLO abre la PR: nunca la apruebes, mergees ni declines. Úsala solo en un turno con el OK de Humano para ESA PR; si no lo hay, prepara título y descripción y pídeselo en una línea. Si falta el token, dile a Humano exactamente qué falta."
 
-bash "$AQUI/responder-slack.sh" --reaccion "$CH" "$TS" eyes >/dev/null 2>&1 || true
+# lentitud Slack: la reacción (curl) va en segundo plano, no retrasa el arranque.
+( bash "$AQUI/responder-slack.sh" --reaccion "$CH" "$TS" eyes >/dev/null 2>&1 || true ) &
 
 if [ "$QUIEN" != "Humano" ] && ! bash "$AQUI/freno.sh" slack "$HILO" 2>/dev/null; then
   echo "$(date -Is) FRENO: no abro Claude para $QUIEN en el hilo $HILO" >> "$HOME/.canal-logs/freno.log"
@@ -95,15 +96,17 @@ if [ "$QUIEN" = "Humano" ]; then export CANAL_ORIGEN_HUMANO=1; else unset CANAL_
 
 CERROJO_H="$HOME/.canal-logs/hilo-ocupado-$HILO"
 quita_cerrojo() { rm -f "$CERROJO_H/pid" 2>/dev/null; rmdir "$CERROJO_H" 2>/dev/null; }
-for i in $(seq 1 180); do
+# lentitud Slack: antes `sleep 10`; ahora se mira cada 1 s, mismo tope (30 min por reloj).
+T0_H=$SECONDS
+for i in $(seq 1 100000); do
   if mkdir "$CERROJO_H" 2>/dev/null; then echo $$ > "$CERROJO_H/pid"; break; fi
   OTRO=$(cat "$CERROJO_H/pid" 2>/dev/null || true)
   if [ -n "$(find "$CERROJO_H" -maxdepth 0 -mmin +90 2>/dev/null)" ] \
      || { [ -n "$OTRO" ] && ! kill -0 "$OTRO" 2>/dev/null; } \
      || { [ -z "$OTRO" ] && [ -n "$(find "$CERROJO_H" -maxdepth 0 -mmin +1 2>/dev/null)" ]; }; then quita_cerrojo; continue; fi
   [ "$i" = 1 ] && echo "$(date -Is) hilo $HILO espera turno: ya hay un Claude en el hilo (pid ${OTRO:-?})" >> "$HOME/.canal-logs/sesiones-slack.log"
-  [ "$i" = 180 ] && echo "$(date -Is) hilo $HILO sigue ocupado tras 30 min: lanzo igualmente" >> "$HOME/.canal-logs/sesiones-slack.log"
-  sleep 10
+  [ $((SECONDS - T0_H)) -ge 1800 ] && { echo "$(date -Is) hilo $HILO sigue ocupado tras 30 min: lanzo igualmente" >> "$HOME/.canal-logs/sesiones-slack.log"; break; }
+  sleep 1
 done
 trap 'quita_cerrojo' EXIT
 
@@ -113,7 +116,9 @@ TOPE_VEZ=${CLAUDES_A_LA_VEZ:-${TOPE_VEZ:-$([ "$EQ_AQUI" = portatil ] && echo 2 |
 [ "$QUIEN" = "Humano" ] && TOPE_VEZ=$((TOPE_VEZ + 1))
 HUECOS="$HOME/.canal-logs/claude-huecos"; mkdir -p "$HUECOS"; HUECO=""
 quita_hueco() { [ -n "$HUECO" ] && { rm -f "$HUECO/pid" 2>/dev/null; rmdir "$HUECO" 2>/dev/null; }; HUECO=""; }
-for i in $(seq 1 360); do
+# lentitud Slack: sondeo de 1 s con tope de 60 min por reloj (antes `sleep 10` x 360).
+T0_V=$SECONDS
+for i in $(seq 1 100000); do
   for n in $(seq 1 "$TOPE_VEZ"); do
     D="$HUECOS/$n"
     if mkdir "$D" 2>/dev/null; then echo $$ > "$D/pid"; HUECO=$D; break 2; fi
@@ -122,8 +127,8 @@ for i in $(seq 1 360); do
        || { [ -z "$P" ] && [ -n "$(find "$D" -maxdepth 0 -mmin +1 2>/dev/null)" ]; }; then rm -f "$D/pid"; rmdir "$D" 2>/dev/null; fi
   done
   [ "$i" = 1 ] && echo "$(date -Is) hilo $HILO espera hueco: ya hay $TOPE_VEZ Claude trabajando en este equipo" >> "$HOME/.canal-logs/sesiones-slack.log"
-  [ "$i" = 360 ] && { echo "$(date -Is) hilo $HILO sin hueco tras 60 min: lanzo igualmente" >> "$HOME/.canal-logs/sesiones-slack.log"; break; }
-  sleep 10
+  [ $((SECONDS - T0_V)) -ge 3600 ] && { echo "$(date -Is) hilo $HILO sin hueco tras 60 min: lanzo igualmente" >> "$HOME/.canal-logs/sesiones-slack.log"; break; }
+  sleep 1
 done
 trap 'quita_hueco; quita_cerrojo; [ -n "${SF_GUARDA:-}" ] && rm -rf "$SF_GUARDA"' EXIT
 
