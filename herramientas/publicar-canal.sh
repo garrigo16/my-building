@@ -96,6 +96,16 @@ VISTO=$(git rev-parse "origin/$RAMA")
 ESTADO="$HOME/.publicar-canal-$CANAL.leido"
 LEIDO=${LEIDO:-$(cat "$ESTADO" 2>/dev/null || true)}
 [ -n "$LEIDO" ] && LEIDO=$(git rev-parse --verify -q "$LEIDO^{commit}" 2>/dev/null || printf '%s' "$LEIDO")
+# rc-lento: lanzar-claude.sh le da a la IA LEIDO=<sha de la nota>; tras publicar ella misma, su segundo bloque con el mismo LEIDO
+# paraba por SU PROPIO commit. Los commits que este script empujó se apuntan en PROPIOS; si lo no leído son solo esos, se publica.
+PROPIOS="$HOME/.publicar-canal-$CANAL.propios"
+solo_propios() {   # 0 si LEIDO es antecesor de VISTO y todo LEIDO..VISTO está en PROPIOS
+  [ -s "$PROPIOS" ] && git merge-base --is-ancestor "$LEIDO" "$VISTO" 2>/dev/null || return 1
+  local c; for c in $(git rev-list "$LEIDO..$VISTO" 2>/dev/null); do grep -qx "$c" "$PROPIOS" || return 1; done
+}
+if [ -n "$LEIDO" ] && [ "$LEIDO" != "$VISTO" ] && solo_propios; then
+  echo "(lo no leído desde $(git rev-parse --short "$LEIDO") son solo commits tuyos; publico)" >&2; LEIDO=$VISTO
+fi
 if [ -n "$LEIDO" ] && [ "$LEIDO" != "$VISTO" ] && [ "${REAPLICAR_SIN_LEER:-0}" != 1 ]; then
   echo "NO publicado: hay commits que no has leído. Léelos y vuelve a lanzar el mismo comando:" >&2
   git log --format='  %h %cd %s' --date=format:%H:%M "$LEIDO..origin/$RAMA" >&2 || true
@@ -138,11 +148,15 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" -- "$FICH" "${ANEXOS[@]
   PUSHERR=""
   if PUSHERR=$(git push -q origin "HEAD:refs/heads/$RAMA" 2>&1); then
     # Cursor 478 (hueco 5): si el fetch de verificación falla tras un push bueno, NO se reaplica.
+    git rev-parse HEAD >> "$PROPIOS" 2>/dev/null && { tail -n 200 "$PROPIOS" > "$PROPIOS.t" && mv -f "$PROPIOS.t" "$PROPIOS"; } 2>/dev/null || true
+    # rc-lento: la verificación era un segundo fetch entero; ahora `git ls-remote` de la rama y, si es nuestro HEAD, se mueve
+    # origin/$RAMA a mano. Si no coincide (otra IA empujó justo después) se sigue como antes: traer + ya_esta.
     for v in 1 2 3; do
-      timeout 90 git -c gc.auto=0 fetch -q origin "+refs/heads/$RAMA:refs/remotes/origin/$RAMA" && break
-      [ $v -eq 3 ] && { echo "PUSH HECHO pero sin poder verificar (fetch falla). NO relances: comprueba a mano $(git rev-parse --short HEAD)" >&2; exit 11; }
+      REMOTO=$(timeout 30 git ls-remote origin "refs/heads/$RAMA" 2>/dev/null | cut -f1) && [ -n "$REMOTO" ] && break
+      [ $v -eq 3 ] && { echo "PUSH HECHO pero sin poder verificar (ls-remote falla). NO relances: comprueba a mano $(git rev-parse --short HEAD)" >&2; exit 11; }
       sleep 5
     done
+    [ "$REMOTO" = "$(git rev-parse HEAD)" ] && git update-ref "refs/remotes/origin/$RAMA" HEAD
     if [ "$(git rev-parse HEAD)" = "$(git rev-parse "origin/$RAMA")" ]; then
       git rev-parse HEAD > "$ESTADO"
       echo "PUBLICADO $(git rev-parse --short HEAD) en $RAMA (intento $intento)"
