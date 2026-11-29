@@ -53,13 +53,15 @@ function config(o = {}) {
   const local = solo ? null : lee(fich);
   const env = solo ? {} : leeEnv(o.env || path.join(os.homedir(), ".config", "canal-slack.env"));
   const deEnv = { persona: { slackId: env.SLACK_HUMANO_ID }, slack: { canalId: env.SLACK_CANAL_ID, ias: { claude: env.SLACK_CLAUDE_ID, coo: env.SLACK_COO_ID, cursor: env.SLACK_CURSOR_ID } } };
-  const c = mezcla(mezcla(EJEMPLO, deEnv), local || {});
+  // IDs de las apps compartidas (ids-compartidos.json): valen si ni el .env ni config.local.json los traen
+  const comp = solo ? null : lee(path.join(__dirname, "..", "ids-compartidos.json"));
+  const c = mezcla(mezcla(mezcla(EJEMPLO, comp ? { slack: { ias: comp.slack && comp.slack.ias } } : {}), deEnv), local || {});
   c.canalGit.repoLocalPuesto = !!(local && local.canalGit && local.canalGit.repoLocal);
   c.canalGit.repoLocal = casa(c.canalGit.repoLocal);
   // Listas a medida de cada persona. Con config.local.json, lo que no pongas queda VACÍO (sin reglas de nadie). Sin fichero
   // (pruebas, modo demo) valen null: el código usa entonces sus reglas de ejemplo.
   const lo = (local && local.oficina) || {}, lista = (x) => (Array.isArray(x) ? x : local ? [] : null);
-  c.oficina = { proyectos: lista(lo.proyectos), temas: lista(lo.temas), visitantes: lista(lo.visitantes), appId: lo.appId || env.OFICINA_APP_ID || "" };
+  c.oficina = { proyectos: lista(lo.proyectos), temas: lista(lo.temas), visitantes: lista(lo.visitantes), appId: lo.appId || env.OFICINA_APP_ID || (comp && comp.oficina && comp.oficina.appId) || "" };
   c.coordinadores = lista(local && local.coordinadores);
   // cada canal tiene su worktree en la carpeta de usuario: el primero, wt-canal-claude; los demás, wt-<nombre>-claude
   c.canalGit.canales = c.canalGit.canales.map((x, i) => ({ ...x, worktree: i === 0 ? "wt-canal-claude" : "wt-" + x.nombre + "-claude" }));

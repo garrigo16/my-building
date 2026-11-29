@@ -1,0 +1,5 @@
+{
+  "_nota": "IDs fijos de las apps compartidas del Slack de OCA (los ve cualquiera del espacio, no son secretos). Valen si config.local.json no los trae. El ID de cada persona NO va aqui.",
+  "slack": { "ias": { "claude": "U0CH9TC0PQD", "coo": "U0CHC344K6H", "cursor": "U0CJ98G7LJU" } },
+  "oficina": { "appId": "A0CJYNDLMS4" }
+}

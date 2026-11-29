@@ -4,12 +4,24 @@
 // Manda sobre las variables de canal-slack.env (SLACK_HUMANO_ID, SLACK_CLAUDE_ID, SLACK_COO_ID, SLACK_CURSOR_ID, OFICINA_APP_ID),
 // que siguen valiendo como respaldo SOLO si falta la clave en config.local.json (con aviso si el fichero tiene "slack" o "persona").
 // Instalaciones sin esas claves (o sin fichero): todo como antes. Los IDs de ejemplo de config.js se ignoran.
+// P2.7: los IDs de las apps compartidas (Claude, Coo, Cursor, appId) vienen en ids-compartidos.json y valen si faltan en los dos sitios.
 // Uso en shell: eval "$(node ids-slack.js --sh)".
 "use strict";
 const fs = require("fs"), path = require("path");
 const MAPA = { "persona.slackId": "SLACK_HUMANO_ID", "slack.ias.claude": "SLACK_CLAUDE_ID", "slack.ias.coo": "SLACK_COO_ID", "slack.ias.cursor": "SLACK_CURSOR_ID", "oficina.appId": "OFICINA_APP_ID" };
 const EJEMPLO = /^(UHUMANO0001|UCLAUDE0001|UCOO0000001|UCURSOR0001)$/;
 const dame = (x, ruta) => ruta.split(".").reduce((a, k) => (a && typeof a === "object" ? a[k] : undefined), x);
+
+// IDs de las apps compartidas (Claude, Coo, Cursor, app de la oficina): vienen en ids-compartidos.json (raíz del repo) y valen
+// si ni config.local.json ni el .env los traen. El ID de la persona no va ahí.
+function leeCompartidos(dir = __dirname, leer = (f) => fs.readFileSync(f, "utf8")) {
+  const r = {};
+  try {
+    const x = JSON.parse(String(leer(path.join(dir, "..", "ids-compartidos.json"))).replace(/^﻿/, ""));
+    for (const [k, v] of Object.entries(MAPA)) if (k !== "persona.slackId") { const val = String(dame(x, k) == null ? "" : dame(x, k)).trim(); if (val) r[v] = val; }
+  } catch (e) {}
+  return r;
+}
 
 function leeIds({ dir = __dirname, env = process.env, leer = (f) => fs.readFileSync(f, "utf8") } = {}) {
   const cand = env.EDIFICIO_CONFIG === "ninguno" ? [] : [env.EDIFICIO_CONFIG, path.join(dir, "..", "config.local.json"), path.join(dir, "config.local.json")].filter(Boolean);
@@ -33,10 +45,11 @@ function aplicaIds(o, opc = {}) {
     o[k] = v;
   }
   if (hay) for (const v of Object.values(MAPA)) if (o[v] && !ids[v]) avisos.push(`${v} solo está en canal-slack.env (respaldo): ponlo en config.local.json`);
+  for (const [k, v] of Object.entries(leeCompartidos(opc.dir, opc.leerCompartidos))) if (!o[k]) o[k] = v;
   return avisos;
 }
 
-module.exports = { leeIds, aplicaIds, MAPA };
+module.exports = { leeIds, leeCompartidos, aplicaIds, MAPA };
 
 if (require.main === module && process.argv[2] === "--sh") {
   const q = (s) => "'" + String(s).replace(/'/g, "'\''") + "'";
@@ -44,4 +57,6 @@ if (require.main === module && process.argv[2] === "--sh") {
   const { ids } = leeIds();
   for (const a of aplicaIds(o)) process.stderr.write("ids-slack: " + a + "\n");
   for (const [k, v] of Object.entries(ids)) process.stdout.write(`export ${k}=${q(v)}\n`);
+  // compartidos (ids-compartidos.json): solo los que aplicaIds ha rellenado y no venían ya del entorno
+  for (const [k, v] of Object.entries(leeCompartidos())) if (!ids[k] && o[k] === v && !process.env[k]) process.stdout.write(`export ${k}=${q(v)}\n`);
 }
