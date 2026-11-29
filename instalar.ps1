@@ -62,7 +62,7 @@ $nV = "Canal IAs - vig$([char]0xED)a"   # sin BOM, PowerShell 5.1 leería mal la
 Register-ScheduledTask -TaskName $nV -Action $aV -Trigger $tV -Settings $sV -Force | Out-Null
 Write-Host "   $nV creada (cada 15 min)"
 # P0 (28/11): vigilante propio de la oficina, cada 5 min, sin Git Bash ni turno: si node cae, la relanza (vigila-oficina.js).
-$aO = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "`"$vbsNode`" `"$(Join-Path $relevo 'herramientasigila-oficina.js')`"" -WorkingDirectory (Join-Path $relevo 'herramientas')
+$aO = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "`"$vbsNode`" `"$(Join-Path $relevo 'herramientas\vigila-oficina.js')`"" -WorkingDirectory (Join-Path $relevo 'herramientas')
 $tO = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Days 3650)
 $sO = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
 Register-ScheduledTask -TaskName 'Canal IAs - vigila oficina' -Action $aO -Trigger $tO -Settings $sO -Force | Out-Null
