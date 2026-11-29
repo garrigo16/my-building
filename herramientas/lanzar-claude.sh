@@ -26,7 +26,7 @@ gitbash() { local p; for p in "$HOME/AppData/Local/Programs/Git/bin/bash.exe" "$
 export CLAUDE_CODE_GIT_BASH_PATH=${CLAUDE_CODE_GIT_BASH_PATH:-$(gitbash)}
 if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
   export CLAUDE_CODE_OAUTH_TOKEN
-elif [ "${CANAL_PRUEBAS:-0}" != 1 ] && ! timeout 30 "$CLI" auth status 2>/dev/null | grep -q '"loggedIn": *true'; then
+elif . "$AQUI/claude-auth.sh" && ! claude_sesion_ok "$CLI"; then   # P0.3: la comprobación compartida con atender-slack.sh
   # v585: CANAL_SIN_AVISO=1 (temas sin dueño del guardián): sin Slack; el código 8 ya lleva la causa a la oficina
   [ "${CANAL_SIN_AVISO:-0}" = 1 ] || bash "$AQUI/avisar-humano.sh" "Hay que abrir un Claude para $CANAL ${SHA:0:10} y el CLI no tiene sesión: falta 'claude.exe auth login'."; exit 8
 fi

@@ -134,6 +134,16 @@ CLAUDE_CODE_OAUTH_TOKEN=$(tr -d '\r' < "$CFG" | sed -n 's/^CLAUDE_CODE_OAUTH_TOK
 gitbash() { local p; for p in "$HOME/AppData/Local/Programs/Git/bin/bash.exe" "$(cygpath -u "${PROGRAMFILES:-C:\\Program Files}")/Git/bin/bash.exe"; do
   [ -f "$p" ] && { cygpath -w "$p"; return; }; done; cygpath -w "$(command -v bash)"; }
 export CLAUDE_CODE_GIT_BASH_PATH=${CLAUDE_CODE_GIT_BASH_PATH:-$(gitbash)}
+# P0.3 (28/11): sin sesión, `claude -p` se quedaba colgado. Ahora se mira antes (la misma comprobación que lanzar-claude.sh) y se
+# falla en segundos con la causa en el hilo y por stderr. Código 8, como lanzar-claude.sh.
+. "$AQUI/claude-auth.sh"
+# CLAUDE_CLI a mano solo lo fijan las pruebas (CLIs de mentira sin `auth status`): ahí no se comprueba salvo CLAUDE_AUTH_COMPROBAR=1.
+if { [ -z "${CLAUDE_CLI:-}" ] || [ "${CLAUDE_AUTH_COMPROBAR:-0}" = 1 ]; } && ! claude_sesion_ok "$CLI"; then
+  echo "$(date -Is) hilo $HILO sin sesión de Claude: no lanzo claude -p" >> "$HOME/.canal-logs/sesiones-slack.log"
+  echo "atender-slack.sh: $CLAUDE_SIN_SESION_MSG" >&2
+  AV=$(mktemp); printf '⚠️ No puedo abrir a Claude: %s' "$CLAUDE_SIN_SESION_MSG" > "$AV"
+  bash "$AQUI/responder-slack.sh" "$CH" "$HILO" "$AV" >/dev/null 2>&1 || true; rm -f "$AV" "$TXTF"; exit 8
+fi
 
 LOGF="$HOME/.canal-logs/slack-$(date +%Y%m%d-%H%M%S).log"
 RESPF="$HOME/.canal-logs/slack-respuesta-$TS.txt"
