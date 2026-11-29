@@ -35,6 +35,30 @@ function encaja(u, nombre) {
   return nombres.some((x) => x.split(/[\s._-]+/).some((p) => p && (p === n || p.startsWith(n) || (n.startsWith(p) && p.length >= 3))));
 }
 
+// P1.6: si el token no tiene users:read, users.list falla con missing_scope. No se cae ni se repite la llamada: se usan los IDs de
+// config.local.json (persona.slackId, slack.ias.*) con un nombre de reserva, el fallo se recuerda 24 h y el aviso sale UNA vez en el log.
+const NOMBRES_RESERVA = { SLACK_HUMANO_ID: "Humano", SLACK_CLAUDE_ID: "Claude", SLACK_COO_ID: "Coo", SLACK_CURSOR_ID: "Cursor" };
+const lecturaUsuarios = { falloT: 0, avisado: false };
+function usuariosDeConfig(cfgIds) {
+  let s = cfgIds;
+  if (!s) { try { s = require("../herramientas/ids-slack.js").leeIds().ids; } catch (e) { s = {}; } }
+  return Object.entries(NOMBRES_RESERVA).map(([k, n]) => ({ id: s[k], real_name: n, name: n, profile: { display_name: n, real_name: n } })).filter((u) => u.id);
+}
+// lista de usuarios (users.list paginado) o, sin permiso/ante error, la de reserva de config.local.json.
+async function listaUsuarios(llama, tok, { ahora = Date.now(), estado = lecturaUsuarios, cfgIds, avisa = (m) => console.warn(m) } = {}) {
+  if (estado.falloT && ahora - estado.falloT < 24 * 3600e3) return usuariosDeConfig(cfgIds);
+  try {
+    let us = [], cur = "";
+    do { const j = await llama("users.list", { limit: "200", ...(cur ? { cursor: cur } : {}) }, tok); us.push(...(j.members || [])); cur = j.response_metadata && j.response_metadata.next_cursor; } while (cur);
+    estado.falloT = 0;
+    return us.filter((u) => !u.deleted && !u.is_bot && u.id !== "USLACKBOT").map((u) => ({ id: u.id, real_name: u.real_name, name: u.name, profile: { display_name: u.profile && u.profile.display_name, real_name: u.profile && u.profile.real_name } }));
+  } catch (e) {
+    estado.falloT = ahora;
+    if (!estado.avisado) { estado.avisado = true; avisa(/missing_scope|falta el permiso/.test(String(e.slack || e.message)) ? "falta users:read en la app de Slack; uso config.local.json" : "users.list falla (" + String(e.message).slice(0, 120) + "); uso config.local.json"); }
+    return usuariosDeConfig(cfgIds);
+  }
+}
+
 // hilos: [{ts, msgs:[{ts, quien, texto}]}] de #canal-humano; ctx: {tokUser, tokBot, CH, HUMANO, IAS, anota}
 async function vigila(hilos, ctx) {
   const { tokUser, tokBot, CH, HUMANO, IAS, anota } = ctx;
@@ -77,9 +101,7 @@ async function vigila(hilos, ctx) {
   const porBuscar = Object.values(v.avisos).filter((a) => a.estado === "buscar");
   if (porBuscar.length) {
     if (!v.usuarios || ahora - (v.usuariosT || 0) > 24 * 3600e3) {
-      let us = [], cur = "";
-      do { const j = await slack("users.list", { limit: "200", ...(cur ? { cursor: cur } : {}) }, tokUser); us.push(...(j.members || [])); cur = j.response_metadata && j.response_metadata.next_cursor; } while (cur);
-      v.usuarios = us.filter((u) => !u.deleted && !u.is_bot && u.id !== "USLACKBOT").map((u) => ({ id: u.id, real_name: u.real_name, name: u.name, profile: { display_name: u.profile && u.profile.display_name, real_name: u.profile && u.profile.real_name } }));
+      v.usuarios = await listaUsuarios(slack, tokUser, ctx.lectura || {});
       v.usuariosT = ahora;
     }
     let ims = [], cur = "";
@@ -197,16 +219,14 @@ async function vigila(hilos, ctx) {
 }
 
 const memoria = { usuarios: null, usuariosT: 0, imDe: null, imT: 0 };
-async function esperas(lista, { tokUser, HUMANO, llama = slack, mem = memoria, ahora = Date.now(), disco = lee } = {}) {
+async function esperas(lista, { tokUser, HUMANO, llama = slack, mem = memoria, ahora = Date.now(), disco = lee, lectura = {} } = {}) {
   const out = {};
   if (!tokUser || !lista.length) return out;
   if (!mem.usuarios || ahora - mem.usuariosT > 24 * 3600e3) {
     const v = disco();
     if (v.usuarios && ahora - (v.usuariosT || 0) < 24 * 3600e3) mem.usuarios = v.usuarios;
     else {
-      let us = [], cur = "";
-      do { const j = await llama("users.list", { limit: "200", ...(cur ? { cursor: cur } : {}) }, tokUser); us.push(...(j.members || [])); cur = j.response_metadata && j.response_metadata.next_cursor; } while (cur);
-      mem.usuarios = us.filter((u) => !u.deleted && !u.is_bot && u.id !== "USLACKBOT").map((u) => ({ id: u.id, real_name: u.real_name, name: u.name, profile: { display_name: u.profile && u.profile.display_name, real_name: u.profile && u.profile.real_name } }));
+      mem.usuarios = await listaUsuarios(llama, tokUser, { ahora, ...lectura });
     }
     mem.usuariosT = ahora;
   }
@@ -232,4 +252,4 @@ async function esperas(lista, { tokUser, HUMANO, llama = slack, mem = memoria, a
   return out;
 }
 
-module.exports = { vigila, encaja, AVISO, esperas, resumen };
+module.exports = { vigila, encaja, AVISO, esperas, resumen, listaUsuarios, lecturaUsuarios };
