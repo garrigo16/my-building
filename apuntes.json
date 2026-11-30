@@ -1,7 +1,7 @@
 {
  "notas": {},
  "recordatorios": [],
- "ver": 16,
+ "ver": 18,
  "ajustes": {
   "cumple": "",
   "aniversario": "",
@@ -36,6 +36,14 @@
    },
    "Codex: me recibes¿?": {
     "t": 1796031226960,
+    "caja": "esperando"
+   },
+   "SI escribo algo comunicaciones lo recibe al momento¿?": {
+    "t": 1796031230549,
+    "caja": "esperando"
+   },
+   "@alguien": {
+    "t": 1796031237290,
     "caja": "esperando"
    }
   },
