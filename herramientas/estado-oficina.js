@@ -73,13 +73,24 @@ function sube({ seco } = {}) {
   if (seco) return `subiría (${EQUIPO}): ${cambian.join(", ") || "solo quién lo tiene"}`;
   const mb = git(["hash-object", "-w", "--stdin"], JSON.stringify({ equipo: EQUIPO, t: Date.now() }));
   filas.push(`100644 blob ${mb}\tmeta.json`);
-  const arbol = git(["mktree"], filas.sort((a, b) => a.split("\t")[1].localeCompare(b.split("\t")[1])).join("\n") + "\n");
-  const commit = git(["commit-tree", arbol, ...(padre ? ["-p", padre] : []), "-m", `estado de la oficina (${EQUIPO}) ${new Date().toISOString()}`]);
-  for (let i = 0; i < 2; i++) {
+  // v702 (30/11: «estado sube: push rechazado» 17 veces): el reintento empujaba el MISMO commit, hecho sobre el padre de antes
+  // del fetch, así que volvía a ser non-fast-forward (el otro equipo sube sus logs a esta rama cada hora, con turno o sin él).
+  // Ahora, tras un rechazo, se trae la rama y el commit se rehace encima del padre nuevo, con las carpetas de ESE padre.
+  const hazCommit = (pa) => {
+    const carpetas = pa ? (quiza(() => git(["ls-tree", pa])) || "").split("\n").filter((l) => /^040000 tree [0-9a-f]+\t/.test(l)) : [];
+    const fs_ = filas.slice();
+    for (const l of carpetas) if (!fs_.some((f) => f.split("\t")[1] === l.split("\t")[1])) fs_.push(l);
+    const arbol = git(["mktree"], fs_.sort((a, b) => a.split("\t")[1].localeCompare(b.split("\t")[1])).join("\n") + "\n");
+    return git(["commit-tree", arbol, ...(pa ? ["-p", pa] : []), "-m", `estado de la oficina (${EQUIPO}) ${new Date().toISOString()}`]);
+  };
+  let pa = padre;
+  for (let i = 0; i < 3; i++) {
+    const commit = hazCommit(pa);
     if (quiza(() => git(["push", "-q", "origin", `${commit}:refs/heads/${RAMA}`])) !== null) { quiza(() => git(["update-ref", REF, commit])); return `subido (${EQUIPO}): ${cambian.join(", ") || "quién lo tiene"}`; }
-    traer();   // otro subió entre medias: lo mío va encima (el turno es mío)
+    traer();   // otro subió entre medias: lo mío va encima de lo suyo (el turno es mío)
+    pa = quiza(() => git(["rev-parse", "--verify", "-q", REF])) || pa;
   }
-  throw new Error("no he podido subir el estado (push rechazado dos veces)");
+  throw new Error("no he podido subir el estado (push rechazado tres veces)");
 }
 
 function baja({ seco, forzar } = {}) {
