@@ -18,8 +18,10 @@ function cabecera(b) {
   return o;
 }
 
+// v706 (fase 2): el coordinador puede llamarse de otra forma (config.local.json -> coordinador.nombre); para reconocer vale por «Coo»
+const aCoo = (() => { try { return require("./coordinador.js").aCoo; } catch (e) { return (s) => String(s == null ? "" : s); } })();
 function paraDe(s) {
-  const t = String(s || "").replace(/Cursor\s*\/\s*Coo(rdinador)?/gi, "Coo");
+  const t = aCoo(String(s || "")).replace(/Cursor\s*\/\s*Coo(rdinador)?/gi, "Coo");
   return [...new Set([...t.matchAll(/\b(Claude|Cursor|Coo|Grok|Criba|Codex|Humano|JJ|todos)\b/gi)].map((m) => {
     const n = m[1].toLowerCase(); return n === "jj" ? "Humano" : n === "todos" ? "todos" : n[0].toUpperCase() + n.slice(1);
   }))];
@@ -113,7 +115,7 @@ function parse(b) {
   const primera = b.replace(/^<!--.*?-->\n?/, "").split("\n").find((l) => l.trim()) || "";
   const tit = titClave || (/^#\s+\S/.test(primera) ? primera.replace(/^#\s+/, "").trim() : "");
   const AUTOR = /^(?:\[?\s*(?:\d+\s*·\s*)?)(Claude|Cursor|Coo|Codex|Grok|Criba)\b/i, BIEN = ["Claude", "Cursor", "Coo", "Codex", "Grok", "Criba"];
-  const aut = (tit.match(AUTOR) || [])[1] || (String(c.id || "").trim().match(AUTOR) || [])[1] || "";
+  const aut = (aCoo(tit).match(AUTOR) || [])[1] || (aCoo(String(c.id || "").trim()).match(AUTOR) || [])[1] || "";
   const de = aut ? BIEN.find((x) => x.toLowerCase() === aut.toLowerCase()) : "";
   const cuerpo = b.replace(/^<!--.*?-->\n?/, "").trim();
   const x = { cab: c._, para: paraDe(c.para), id: (c.id || "").trim(), accion: (c.accion || "").trim(), respondeA: c["responde-a"] || "",
@@ -122,7 +124,7 @@ function parse(b) {
   x.tag = x.etiquetas[0] || "";
   // v582 (23/11, «Entre IAs»: «Claude espera a Cursor · CL-043» 95 min, contestado por «Coo -676 · Cursor/Coo»): un bloque de Coo
   // firmado «Cursor/Coo» en el título hace el cruce que se pidió a Cursor; también cuenta como respuesta de Cursor
-  x.tambien = de === "Coo" && /\bCursor\s*\/\s*Coo\b(?!rdinador)/i.test(tit) ? ["Cursor"] : [];
+  x.tambien = de === "Coo" && /\bCursor\s*\/\s*Coo\b(?!rdinador)/i.test(aCoo(tit)) ? ["Cursor"] : [];
   // v582: el hilo de Slack que copia un bloque «[SLACK→CANAL]» («Hilo de Slack: https://…/p1795427460506759»)
   x.slackHilo = (cuerpo.slice(0, 400).match(/Hilo de Slack:\s*<?(https?:\/\/\S+?\/p\d+)/i) || [])[1] || "";
   x.clave = (x.id ? "id:" + x.id + "|" : "") + "tit:" + titClave.slice(0, 120);

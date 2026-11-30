@@ -36,6 +36,13 @@ function aCoo(t, o) {
   if (n === INTERNO) return s;
   return s.replace(new RegExp(`(^|[^\\p{L}\\d])${esc(n)}(?![\\p{L}\\d])`, "giu"), `$1${INTERNO}`);
 }
+// v706 (fase 2): al revés, para ENSEÑAR (sala, «Te toca», Slack): «Coo» como palabra suelta pasa a ser el nombre configurado.
+// No toca «Coordinador», «coo-…» ni ids; sin nombre configurado devuelve el texto tal cual.
+function visible(t, o) {
+  const n = nombre(o), s = String(t == null ? "" : t);
+  if (n === INTERNO) return s;
+  return s.replace(/(^|[^\p{L}\d_\-\/.])Coo(?![\p{L}\d_\-])/gu, (m, a) => a + n);
+}
 const reset = () => { cache = { k: null, t: 0, n: INTERNO }; };
 
-module.exports = { nombre, nombres, alt, aCoo, reset, INTERNO };
+module.exports = { nombre, nombres, alt, aCoo, visible, reset, INTERNO };

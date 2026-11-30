@@ -59,7 +59,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     const env0 = { ...process.env, HOME, CANAL_LOGS: LOGS, CANAL_PRUEBAS: "1", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0", GIT_AUTHOR_NAME: "p", GIT_AUTHOR_EMAIL: "p@localhost", GIT_COMMITTER_NAME: "p", GIT_COMMITTER_EMAIL: "p@localhost" };
     const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, ...a], { encoding: "utf8", env: env0, stdio: ["ignore", "pipe", "ignore"] }).trim();
     fs.mkdirSync(H, { recursive: true }); fs.mkdirSync(LOGS, { recursive: true });
-    for (const f of ["vigia-canal-timbre.sh", "canal-pendientes.js", "canal-bloques.js", "tapar-secretos.js", "humano-activo.js"]) if (fs.existsSync(path.join(HERR, f))) fs.copyFileSync(path.join(HERR, f), path.join(H, f));
+    for (const f of ["vigia-canal-timbre.sh", "canal-pendientes.js", "canal-bloques.js", "coordinador.js", "tapar-secretos.js", "humano-activo.js"]) if (fs.existsSync(path.join(HERR, f))) fs.copyFileSync(path.join(HERR, f), path.join(H, f));
     const LL = path.join(T, "llamadas.txt"), llamadas = () => (fs.existsSync(LL) ? fs.readFileSync(LL, "utf8") : "").split(/\r?\n/).filter((l) => /^(lanzar|timbre|avisar)/.test(l));
     for (const f of ["timbre.sh", "lanzar-claude.sh", "lanzar-cursor.sh", "avisar-coo.sh", "avisar-humano.sh"]) fs.writeFileSync(path.join(H, f), `#!/usr/bin/env bash\necho "${f} [$1]" >> '${LL.replace(/\\/g, "/")}'\nexit 0\n`);
     fs.writeFileSync(path.join(H, "vigila-oficina.js"), "process.exit(0);\n");

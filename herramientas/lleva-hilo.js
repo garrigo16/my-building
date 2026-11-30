@@ -8,18 +8,20 @@
 "use strict";
 const IAS = ["Claude", "Cursor", "Coo", "Charla", "Gus"];
 const DESPIERTA = ["Claude", "Cursor"];   // a quién despierta P1 (los demás: su propio camino o ninguno)
+// v706 (fase 2): el coordinador puede llamarse de otra forma (config.local.json -> coordinador.nombre); para reconocer vale por «Coo»
+const aCoo = (() => { try { return require("./coordinador.js").aCoo; } catch (e) { return (s) => String(s == null ? "" : s); } })();
 
 // ¿nombra Humano a alguna IA? (por su nombre o con una mención a su usuario de Slack). Entonces no es P1: va a la nombrada.
 const NOMBRE = /(^|[^\p{L}\d])@?(claude|cursor|coo|grok|charla|gus)(?![\p{L}\d])/iu;
 function nombraIA(texto, idsIA) {
   const t = String(texto || "").replace(/[*_]*Enviado usando[*_]*\s*<@U[A-Z0-9]+>/gi, "");
-  if (NOMBRE.test(t.replace(/<@[A-Z0-9]+>/g, " "))) return true;
+  if (NOMBRE.test(aCoo(t).replace(/<@[A-Z0-9]+>/g, " "))) return true;
   return (idsIA || []).some((id) => id && t.includes(`<@${id}>`));
 }
 
 // «[lo hace: Claude — …]», «[lo hace: Cursor y Claude — …]» → ["Claude"], ["Cursor", "Claude"]; sin etiqueta → null
 function haceDe(texto) {
-  const ms = [...String(texto || "").matchAll(/\[\s*lo hace\s*:?\s*[*_]*([^\]—–\-:]{1,80})/gi)];
+  const ms = [...aCoo(String(texto || "")).matchAll(/\[\s*lo hace\s*:?\s*[*_]*([^\]—–\-:]{1,80})/gi)];
   if (!ms.length) return null;
   const q = ms[ms.length - 1][1];
   return IAS.filter((ia) => new RegExp(`(^|[^\\p{L}])${ia}(?![\\p{L}])`, "iu").test(q));

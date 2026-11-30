@@ -14,7 +14,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   const montar = () => {
     const D = fs.mkdtempSync(path.join(os.tmpdir(), "lect-ent-")), H = path.join(D, "herr"), HOME = path.join(D, "home");
     for (const d of [H, path.join(HOME, ".canal-logs"), path.join(HOME, ".config"), path.join(D, "repo")]) fs.mkdirSync(d, { recursive: true });
-    for (const f of ["atender-slack.sh", "formato-para-humano.txt", "regla-ok.js", "guardia-sf.js", "solo-lectura.js", "conjunta.js"]) if (fs.existsSync(path.join(HERR, f))) fs.copyFileSync(path.join(HERR, f), path.join(H, f));
+    for (const f of ["atender-slack.sh", "formato-para-humano.txt", "regla-ok.js", "guardia-sf.js", "solo-lectura.js", "conjunta.js", "coordinador.js"]) if (fs.existsSync(path.join(HERR, f))) fs.copyFileSync(path.join(HERR, f), path.join(H, f));
     fs.writeFileSync(path.join(H, "responder-slack.sh"), '#!/usr/bin/env bash\n[ "$1" = "--reaccion" ] && exit 0\ncat "$3" >> "$HOME/slack.txt"\nprintf "\\n" >> "$HOME/slack.txt"\n');
     fs.writeFileSync(path.join(H, "freno.sh"), "#!/usr/bin/env bash\nexit 0\n");
     // (publicar-canal.sh falso: apunta el bloque y la nota que le llegan)

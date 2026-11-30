@@ -28,10 +28,12 @@ function activa(hilo, ia, o) {
 // respuesta conjunta hacia las HH:MM» ya no depende de la routine de Coo: avisar-coo.sh llama a Coo UNA vez por hilo y lanza esto, que
 // a los N s (COO_ESPERA_LINEA, 90) mira el hilo y, si nadie ha puesto la línea y Coo no ha dado aún la respuesta, la pone la oficina. Una vez por
 // hilo (se apunta en conjunta.json); si Coo ya la puso o ya contestó, no sale otra.
+// v706 (fase 2): la línea sale con el nombre configurado del coordinador («Coo» sin config)
+const visible = (() => { try { return require("./coordinador.js").visible; } catch (e) { return (t) => String(t == null ? "" : t); } })();
 const RE_LINEA = /respuesta conjunta hacia las \d{1,2}:\d{2}/i;
 const textoLinea = (v) => { const l = (v && v.ias) || [], ias = l.length > 1 ? l.slice(0, -1).join(", ") + " y " + l[l.length - 1] : (l[0] || "Claude y Cursor");
   // v661 (PRJB-1483 19:20: «Humano: Claude y Cursor están en ello…» con su nombre, y no lo escribió él): sale con el prefijo de la oficina
-  return `🤖 Oficina: ${ias} ${/ y /.test(ias) ? "están" : "está"} en ello, respuesta conjunta hacia las ${(v && v.hora) || "HH:MM"} [lo hace: Coo — juntar la respuesta]`; };
+  return visible(`🤖 Oficina: ${ias} ${/ y /.test(ias) ? "están" : "está"} en ello, respuesta conjunta hacia las ${(v && v.hora) || "HH:MM"} [lo hace: Coo — juntar la respuesta]`); };
 // Coo escribe con su bot (SLACK_COO_ID) o con la cuenta de Humano a través de una app que no es la de la oficina («Enviado usando Cursor»)
 const esDeCoo = (m, ids) => m.user === ids.coo || require("./ids-slack.js").esCooBot(m, { COO_BOT_ID: ids.cooBot, COO_APP_ID: ids.cooApp }) || (m.user === ids.humano && !!m.app_id && m.app_id !== ids.appOfi);
 function apuntaLinea(hilo, o) {

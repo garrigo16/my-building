@@ -13,7 +13,7 @@ function monta(orden, cuelgan) {
   const env = { ...base, HOME, USERPROFILE: HOME, CANAL_LOGS: LOGS, CANAL_PRUEBAS: "1", VIGIA_TOPES_ESCALA: String(ESCALA), GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0",
     GIT_AUTHOR_NAME: "prueba", GIT_AUTHOR_EMAIL: "prueba@localhost", GIT_COMMITTER_NAME: "prueba", GIT_COMMITTER_EMAIL: "prueba@localhost" };
   const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, ...a], { encoding: "utf8", env, stdio: ["ignore", "pipe", "ignore"] }).trim();
-  for (const f of ["vigia-canal-timbre.sh", "canal-pendientes.js", "canal-bloques.js", "tapar-secretos.js"]) fs.copyFileSync(path.join(HERR, f), path.join(H, f));
+  for (const f of ["vigia-canal-timbre.sh", "canal-pendientes.js", "canal-bloques.js", "coordinador.js", "tapar-secretos.js"]) fs.copyFileSync(path.join(HERR, f), path.join(H, f));
   const u = (p) => p.replace(/\\/g, "/"), LL = path.join(T, "llamadas.txt"), HU = path.join(T, "huerfano.txt");
   for (const [f, ia] of [["timbre.sh", "timbre"], ["lanzar-claude.sh", "Claude"], ["lanzar-cursor.sh", "Cursor"], ["avisar-coo.sh", "Coo"], ["avisar-humano.sh", "humano"]])
     fs.writeFileSync(path.join(H, f), `#!/usr/bin/env bash\necho ${ia} >> '${u(LL)}'\nif [ -f '${u(path.join(T, "cuelga-" + ia))}' ]; then sleep ${Math.ceil(TOPE_CURSOR_S) + 4}; echo ${ia} >> '${u(HU)}'; fi\nexit 0\n`);

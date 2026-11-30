@@ -21,6 +21,8 @@ const txt = (m) => String((m && m.texto) || "");
 // v705: el coordinador puede llamarse de otra forma (config.local.json → coordinador.nombre); para RECONOCER, su nombre vale por «Coo»
 const aCoo = (() => { try { return require("./coordinador.js").aCoo; } catch (e) { return (s) => String(s == null ? "" : s); } })();
 const rtxt = (m) => aCoo(txt(m));
+// v706 (fase 2): para enseñar, «Coo» con el nombre configurado
+const vis = (() => { try { return require("./coordinador.js").visible; } catch (e) { return (s) => String(s == null ? "" : s); } })();
 // ¿lo publicó la oficina sola? Con el prefijo (v661), o la línea de la respuesta conjunta, o con la cuenta de Humano desde la app de la
 // oficina hablando de «Humano» en tercera persona (el «resuelto: … la mergeó Humano» del cierre del 26/11 18:47 no lo escribió él).
 function esDeOficina(m) {
@@ -113,7 +115,7 @@ function esperaPermiso(h, ahora = Date.now(), plazo = PLAZO_PERMISO, cooEnGrok =
   const av = h && h.cooAvisado, t = +(av && av.t) || 0;
   if (!t || ahora - t <= plazo || ahora - t > PERMISO_MAX) return null;
   if (((h && h.msgs) || []).some((m) => m.quien === "Coo" && !esDeOficina(m) && tDe(m) > t - 5e3)) return null;   // ya contestó
-  return { ia: "Coo", t, texto: cooEnGrok ? TEXTO_PERMISO_GROK : TEXTO_PERMISO, grok: !!cooEnGrok };
+  return { ia: "Coo", t, texto: vis(cooEnGrok ? TEXTO_PERMISO_GROK : TEXTO_PERMISO), grok: !!cooEnGrok };
 }
 // v703 (BDIN-417, 30/11 17:03: «Te toca» pedía OK al criterio Shop y al rebase con la conjunta prometida «hacia las 16:56» sin
 // llegar; el [lo hace: Claude y Cursor] de Coo lo pisaba su propio [lo hace: Coo] y lo cerraba su petición de OK). Comprobación pendiente:
