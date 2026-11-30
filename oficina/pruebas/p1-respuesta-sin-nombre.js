@@ -21,7 +21,7 @@ module.exports = async ({ prueba, igual, C, T, setAhora }) => {
     const llamadas = path.join(TMP, "llamadas.txt").replace(/\\/g, "/");
     for (const s of ["atender-slack.sh", "atender-cursor-slack.sh", "atender-grok.sh", "avisar-coo.sh"])
       fs.writeFileSync(path.join(H, s), `#!/usr/bin/env bash\nq=""; [ -f "\${1:-}" ] && q=$(node -e 'try{const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.stdout.write(j.quien+":"+j.ts)}catch(e){}' "$1")\n[ -f "\${1:-}" ] && rm -f "$1"\necho "${s} \${q:-$*}" >> '${llamadas}'\n`);
-    fs.writeFileSync(path.join(HOME, ".config", "canal-slack.env"), `SLACK_APP_TOKEN=xapp-prueba\nSLACK_BOT_TOKEN=xoxb-prueba\nSLACK_HUMANO_ID=${JJ}\nSLACK_CLAUDE_ID=${YO}\nSLACK_COO_ID=${COO}\nSLACK_CURSOR_ID=${CURSOR}\n`);
+    fs.writeFileSync(path.join(HOME, ".config", "canal-slack.env"), `SLACK_APP_TOKEN=xapp-prueba\nSLACK_CANAL_ID=C0PRUEBA\nSLACK_BOT_TOKEN=xoxb-prueba\nSLACK_HUMANO_ID=${JJ}\nSLACK_CLAUDE_ID=${YO}\nSLACK_COO_ID=${COO}\nSLACK_CURSOR_ID=${CURSOR}\n`);
     // Slack falso: los hilos (para conversations.replies) y el WebSocket de Socket Mode
     const hilos = new Map(), socks = [];
     const srv = http.createServer((q, r) => {

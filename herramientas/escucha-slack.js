@@ -121,6 +121,12 @@ async function conectar() {
     if (env.type !== "events_api") return;
     const e = env.payload && env.payload.event;
     if (!e) return;
+    // v690 (feedback de Miquel, punto 2): solo se atiende el canal de las IAs (SLACK_CANAL_ID; sin él, slack.canalId de config.js) y, si
+    // está configurado, el canal de pruebas (CANAL_PRUEBAS_ID). Un mensaje en otro canal o en un DM no despierta a nadie ni cuenta
+    // como «persona activa»: la app está en más canales (avisos, pruebas) y nada de ahí debe poder lanzar una IA. No hay DMs
+    // atendidos a propósito (la respuesta privada sale de la oficina, no de aquí).
+    const canalesOk = [c.SLACK_CANAL_ID || (() => { try { return require("./config.js").config().slack.canalId; } catch (err) { return ""; } })(), c.CANAL_PRUEBAS_ID].filter(Boolean);
+    if (!canalesOk.includes(e.channel)) { if (e.type === "message" || e.type === "app_mention") log(`evento ${e.type} de ${e.user || e.bot_id} en ${e.channel || "?"}: no es el canal de las IAs, lo ignoro`); return; }
     const YO = c.SLACK_CLAUDE_ID || "UCLAUDE0001";
     const COO = c.SLACK_COO_ID || "UCOO0000001", CURSOR = c.SLACK_CURSOR_ID || "UCURSOR0001";
     const IAS = { [COO]: "Coo", [CURSOR]: "Cursor" };
