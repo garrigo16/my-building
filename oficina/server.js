@@ -2995,7 +2995,9 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       && !(h.git || []).some((b) => b.t > tE && String(b.de || "").startsWith(x.ia)));   // (contestar en el canal git también cuenta)
     if (!pend.length) continue;
     h.encargo = { ias: pend.map((x) => x.ia), por: h.msgs[iE].quien, t: tE };
-    h.caja = "trabajando"; h.cajaPor = `${pend.map((x) => `${x.ia}${x.que ? ` (${x.que})` : ""}`).join(" y ")} · encargado ${hhmm(tE)} por ${h.msgs[iE].quien}`;
+    const txtE = `${pend.map((x) => `${x.ia}${x.que ? ` (${x.que})` : ""}`).join(" y ")} · encargado ${hhmm(tE)} por ${h.msgs[iE].quien}`;
+    // (v684d: si ya estaba en «Trabajando», su aviso de despertar va delante y el encargo detrás: sigue diciendo «… despierto a X»)
+    if (h.caja === "trabajando" && h.cajaPor) h.cajaPor = `${h.cajaPor} · ${txtE}`; else { h.caja = "trabajando"; h.cajaPor = txtE; }
   }
   // lo que la persona dio por resuelto y sin nada escrito después es un tema CERRADO también en el servidor: sin caja viva, sin
   // pregunta, sin despertar ni relanzar a nadie. Si alguien escribe después, marcaJ ya no lo da por resuelto y vuelve solo.

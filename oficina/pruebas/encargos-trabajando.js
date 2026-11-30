@@ -42,6 +42,13 @@ module.exports = async ({ prueba, igual, casa, C, T, setAhora }) => {
     igual(ver([R, J, E], "10:45").encargo, undefined, "sin encargo vivo");
   });
 
+  await prueba("v684d: si la sala ya estaba en «Trabajando» por el aviso de despertar, ese aviso va delante y el encargo detrás", () => {
+    const h = ver([R, J, E], "09:42");
+    igual(h.caja, "trabajando", "caja");
+    casa(h.cajaPor, /^Coo escribió a las 09:39; si en 10 min no se mueve nadie, despierto a Claude · /, "aviso de despertar delante");
+    casa(h.cajaPor, /Claude \(búsqueda y lectura SSO de prueba\).*Cursor \(búsqueda independiente\).*encargado 09:39 por Coo$/, "encargo detrás");
+  });
+
   await prueba("v682: un «te toca» a la persona no se convierte en «Trabajando»", () => {
     const P = m("09:40:00", "Coo", "Coo: ¿lo mando así? [te toca: ¿OK a enviar a Ana?]");
     igual(ver([R, J, P], "09:45").caja, "toca", "caja");
