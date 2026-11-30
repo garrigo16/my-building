@@ -29,6 +29,12 @@ module.exports = async ({ prueba, igual, casa, C, T, setAhora }) => {
     igual(a.deTi.filter((d) => d.hilo === R.ts).length, 0, "ni tarjeta en «Te toca»");
   });
 
+  await prueba("v682b: el reparto de dueños (DUENOS.fijaDuenos) no devuelve a «Esperando» una sala con latido vivo", () => {
+    const a = ver([tema, lat([RL, linea("10:35:00", "análisis del plan B")])]);
+    S.DUENOS.fijaDuenos(a, { ahora: T("10:40"), guardianActivo: true, despertados: {}, humanoActivo: true, juanjoActivo: true });
+    igual(de(a).caja, "trabajando", "caja tras fijaDuenos");
+  });
+
   await prueba("v681: el hilo de latidos no es un tema", () => {
     igual(ver([tema, lat([RL, linea("10:35:00", "x")])]).hilos.some((h) => h.ts === RL.ts), false, "fuera de la lista");
   });

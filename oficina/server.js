@@ -1358,12 +1358,12 @@ function fijaDuenos(a, ctx) {
       const x = (a.deTi = a.deTi || []).find((y) => y.hilo === h.ts);
       if (x) Object.assign(x, { texto: d.causa, teToca: d.causa, opciones: [], pideOk: null, permisoCoo: true });
       else a.deTi.push({ tipo: "hilo", hilo: h.ts, titulo: h.titulo, quien: "Coo", texto: d.causa, teToca: d.causa, url: h.url, t: d.permiso.t, cruzado: h.cruzado || [], opciones: [], pideOk: null, permisoCoo: true });
-    } else if (d.tipo === "humano" && h.estado !== "humano") {
+    } else if (d.tipo === "humano" && h.estado !== "humano" && !h.latido && !h.encargo) {   // v682b: ni con latido o encargo vivo
       h.caja = "toca"; h.cajaPor = d.causa;
       h.teToca = d.causa;   // v618: qué se te pide, en una frase
       if (!(a.deTi || []).some((x) => x.hilo === h.ts)) (a.deTi = a.deTi || []).push({ tipo: "hilo", hilo: h.ts, titulo: h.titulo, quien: (h.ult && h.ult.quien) || "", texto: d.causa, teToca: d.causa, url: h.url, t: h.desde, cruzado: h.cruzado || [], opciones: [], pideOk: null, sinDueno: true });
     } else if (d.restringido) { h.caja = "trabajando"; h.cajaPor = d.texto; }
-    else if ((d.tipo === "ia" || d.tipo === "otro") && d.texto && !h.delegado) {
+    else if ((d.tipo === "ia" || d.tipo === "otro") && d.texto && !h.delegado && !h.latido && !h.encargo) {   // v682b: un latido o un encargo vivo sigue en «Trabajando»
       if (h.caja === "cerrado" || (h.caja === "trabajando" && !d.senal && !d.enCurso) || h.caja === "esperando") { h.caja = "esperando"; h.cajaPor = d.texto; }
     }
     if (d.pendiente) lista.push({ clave: claveDe(h), ts: h.ts, titulo: String(h.titulo || "").slice(0, 200), motivo: String(h.motivo || "").slice(0, 300),
@@ -2950,7 +2950,8 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       const x = IAS_E.includes(mm.quien) ? etiquetaDe(mm) : null; if (x && (x.toca || x.hecho)) break; if (x && x.hace) { iE = i; e = x; break; } }
     if (!e) continue;
     const tE = h.msgs[iE].t || tsMs(h.msgs[iE].ts); if (!tE || ahora - tE > 60 * MIN) continue;   // (los mensajes de h.msgs traen t, no ts)
-    const pend = (e.hace.encargos || [{ ia: e.hace.ia, que: e.hace.que }]).filter((x) => x.ia !== h.msgs[iE].quien && !h.msgs.slice(iE + 1).some((mm) => mm.quien === x.ia));
+    const pend = (e.hace.encargos || [{ ia: e.hace.ia, que: e.hace.que }]).filter((x) => x.ia !== h.msgs[iE].quien && !h.msgs.slice(iE + 1).some((mm) => mm.quien === x.ia)
+      && !(h.git || []).some((b) => b.t > tE && String(b.de || "").startsWith(x.ia)));   // (contestar en el canal git también cuenta)
     if (!pend.length) continue;
     h.encargo = { ias: pend.map((x) => x.ia), por: h.msgs[iE].quien, t: tE };
     h.caja = "trabajando"; h.cajaPor = `${pend.map((x) => `${x.ia}${x.que ? ` (${x.que})` : ""}`).join(" y ")} · encargado ${hhmm(tE)} por ${h.msgs[iE].quien}`;
