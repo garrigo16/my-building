@@ -1435,9 +1435,20 @@ function fijaDuenos(a, ctx) {
     if (d.pendiente) lista.push({ clave: claveDe(h), ts: h.ts, titulo: String(h.titulo || "").slice(0, 200), motivo: String(h.motivo || "").slice(0, 300),
       ultimo: String((h.ult && h.ult.texto) || "").slice(0, 500), de: (h.ult && h.ult.quien) || "", ids: (h.git || []).map((b) => b.id).filter(Boolean), ...(tocaEntorno(h) ? { entorno: true } : {}) });
   }
+  // v703 (30/11 17:03): un OK con botones no sale con una comprobación (conjunta prometida o [lo hace: Claude/Cursor]) sin llegar;
+  // antes de la hora, el hilo espera a la IA; pasada la hora, «⚠ comprobación sin llegar» sin botones
+  for (const x of a.deTi || []) {
+    const h = x.tipo === "hilo" && (a.hilos || []).find((y) => y.ts === x.hilo);
+    if (!h || !(x.pideOk || (x.opciones && x.opciones.length)) || x.permisoCoo) continue;
+    const c = ENC.comprobacionPendiente(h, { ahora: ctx.ahora, conj: ctx.conj || {} }); if (!c) continue;
+    const falta = c.falta.join(" y "), tema = String(h.titulo || "").slice(0, 80);
+    if (c.vencida) { const q = `⚠ comprobación sin llegar en «${tema}»: falta ${falta}`; Object.assign(x, { texto: q, teToca: q, opciones: [], pideOk: null, comprobacion: c }); h.teToca = h.cajaPor = q; h.comprobacion = c; }
+    else { x.fuera = true; h.estadoReal = h.estado; h.estado = "espera_ia"; h.caja = "esperando"; h.cajaPor = h.motivo = `Esperando la comprobación de ${falta}`; h.comprobacion = c; }
+  }
+  if (a.deTi) a.deTi = a.deTi.filter((x) => !x.fuera);
   // v661: lo que no es de Humano sale de «Te toca» aunque lo metiera analizar() (estado «humano»)
   const noTuyo = new Set((a.hilos || []).filter((h) => h.dueno && h.dueno.tipo !== "humano" && h.dueno.tipo !== "cerrado" && (h.dueno.encargo || /^Fuera de/.test(h.dueno.etiqueta || ""))).map((h) => h.ts));
-  if (noTuyo.size && a.deTi) a.deTi = a.deTi.filter((x) => !(x.tipo === "hilo" && noTuyo.has(x.hilo)));
+  if (noTuyo.size && a.deTi) a.deTi = a.deTi.filter((x) => x.comprobacion || !(x.tipo === "hilo" && noTuyo.has(x.hilo)));   // v703: el «⚠ comprobación sin llegar» sobrevive al encargo abierto
   return lista;
 }
 
@@ -1495,7 +1506,7 @@ function publica(a, { logs, ahora = Date.now(), lee = leeJson, escribe = escribe
   // v687: solo el equipo con el turno despierta a Coo (el que no tiene el turno lo despertaba también)
   let mio = true; try { mio = conTurno(); } catch (e) {}   // (conTurno se define más abajo: antes de existir, como siempre)
   let sinRespuesta = {}; if (mio) try { sinRespuesta = vigilaEncargosCoo(pre, { logs, ahora, lee, escribe, despierta }); } catch (e) {}
-  const temas = fijaDuenos(a, { ahora, guardianActivo, despertados, humanoActivo, fuera, sinRespuesta, cooEnGrok: !grokApagado(true) });   // v677
+  const temas = fijaDuenos(a, { ahora, guardianActivo, despertados, humanoActivo, fuera, sinRespuesta, cooEnGrok: !grokApagado(true), conj: lee(path.join(logs, "conjunta.json")) || {} });   // v703: conj   // v677
   try { avisaPermisos(a, { logs, lee, escribe, avisa }); } catch (e) {}
   // v591: lo que lleva un coordinador (también lo pasado solo), para que el guardián no despierte a ninguna IA ahí
   const dels = (a.hilos || []).filter((h) => h.delegado), delegados = dels.map((h) => h.ts), delegadosIds = dels.flatMap((h) => (h.git || []).map((b) => b.id).filter(Boolean));

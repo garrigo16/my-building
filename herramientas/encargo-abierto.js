@@ -112,5 +112,38 @@ function esperaPermiso(h, ahora = Date.now(), plazo = PLAZO_PERMISO, cooEnGrok =
   if (((h && h.msgs) || []).some((m) => m.quien === "Coo" && !esDeOficina(m) && tDe(m) > t - 5e3)) return null;   // ya contestó
   return { ia: "Coo", t, texto: cooEnGrok ? TEXTO_PERMISO_GROK : TEXTO_PERMISO, grok: !!cooEnGrok };
 }
+// v703 (BDIN-417, 30/11 17:03: «Te toca» pedía OK al criterio Shop y al rebase con la conjunta prometida «hacia las 16:56» sin
+// llegar; el [lo hace: Claude y Cursor] de Coo lo pisaba su propio [lo hace: Coo] y lo cerraba su petición de OK). Comprobación pendiente:
+// conjunta prometida (conjunta.json o la línea «respuesta conjunta hacia las HH:MM») sin respuesta conjunta dada y con alguna parte sin
+// llegar (bloque git o mensaje de esa IA tras t0), o un [lo hace: Claude/Cursor] de otro sin respuesta (no acuse) de esa IA. Pura.
+// { falta: [ias], hora: ms, vencida } o null. vencida = pasados AVISO_COMPROBACION (10 min) de la hora prometida (o de t0 + 20 min sin
+// hora): así lo pidió el jefe; antes de eso el OK sigue sin botones (el hilo espera a la IA).
+const AVISO_COMPROBACION = 10 * MIN;
+const HORA_CONJUNTA = 20 * MIN;   // (de v689: sin hora prometida, t0 + 20 min)
+const RE_CONJUNTA_DADA = /respuesta conjunta(?! hacia las)|lo junta claude/i;   // (de v689)
+const horaEn = (t0, hhmm) => {
+  const x = /(\d{1,2}):(\d{2})/.exec(String(hhmm || "")); if (!x) return t0 + HORA_CONJUNTA;
+  const [h, mi] = new Date(t0).toLocaleTimeString("en-GB", { timeZone: "Europe/Madrid", hour12: false }).split(":").map(Number);
+  let d = (+x[1] * 60 + +x[2]) - (h * 60 + mi); if (d < -720) d += 1440;
+  return Math.floor(t0 / MIN) * MIN + d * MIN;
+};
+function comprobacionPendiente(h, { ahora = Date.now(), conj = {} } = {}) {
+  const msgs = ((h && h.msgs) || []).slice().sort((a, b) => tDe(a) - tDe(b)), git = (h && h.git) || [];
+  const parte = (ia, t0) => git.some((g) => +g.t > t0 && String(g.de || "").startsWith(ia)) || msgs.some((x) => x.quien === ia && !esDeOficina(x) && tDe(x) > t0 && !esAcuse(x));
+  const falta = new Set(); let hora = 0;
+  const v = conj && h && conj[h.ts], lin = msgs.filter((x) => RE_LINEA.test(txt(x))).pop();
+  const t0 = +(v && v.t) || tDe(lin);
+  if (t0 && !msgs.some((x) => tDe(x) > t0 && !esDeOficina(x) && RE_CONJUNTA_DADA.test(txt(x)))) {
+    const ias = (v && v.ias && v.ias.length) ? v.ias : IAS.filter((x) => x !== "Coo" && new RegExp(`\\b${x}\\b`).test(txt(lin).split(/están en ello/i)[0]));
+    for (const ia of (ias.length ? ias : ["Claude", "Cursor"])) if (!parte(ia, t0)) falta.add(ia);
+    if (falta.size) hora = horaEn(t0, (v && v.hora) || (/hacia las (\d{1,2}:\d{2})/i.exec(txt(lin)) || [])[1]);
+  }
+  for (const m of msgs) for (const ia of ["Claude", "Cursor"]) {
+    if (m.quien === ia || !new RegExp(`\\[\\s*lo hace\\s*:?\\s*[*_]*(?:[^\\]]*\\by\\s+)?${ia}\\b`, "i").test(txt(m))) continue;
+    if (!parte(ia, tDe(m))) { falta.add(ia); hora = hora || tDe(m) + HORA_CONJUNTA; }
+  }
+  if (!falta.size) return null;
+  return { falta: [...falta], hora, vencida: ahora > hora + AVISO_COMPROBACION };
+}
 const conPrefijo = (t) => RE_PREFIJO.test(String(t || "")) ? String(t) : `${PREFIJO_OFICINA} ${t}`;
-module.exports = { encargoAbierto, preguntaSinRespuesta, bloqueaTeToca, vigilaEncargos, esperaPermiso, TEXTO_PERMISO, TEXTO_PERMISO_GROK, PLAZO_PERMISO, esDeOficina, conPrefijo, PREFIJO_OFICINA, RE_PREFIJO, RE_LINEA, PLAZO_ENCARGO };
+module.exports = { encargoAbierto, preguntaSinRespuesta, bloqueaTeToca, comprobacionPendiente, AVISO_COMPROBACION, vigilaEncargos, esperaPermiso, TEXTO_PERMISO, TEXTO_PERMISO_GROK, PLAZO_PERMISO, esDeOficina, conPrefijo, PREFIJO_OFICINA, RE_PREFIJO, RE_LINEA, PLAZO_ENCARGO };
