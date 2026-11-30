@@ -1867,6 +1867,9 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
   const menciones = {};
   // (el timbre, también por su título: cada equipo puede tener apuntado un hilo de timbre distinto en timbre-hilo.txt)
   const esTim = (h) => h.ts === L.timbreHilo || /^(🔔|:bell:)|timbre del canal/i.test(tituloHilo(((h.msgs || [])[0] || {}).texto || ""));
+  // v681: el hilo fijo «🫀 Latidos de las IAs» (herramientas/trabajando.js) no es un tema; sus líneas dicen qué tema trabaja cada IA
+  const TRAB = require(path.join(__dirname, "..", "herramientas", "trabajando.js"));
+  const esLat = (h) => TRAB.esHiloLatidos(h.ts, ((h.msgs || [])[0] || {}).texto || "");
   // (v540: los hilos viejos, de 36 h a 14 días, no se quedan bloques del canal: ni aquí, ni por cita, parecido o proyecto, abajo)
   for (const h of hilosSlack) if (!esTim(h) && !h.viejo) for (const m of h.msgs || []) for (const x of String(m.texto || "").matchAll(/\b[A-Z][A-Z0-9]+-\d+\b/g)) {
     const l = (menciones[x[0]] = menciones[x[0]] || {}); l[h.ts] = Math.max(l[h.ts] || 0, tsMs(m.ts)); }
@@ -1975,7 +1978,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     if (hiloE) { pon(hiloE, "Cursor", e.ini); cursorVivos.push({ hilo: hiloE, agente: e.agente, ini: e.ini, mod: e.mod }); }
   }
   for (const h of hilosSlack) {
-    if (esTim(h)) continue;   // v397: también por título
+    if (esTim(h) || esLat(h)) continue;   // v397: también por título; v681: ni el hilo de latidos
     const raiz = h.msgs[0];
     if (raiz.quien === "Sistema" && h.msgs.length === 1) continue;  // avisos sueltos del sistema
     // v99: si lo que despertó a Coo fue solo un agradecimiento (antes de este arreglo), no cuenta como trabajo
@@ -2923,6 +2926,17 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     h.motivo = d.auto ? `⚙️ Lo lleva ${d.quien} (se lo ha pasado la oficina: ${d.nota}): no te toca a ti desde aquí` : `⚙️ Lo lleva ${d.quien}${d.nota ? ` (${d.nota})` : ""}: no te toca a ti desde aquí`;
     if (d.auto) { h.caja = "esperando"; h.cajaPor = `lo lleva ${d.quien} (se lo ha pasado la oficina: ${d.nota})`; }
     else { h.caja = "trabajando"; h.cajaPor = `lo lleva ${d.quien}`; }
+  }
+  // v681: un latido vivo (menos de 60 min, sin FIN) pone la sala en «Trabajando» con quién y qué, sin despertar ni preguntar a nadie.
+  // Si DESPUÉS del latido una IA pregunta a la persona, gana la pregunta; lo cerrado y lo delegado no se tocan.
+  const latV = TRAB.vivos(hilosSlack.filter(esLat).flatMap((x) => x.msgs || []), ahora, tsMs);
+  for (const h of hilos) {
+    const lv = latV[h.ts]; if (!lv || h.estado === "cerrado" || h.delegado) continue;
+    if (h.estado === "humano" && h.ult && h.ult.t > lv.t) continue;
+    h.latido = { quien: lv.quien, que: lv.que, t: lv.t };
+    h.estado = "pausa"; h.pideOk = null; h.opciones = []; h.despertar = []; h.nadieHace = false; h.llevar = null;
+    h.motivo = `⚙️ ${lv.quien} trabajando: ${lv.que} (latido ${hhmm(lv.t)})`;
+    h.caja = "trabajando"; h.cajaPor = `${lv.quien}: ${lv.que}`;
   }
   // lo que la persona dio por resuelto y sin nada escrito después es un tema CERRADO también en el servidor: sin caja viva, sin
   // pregunta, sin despertar ni relanzar a nadie. Si alguien escribe después, marcaJ ya no lo da por resuelto y vuelve solo.
