@@ -2340,7 +2340,9 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       else if (ahora - desdeP > 45 * MIN) { estado = "parado"; motivo = `⚙️ ${propio.que}: sin movimiento ${vida >= desdeP ? "desde las " + hhmm(vida) : "hoy"} (ni en el hilo ni en el canal git): mete presión a ${propio.ia}`; }
     }
     const decideAqui = (b) => (!!ligados && esDeAqui(b, h.ts)) || (duenosDe.get(b) || new Set()).size === 1;
-    const pideCanal = delTema.filter((b) => b.t > tPide && pideJ(b) && decideAqui(b)).sort((a, b) => a.t - b.t).pop();
+    // v695: si la última etiqueta del hilo es un [hecho] (sin te toca), lo que el canal git pidió ANTES de ese [hecho] ya está resuelto
+    const tHecho = mEtq && etq && etq.hecho && !etq.toca ? tsMs(mEtq.ts) : 0;
+    const pideCanal = delTema.filter((b) => b.t > Math.max(tPide, tHecho) && pideJ(b) && decideAqui(b)).sort((a, b) => a.t - b.t).pop();
     const donde = ultHumanoTemaDonde[temaDeHilo(h)];
     const yaContestado = !pideCanal && donde && donde.ts !== h.ts
       && delTema.filter((b) => b.t > tJx && b.t <= tJTema && pideJ(b) && decideAqui(b)).sort((a, b) => a.t - b.t).pop();
@@ -2372,7 +2374,9 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       motivo = `🛠 En preparación (aún no te toca): ${p.de || "una IA"} hizo ${que}${hecho ? ` (${hhmm(hecho.t)})` : ""}, falta ${p.faltan.join(" y ")}`
         + (tocaP ? `. Luego te tocará: «${tocaP}»` : "") + ` · ${motivo}`;
     }
-    const delTimbre = timbre.filter((x) => x.hilo === h.ts && x.t > tJTema);
+    // v695: lo que el timbre pidió antes del [hecho] del hilo se queda en el hilo, sin tarjeta suelta, pero no lo reabre
+    const timbreAqui = timbre.filter((x) => x.hilo === h.ts && x.t > tJTema), delTimbre = timbreAqui.filter((x) => x.t > tHecho);
+    if (!enMarcha.length && estado !== "frenado") timbreAqui.forEach((y) => { y.unido = true; });
     if (delTimbre.length && !enMarcha.length && estado !== "frenado") {
       const x = delTimbre[delTimbre.length - 1];
       if (estado !== "humano") { estado = "humano"; espera = []; motivo = `📋 en el canal git te piden: «${x.texto.slice(0, 140)}»`; ultTexto = x.texto; ultQuien = (x.bloque && x.bloque.de) || "canal"; ultT = x.t; }
