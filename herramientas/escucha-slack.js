@@ -42,12 +42,11 @@ const retenido = (hilo) => { try { return fs.readFileSync(path.join(LOGS, "reten
 const vistos = new Set();
 const activos = new Map();
 const cursorNativo = new Map();
-const cooPreguntaACursor = new Map();
 const sinAccesoHilo = new Map();  // v643: hilo -> ms de la última vez que un «no tengo acceso» se le pasó a Claude
 setInterval(() => {
   if (vistos.size > 5000) for (const k of vistos) { vistos.delete(k); if (vistos.size <= 4000) break; }
   const viejo = Date.now() - 2 * 3600e3;
-  for (const m of [cursorNativo, cooPreguntaACursor]) for (const [k, t] of m) if (t < viejo) m.delete(k);
+  for (const m of [cursorNativo]) for (const [k, t] of m) if (t < viejo) m.delete(k);
 }, 30 * 60e3).unref();
 
 const EQUIPO = (() => { try { return fs.readFileSync(path.join(HOME, ".config", "oficina-equipo.txt"), "utf8").trim().toLowerCase(); } catch (e) { return ""; } })();
@@ -143,25 +142,6 @@ async function conectar() {
     const meNombra = txtM.includes(`<@${YO}>`);
     const nombraCursor = txtM.includes(`<@${CURSOR}>`);
     const normal = e.type === "message" && (!e.subtype || e.subtype === "thread_broadcast" || e.subtype === "bot_message");
-    const llamaACoo = txt.includes(`<@${COO}>`) || /(^|[\s(])@coo(-coordinador)?\b/i.test(txt);
-    if (false && (e.user === YO || e.user === CURSOR) && normal && llamaACoo
-        && !txt.includes(`<@${c.SLACK_HUMANO_ID}>`) && !vistos.has(`coo:${e.ts}`)) {
-      vistos.add(`coo:${e.ts}`);
-      log(`${IAS[e.user] || "Claude"} menciona a Coo en ${e.channel} (${e.ts}): aviso a Coo por webhook (Humano solo si falla)`);
-      spawn(BASH, [path.join(AQUI, "avisar-coo.sh"), e.channel, e.thread_ts || e.ts, e.user === YO ? "Claude" : "Cursor", e.ts],
-        { detached: true, stdio: "ignore", windowsHide: true }).unref();
-      toqueOficina({ hilo: e.thread_ts || e.ts, ia: "Coo" });   // v506
-    }
-    const esCoo = e.user === COO || (e.user === c.SLACK_HUMANO_ID && e.app_id);
-    if (esCoo && nombraCursor && normal) cooPreguntaACursor.set(hilo, Date.now());
-    if (false && e.user === CURSOR && normal && !llamaACoo && e.thread_ts
-        && Date.now() - (cooPreguntaACursor.get(hilo) || 0) < 30 * 60000 && !vistos.has(`coo:${e.ts}`)) {
-      vistos.add(`coo:${e.ts}`); cooPreguntaACursor.delete(hilo);  // una vez por pregunta de Coo
-      log(`Cursor (app) contesta a Coo en el hilo ${hilo}: aviso a Coo por webhook`);
-      spawn(BASH, [path.join(AQUI, "avisar-coo.sh"), e.channel, hilo, "Cursor", e.ts],
-        { detached: true, stdio: "ignore", windowsHide: true }).unref();
-      toqueOficina({ hilo, ia: "Coo" });   // v506
-    }
     // v643 (reprueba de v638, 26/11 08:31): Humano, a mano en Slack, a Coo y a otra IA a la vez → a Coo le llega la misma orden que desde
     // la oficina (avisar-coo.sh con «varias»: decir YA quién está en ello y la hora de la respuesta conjunta, y luego darla él)
     let varias = null; try { varias = require(path.join(AQUI, "varias-coo.js")).variasParaCoo(e, c, esOkCorto); } catch (x) {}
