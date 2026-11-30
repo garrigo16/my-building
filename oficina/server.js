@@ -976,6 +976,22 @@ const sinTildes = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, ""
 const esRaiz = (m) => (!m.subtype || m.subtype === "bot_message") && (!m.thread_ts || m.thread_ts === m.ts);
 const DIAS_SLACK = 14, VIEJOS_POR_VUELTA = 6;
 let slackViejos = [];
+// v683: latidos de trabajo (herramientas/trabajando.js): los de este equipo en ~/.canal-logs/latidos.json; los del otro, de la rama
+// «latidos» del repo del Edificio, traídos cada 2 min sin bloquear la vuelta
+const TRABAJANDO = require(path.join(__dirname, "..", "herramientas", "trabajando.js"));
+let latidosOtro = [], latidosOtroEnCurso = false;
+async function traeLatidosOtro(raiz = path.join(__dirname, "..")) {
+  if (latidosOtroEnCurso || PRUEBAS) return; latidosOtroEnCurso = true;
+  try {
+    await run("git", ["-C", raiz, "fetch", "-q", "origin", `+refs/heads/${TRABAJANDO.RAMA}:refs/remotes/origin/${TRABAJANDO.RAMA}`], { timeout: 60e3 });
+    const ls = await run("git", ["-C", raiz, "ls-tree", "--name-only", `origin/${TRABAJANDO.RAMA}`], { timeout: 30e3 });
+    const fich = String(ls.out || "").split(/\r?\n/).map((x) => x.trim()).filter((f) => /^latidos--.+\.json$/.test(f) && f !== `latidos--${EQUIPO}.json`);
+    const todo = [];
+    for (const f of fich) { const r = await run("git", ["-C", raiz, "show", `origin/${TRABAJANDO.RAMA}:${f}`], { timeout: 30e3 }); try { const x = JSON.parse(r.out || "[]"); if (Array.isArray(x)) todo.push(...x); } catch (e) {} }
+    latidosOtro = todo;
+  } catch (e) {} finally { latidosOtroEnCurso = false; }
+}
+const leeLatidos = () => [].concat(LECTOR_VUELTA(path.join(LOGS, "latidos.json"), (t) => { try { const x = JSON.parse(t || "[]"); return Array.isArray(x) ? x : []; } catch (e) { return []; } }) || [], latidosOtro);
 async function leerSlack() {
   const ventana = Date.now() / 1000 - VENTANA_H * 3600;
   let cursor = "", todos = [];
@@ -1029,10 +1045,13 @@ async function leerSlack() {
     if (c) c.visto = Date.now();
     vs.push(hiloDe(r, c ? c.msgs : [r]));
   }
-  slackViejos = vs;
+  // v683: el hilo «🫀 Latidos de las IAs» de v681 no sale de aquí: ni sala, ni lista de temas, ni «Te toca», ni línea, ni semana,
+  // ni avisos. Los latidos ya no van por Slack (herramientas/trabajando.js)
+  const noLat = (h) => !TRABAJANDO.esHiloLatidos(h.ts, ((h.msgs || [])[0] || {}).texto || "");
+  slackViejos = vs.filter(noLat);
   // v63: la caché no crece sin límite: fuera lo que no se ha visto en 15 días
   for (const [k, v] of cacheReplies) if (Date.now() - (v.visto || 0) > 15 * 86400e3) cacheReplies.delete(k);
-  return hilos;
+  return hilos.filter(noLat);
 }
 
 // ---------- logs locales ----------
@@ -1102,7 +1121,7 @@ function leerLogs() {
     const m = l.match(/^(\S+) (SI|NO) (hilo|canal) (\S+)\s*(.*)$/); return m ? { t: ms(m[1]), ok: m[2] === "SI", hilo: m[3] === "hilo" ? m[4] : null, canal: m[3] === "canal" ? m[4] : null, info: m[5].slice(0, 160) } : null;
   }).filter((x) => x && ahora - x.t < 24 * 3600e3);
   return { arranquesCursor, frenos: frenos.concat(frenosCoo), avisosCoo, sesionHilo, lanzHilo, colaHilo, nadaHilo, cursorSlack, esperas, ultEsc, lanz, conexion, escLineas: esc,
-    timbreHilo: LECTOR_VUELTA(path.join(LOGS, "timbre-hilo.txt"), (t) => (t == null ? "" : t)).trim(), traspasos, delegados: leeDelegados(), retenidos: canal.leeRetenidos(LOGS), juntados: leeJuntados(), estoyEnEllo: leeEnEllo() };   // v640: timbre-hilo.txt sin bloquear (25/11: 2,5 s)
+    timbreHilo: LECTOR_VUELTA(path.join(LOGS, "timbre-hilo.txt"), (t) => (t == null ? "" : t)).trim(), traspasos, latidos: leeLatidos(), delegados: leeDelegados(), retenidos: canal.leeRetenidos(LOGS), juntados: leeJuntados(), estoyEnEllo: leeEnEllo() };   // v640: timbre-hilo.txt sin bloquear (25/11: 2,5 s)
 }
 const TEXTO_EN_ELLO = "Lo he visto, estoy en ello 👀";
 const EN_ELLO = path.join(LOGS, "estoy-en-ello.json");
@@ -2929,7 +2948,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
   }
   // v681: un latido vivo (menos de 60 min, sin FIN) pone la sala en «Trabajando» con quién y qué, sin despertar ni preguntar a nadie.
   // Si DESPUÉS del latido una IA pregunta a la persona, gana la pregunta; lo cerrado y lo delegado no se tocan.
-  const latV = TRAB.vivos(hilosSlack.filter(esLat).flatMap((x) => x.msgs || []), ahora, tsMs);
+  const latV = TRAB.vivosDe(L.latidos || [], ahora);   // v683: de L.latidos (fichero local + rama «latidos»), ya no de Slack
   for (const h of hilos) {
     const lv = latV[h.ts]; if (!lv || h.estado === "cerrado" || h.delegado) continue;
     if (h.estado === "humano" && h.ult && h.ult.t > lv.t) continue;
@@ -3697,6 +3716,7 @@ function auditaToca({ est = estado, logs = LOGS, log } = {}) {
   const fuera = new Set(fallos.map((x) => x.hilo)); if (est && est.deTi) est.deTi = est.deTi.filter((d) => !(d.tipo === "hilo" && fuera.has(d.hilo)));
   return fallos;
 }
+alAbrir(() => { setTimeout(() => { traeLatidosOtro(); }, 20e3).unref(); setInterval(() => { traeLatidosOtro(); }, 2 * MIN).unref(); });   // v683
 alAbrir(() => { setTimeout(() => { try { auditaToca(); } catch (e) {} }, 60e3).unref(); setInterval(() => { try { auditaToca(); } catch (e) { anota(`auditor de Te toca: ${limpiaErr(e.message)}`); } }, 5 * MIN).unref(); });
 // v186: rotación de logs al minuto de arrancar y cada 24 h (en cualquier equipo: los logs son de cada uno)
 alAbrir(() => { const rota = () => { const r = rotaLogs(); if (r.borrados || r.recortados.length) anota(`logs: ${r.borrados} de lanzamientos viejos fuera${r.recortados.length ? "; recortados " + r.recortados.join(", ") : ""}`); };
