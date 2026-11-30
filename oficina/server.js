@@ -40,6 +40,7 @@ function leeFuente(nombre, leer, bien, mal, tope = 0, o = {}) {
 const llegaTarde = () => { setTimeout(() => { tic(true).catch(() => {}); }, 0); };
 // v159: UN solo lector de los bloques del canal git, el mismo que usa el vigía (herramientas/canal-bloques.js)
 const canal = require(path.join(__dirname, "..", "herramientas", "canal-bloques.js"));
+const COORDV = require(path.join(__dirname, "..", "herramientas", "coordinador.js"));   // v707 (fase 3): nombre visible del coordinador
 const ENC = require(path.join(__dirname, "..", "herramientas", "encargo-abierto.js"));   // v661: encargo abierto / pregunta sin respuesta → nunca «Te toca»
 
 const HOME = os.homedir();
@@ -1474,7 +1475,7 @@ function vigilaEncargosCoo(a, { logs, ahora, lee, escribe, despierta }) {
   const r = ENC.vigilaEncargos((a.hilos || []).filter((h) => h.dueno && h.dueno.encargo), { ahora, mem });
   for (const h of r.despertar) { try { despierta(h); anota(`v661: encargo a Coo sin cerrar en «${String(h.titulo || h.ts).slice(0, 80)}» (${h.ts}): lo vuelvo a despertar una vez`); } catch (e) {} }
   const sinRespuesta = {};
-  for (const h of r.marcar) sinRespuesta[h.ts] = { desde: r.mem[Object.keys(r.mem).find((k) => k.startsWith(h.ts + "|"))].t, texto: "Coo no ha contestado" };
+  for (const h of r.marcar) sinRespuesta[h.ts] = { desde: r.mem[Object.keys(r.mem).find((k) => k.startsWith(h.ts + "|"))].t, texto: COORDV.visible("Coo no ha contestado") };
   if (JSON.stringify(r.mem) !== JSON.stringify(mem)) escribe(f, JSON.stringify(r.mem));
   return sinRespuesta;
 }
@@ -3627,6 +3628,7 @@ async function refrescar() {
       envio: { directo: !!tokenHumano(), k: CLAVE }, turno: { ...turno }, semana, historial, consumo: consumo.dias, gastoSes: gastoSesionesCada(Date.now(), gastoSesiones, gastoSesionesAsync),
       cursorApagado: cursorApagado(undefined, true),   // true = herramientas/cursor-apagado puesto: la oficina no llama a la API de Cursor (sin bloquear)
       cursorCuenta: cursorPersonal() ? "personal" : "team",   // v580: con qué cuenta va Cursor en este equipo
+      coordinador: COORDV.nombre(),   // v707: nombre visible del coordinador para index.html («Coo» por defecto)
       grokApagado: grokApagado(true),   // v580 (v640: sin bloquear): true = herramientas/grok-apagado puesto: lo de Coo y Grok lo hace Claude
       coordinadores: coordinadores(),
       diarioOtro: diarioOtro(),

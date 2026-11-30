@@ -63,4 +63,7 @@ if (require.main === module && process.argv[2] === "--sh") {
   for (const [k, v] of Object.entries(ids)) process.stdout.write(`export ${k}=${q(v)}\n`);
   // compartidos (ids-compartidos.json): solo los que aplicaIds ha rellenado y no venían ya del entorno
   for (const [k, v] of Object.entries(leeCompartidos())) if (!ids[k] && o[k] === v && !process.env[k]) process.stdout.write(`export ${k}=${q(v)}\n`);
+  // v707 (fase 3): el nombre del coordinador para los textos que publican los .sh («Coo» por defecto)
+  let nc = "Coo"; try { nc = require("./coordinador.js").nombre(); } catch (e) {}
+  process.stdout.write(`export COORDINADOR_NOMBRE=${q(nc)}\n`);
 }
