@@ -1,7 +1,7 @@
 {
  "notas": {},
  "recordatorios": [],
- "ver": 9,
+ "ver": 10,
  "ajustes": {
   "cumple": "",
   "aniversario": "",
@@ -22,7 +22,8 @@
   },
   "cerrados": {
    "Revisar continuación SFEI-1294": 1795623185782,
-   "SFEI-1275 · [CORE] Nuevos Permisos Perfiles DT - InspectionDates__c": 1795766923447
+   "SFEI-1275 · [CORE] Nuevos Permisos Perfiles DT - InspectionDates__c": 1795766923447,
+   "@ClaudeRespóndeme porfa": 1796031169181
   },
   "quitados": {},
   "hilosHechos": {},
