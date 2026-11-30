@@ -83,7 +83,7 @@ module.exports = async ({ prueba, igual, casa }) => {
 
   await prueba("v624: «más datos … nada en PROD ni mensajes a Lola sin OK de Humano» desde la oficina, Claude acaba en NADA (Coo da la respuesta): ningún «¿Das el OK?»", () => conMontaje(async (k) => {
     for (const [n, t] of [["con tildes", MAS_DATOS], ["tal cual llegó", ROTO(MAS_DATOS)]]) {
-      const r = lanza(k, comoClaude(t, "1795535229.386889"));
+      const r = lanza(k, comoClaude(t, "1795535229.900002"));
       igual([r.lanzado, r.esc], [true, false], n + ": Claude arranca, sin escritura");
       casa(r.prompt, /UNA SOLA RESPUESTA/, n + ": y se le dice que acabe en NADA (Coo junta la respuesta)");
       igual(AVISO.test(r.slack) ? r.slack.trim() : "", "", n + ": sin aviso de OK");
@@ -94,7 +94,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   }));
 
   await prueba("v624 (caso 24/11): el mismo mensaje por Cursor apagado pasa a Claude como de la oficina: nada de «no se puede comprobar el ID»", () => conMontaje(async (k) => {
-    const c = comoCursor(ROTO(MAS_DATOS), "1795535229.386889");
+    const c = comoCursor(ROTO(MAS_DATOS), "1795535229.900002");
     const r = lanza(k, c, { script: "atender-cursor-slack.sh" });
     igual([r.lanzado, r.esc], [true, false], "pasa a Claude, sin escritura");
     casa(r.prompt, /Encargo para Cursor que te pasa la oficina/, "como encargo desviado");

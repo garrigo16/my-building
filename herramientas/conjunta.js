@@ -1,4 +1,4 @@
-// conjunta.js - v643 (reprueba real de v638, 26/11 13:51, hilo 1795697489.298389): Humano pidió a Coo, Claude y Cursor a la vez una
+// conjunta.js - v643 (reprueba real de v638, 26/11 13:51, hilo 1795697489.900004): Humano pidió a Coo, Claude y Cursor a la vez una
 // respuesta; Coo encargó la lectura a Claude con «[lo hace: Claude — …]» y ese Claude (lanzado «de Coo», encargo de solo lectura, v618)
 // contestó en Slack él mismo: tres respuestas en vez de una. avisar-coo.sh apunta aquí cada «respuesta conjunta» que pide a Coo
 // (hilo, IAs, hora); atender-slack.sh lo mira cuando le despierta una IA en ese hilo: mientras dure (la hora + 5 min), Claude no escribe

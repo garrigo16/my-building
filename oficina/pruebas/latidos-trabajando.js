@@ -47,7 +47,7 @@ module.exports = async ({ prueba, igual, casa, C, T, setAhora }) => {
 
   await prueba("v682b: el reparto de dueños (DUENOS.fijaDuenos) no devuelve a «Esperando» una sala con latido vivo", () => {
     const a = ver([tema], [lat("10:35", "análisis del plan B")]);
-    S.DUENOS.fijaDuenos(a, { ahora: T("10:40"), guardianActivo: true, despertados: {}, humanoActivo: true, juanjoActivo: true });
+    S.DUENOS.fijaDuenos(a, { ahora: T("10:40"), guardianActivo: true, despertados: {}, humanoActivo: true });
     igual(de(a).caja, "trabajando", "caja tras fijaDuenos");
   });
 

@@ -1,8 +1,8 @@
-// deti-encargo.js - v661 (26/11, Humano en PRJB-1483, 1795688198.023679: «¿por qué me toca si no me toca realmente?»). Casos reales de hoy:
+// deti-encargo.js - v661 (26/11, Humano en PRJB-1483, 1795688198.900003: «¿por qué me toca si no me toca realmente?»). Casos reales de hoy:
 //   a) un encargo abierto a Coo o la última pregunta de Humano sin respuesta NUNCA van a «Te toca» (deTi);
 //   b) un encargo a Coo de más de 15 min sin cerrar: se le despierta UNA vez y, si sigue igual, «Coo no ha contestado» para las IAs;
 //   c) nada automático sale con el nombre de Humano: la línea de la respuesta conjunta lleva «🤖 Oficina:» y va con el bot;
-//   auditor de «Te toca»: PRUEBA-relevo (1795715579.633369), el «Cierre del 26/11» de Coo (1795714897.363049) y PRJB-1483.
+//   auditor de «Te toca»: PRUEBA-relevo (1795715579.900010), el «Cierre del 26/11» de Coo (1795714897.900008) y PRJB-1483.
 // Sin Slack, sin red, sin navegador: textos copiados de los hilos y disco en una carpeta temporal.
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os");
@@ -12,7 +12,7 @@ const ENC = require(path.join(HERR, "encargo-abierto.js")), AUD = require(path.j
 const MIN = 60e3, T0 = Date.UTC(2026, 10, 26, 18, 19, 0);   // 19:19 Madrid
 const m = (min, quien, texto, o = {}) => ({ quien, t: T0 + min * MIN, texto, ...o });
 
-const PRJB = "1795688198.023679", PRUEBA = "1795715579.633369", CIERRE = "1795714897.363049";
+const PRJB = "1795688198.900003", PRUEBA = "1795715579.900010", CIERRE = "1795714897.900008";
 const sfeiMsgs = () => [
   m(-483, "Humano", "Hilo: PRJB-1483 · [CORE] - PRJK-101: flow \"Checkbox EICI Products RG ZOBR\" bloqueado por…\n🎯 Objetivo: contestar o atender lo que pide Noemi Arroyo Valle en Jira", { ofi: true }),
   m(0, "Humano", "@Coo @Claude @Cursor sobre esto podeis mirar en que estado esta, si esta en prod, si no, donde esta y si se requiere alguna cosa mas? no recuerdo ni si tan siquiera lo hicimos nosotros o lo hizo ximena...", { ofi: true }),
@@ -106,7 +106,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   });
 
   await prueba("v686 auditor: lo que la IA contestó en el canal git cierra el encargo (Cursor cruzó en git y el auditor lo sacaba de «Te toca»)", () => {
-    const tema = { ts: "1795000000.000686", titulo: "Proyecto Tres · arreglo de tests", estado: "juanjo", ult: { quien: "Claude", t: T0 + 50 * MIN },
+    const tema = { ts: "1795000000.000686", titulo: "Proyecto Tres · arreglo de tests", estado: "humano", ult: { quien: "Claude", t: T0 + 50 * MIN },
       msgs: [m(0, "Claude", "Hecho el paso 1: dejado en el canal para que Cursor cruce el enfoque.\n[lo hace: Cursor — cruzar el enfoque]"),
         m(5, "Claude", "Corrección: mi bloque aún no está publicado.\n[lo hace: Claude — publicar el bloque]")],
       git: [{ de: "Cursor", t: T0 + 10 * MIN, tit: "Cursor [P3] · cruce", cuerpo: "Cruzado: de acuerdo con el enfoque." },
@@ -134,7 +134,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     try {
       const r = S.auditaToca({ est, logs: dir, log });
       igual([r.length, est.deTi.map((d) => d.hilo)], [3, [bueno.ts]], "fuera de deTi al momento");
-      const lineas = fs.readFileSync(log, "utf8").trim().split("\n"); igual(lineas.length, 3, "una línea por tema"); casa(lineas[0], /\| fuera de Te toca \| 1795715579\.633369 \| PRUEBA-relevo/, "formato");
+      const lineas = fs.readFileSync(log, "utf8").trim().split("\n"); igual(lineas.length, 3, "una línea por tema"); casa(lineas[0], /\| fuera de Te toca \| 1795715579\.900010 \| PRUEBA-relevo/, "formato");
       S.auditaToca({ est: { hilos: est.hilos, deTi: [prueba_, cierre].map((h) => ({ tipo: "hilo", hilo: h.ts, titulo: h.titulo })) }, logs: dir, log });
       igual(fs.readFileSync(log, "utf8").trim().split("\n").length, 3, "a los 5 min no repite línea");
       // el servidor no lo vuelve a meter: fuera-de-ti.json en DUENOS.publica

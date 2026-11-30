@@ -1,5 +1,5 @@
 // pruebas-fuera-deti.js - v659b (26/11, coordinador): las pruebas nunca están en «Te toca» (deTi), ni en el servidor (cuerpoEstado)
-// ni en la página (quitaPruebasDeTi en pinta). Caso real: 1795715579.633369 «PRUEBA-relevo automático B — parte 2» salía en deTi.
+// ni en la página (quitaPruebasDeTi en pinta). Caso real: 1795715579.900010 «PRUEBA-relevo automático B — parte 2» salía en deTi.
 // Es prueba el título o tema que empieza por «PRUEBA» o «Prueba v», y cuenta también para los sinDueno de un hilo de prueba.
 // Antes: rojo (las 3 entradas de prueba siguen en deTi). Después: verde.
 "use strict";
@@ -14,10 +14,10 @@ function funcion(nombre) {
 const T = Date.parse("2026-11-26T10:00:00+01:00");   // jueves, dentro de tu horario (v635)
 const h = (ts, titulo) => ({ ts, titulo, tema: titulo, estado: "humano", caja: "toca", desde: T - 6e4, ult: { quien: "Coo", texto: "¿OK?", t: T - 6e4 }, url: "https://x/" + ts });
 const estado = () => {
-  const hilos = [h("1795715579.633369", "PRUEBA-relevo automático B — parte 2"), h("100.1", "Prueba v655 · el OK una vez"), h("200.1", "PRJX · Jira"), h("300.1", "Hilo sin título de prueba")];
+  const hilos = [h("1795715579.900010", "PRUEBA-relevo automático B — parte 2"), h("100.1", "Prueba v655 · el OK una vez"), h("200.1", "PRJX · Jira"), h("300.1", "Hilo sin título de prueba")];
   hilos[3].tema = "PRUEBA de relevo";
   const deTi = [...hilos.map((x) => ({ tipo: "hilo", hilo: x.ts, titulo: x.titulo, quien: "Coo", texto: "¿OK?", url: x.url, t: x.desde })),
-    { tipo: "sinDueno", hilo: "1795715579.633369", titulo: "Nadie lleva «PRUEBA-relevo…»", texto: "sin dueño", t: T },
+    { tipo: "sinDueno", hilo: "1795715579.900010", titulo: "Nadie lleva «PRUEBA-relevo…»", texto: "sin dueño", t: T },
     { tipo: "sinDueno", hilo: "200.1", titulo: "Nadie lleva «PRJX · Jira»", texto: "sin dueño", t: T },
     { tipo: "aviso", titulo: "PRUEBA de aviso suelto", texto: "x", t: T }];
   return { listo: true, t: T, hilos, deTi, coordinacion: { equipo: true, piden: [] } };

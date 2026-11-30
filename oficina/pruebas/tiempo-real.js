@@ -87,7 +87,7 @@ module.exports = async ({ prueba, igual, C, T, setAhora }) => {
       for (let i = 0; i < 40; i++) { const r = await pide("GET", "/api/version"); if (r.code) break; await new Promise((x) => setTimeout(x, 250)); }
       const ev = await pide("GET", "/api/eventos");
       igual([ev.code, /text\/event-stream/.test(ev.tipo), /retry: 5000/.test(ev.b)], [200, true, true], "eventos: abierto");
-      const ok = await pide("POST", "/api/toque", { "Content-Type": "application/json" }, JSON.stringify({ hilo: "1795028808.212139", ia: "Claude" }));
+      const ok = await pide("POST", "/api/toque", { "Content-Type": "application/json" }, JSON.stringify({ hilo: "1795028808.900001", ia: "Claude" }));
       const fuera = await pide("POST", "/api/toque", { "Content-Type": "application/json", Origin: "https://malo.example" }, "{}");
       const host = await pide("GET", "/api/eventos", { Host: "malo.example" });
       igual([ok.code, fuera.code, host.code], [204, 403, 403], "toque de este equipo sí; de otra web o con otro Host, no");

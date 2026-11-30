@@ -25,8 +25,8 @@ module.exports = async ({ prueba, igual, T, setAhora }) => {
     const fs = require("fs"), path = require("path"), os = require("os");
     const d = fs.mkdtempSync(path.join(os.tmpdir(), "gasto-")); fs.mkdirSync(path.join(d, "sesiones-slack"));
     const vieja = "3203ebcd-310c-4bb5-8630-a239dbc3bfda", nueva = "22bd9e93-5f10-42b4-a322-11ae9867e025", canal = "aaaaaaaa-1111-2222-3333-444444444444";
-    fs.writeFileSync(path.join(d, "sesiones-slack", "CCANAL00001-1794903477.325769"), nueva);
-    fs.writeFileSync(path.join(d, "sesiones-slack.log"), `2026-11-17T17:50:48+01:00 hilo 1794903477.325769 sesion_nueva ctx=105962 vieja=${vieja}\n`);
+    fs.writeFileSync(path.join(d, "sesiones-slack", "CCANAL00001-1794903477.900000"), nueva);
+    fs.writeFileSync(path.join(d, "sesiones-slack.log"), `2026-11-17T17:50:48+01:00 hilo 1794903477.900000 sesion_nueva ctx=105962 vieja=${vieja}\n`);
     setAhora(T("18:50"));
     const dia = new Date(T("18:50")); const k = `${dia.getFullYear()}-${String(dia.getMonth() + 1).padStart(2, "0")}-${String(dia.getDate()).padStart(2, "0")}`;
     const s = (sid) => ({ dir: "C--Users-usuar-Documents-Oca-Global-Repository-oca-salesforce", inp: 100, cw: 0, cr: 0, out: 0, n: 1, ini: T("17:00"), fin: T("17:10"), mod: "", ep: "cli" });

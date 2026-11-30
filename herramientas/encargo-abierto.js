@@ -1,4 +1,4 @@
-// encargo-abierto.js - v661 (26/11, Humano en PRJB-1483, 1795688198.023679: «¿por qué me toca si no me toca realmente?»). A las 19:19
+// encargo-abierto.js - v661 (26/11, Humano en PRJB-1483, 1795688198.900003: «¿por qué me toca si no me toca realmente?»). A las 19:19
 // preguntó a Coo, Claude y Cursor; la oficina puso «Claude y Cursor están en ello… [lo hace: Coo — juntar la respuesta]» y, mientras Coo
 // no daba la respuesta conjunta, el tema salió en «Te toca» con «Claude ya dijo que lo suyo está hecho y nadie tiene el siguiente paso».
 // Falso: el siguiente paso era de Coo. Reglas (puras, sin Slack ni disco; las usan server.js y auditor-toca.js):

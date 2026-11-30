@@ -60,7 +60,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       casa(nada.slack, /He terminado la lectura sin dejar el resultado en este hilo/, "y dice que no ha llegado (no se queda callado)");
     }));
   }
-  // v643 (reprueba real 4, 26/11 14:49, hilo 1795700942.037829): Humano pidió UNA respuesta conjunta; Coo encargó la lectura a Claude,
+  // v643 (reprueba real 4, 26/11 14:49, hilo 1795700942.900005): Humano pidió UNA respuesta conjunta; Coo encargó la lectura a Claude,
   // Claude se la pasó a Coo por el canal git y acabó en NADA (lo que le manda conjunta.js), y el aviso de v618 soltó en el hilo
   // «⚠️ He terminado la lectura sin dejar el resultado en este hilo»: un bloque de más. Con la respuesta conjunta en marcha, ese aviso no sale.
   await prueba("v643 (7): con una respuesta conjunta en marcha, la lectura que Coo encarga a Claude y acaba en NADA no deja «⚠️ He terminado la lectura…» en el hilo", () => conMontaje(async (k) => {
@@ -72,7 +72,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     casa(lanza(k, { text: "Recibido. Claude cuenta las Account en QA en solo lectura. [lo hace: Claude — contar Account en QA en solo lectura]" }).slack,
       /He terminado la lectura sin dejar el resultado en este hilo/, "sin respuesta conjunta, el aviso de v618 sigue");
   }));
-  // v643 (reprueba real 5, 26/11 15:09, hilo 1795702137.059539): Humano escribió a Coo, Claude y Cursor; Claude tenía la regla de UNA
+  // v643 (reprueba real 5, 26/11 15:09, hilo 1795702137.900006): Humano escribió a Coo, Claude y Cursor; Claude tenía la regla de UNA
   // SOLA RESPUESTA (la da Coo) pero contestó él en el hilo con responder-slack.sh. La regla sola no basta: con REGLA_UNA, Slack cerrado.
   await prueba("v643 (8): Humano escribe a Coo, Claude y Cursor a la vez: Claude no puede escribir en Slack (la respuesta única la da Coo)", () => conMontaje(async (k) => {
     const r = lanza(k, { quien: "Humano", autor_id: "UHUMANOFALSO", text: "@Coo @Claude @Cursor miradlo: ¿cuántas cuentas (Account) hay en QA? Solo lectura, sin tocar nada." });
@@ -82,7 +82,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     const solo = lanza(k, { quien: "Humano", autor_id: "UHUMANOFALSO", text: "@Claude miradlo: ¿cuántas cuentas (Account) hay en QA? Solo lectura." }, "Resultado inventado.");
     igual(solo.args.includes("Bash(*responder-slack.sh*)"), false, "a Claude solo, sí puede contestar");
   }));
-  // v643 (reprueba real 6, 26/11 15:27, hilo 1795703207.277899): con la respuesta única de Coo, Claude dejó su parte (13.442) solo en su
+  // v643 (reprueba real 6, 26/11 15:27, hilo 1795703207.900007): con la respuesta única de Coo, Claude dejó su parte (13.442) solo en su
   // fichero de respuesta, no en el canal git (a Coo no le llegó), y en su log pidió un OK para responder-slack.sh: el punto 8 le seguía
   // diciendo «CONTESTA SIEMPRE en Slack». Ahora: la regla manda sobre el punto 8, sin pedir OK, y si no publica, lo publica el script.
   await prueba("v643 (9): con la respuesta única de Coo, Claude publica su parte en el canal git para Coo, nada en Slack y sin pedir OK", () => conMontaje(async (k) => {
