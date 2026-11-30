@@ -49,7 +49,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   });
 
   await prueba("v661 b) encargo a Coo de más de 15 min: un despertar, y a los 15 min siguientes «Coo no ha contestado» (para las IAs, sin Slack)", () => {
-    const desp = [], fsm = memFs();
+    const desp = [], fsm = memFs(), antesT = S.verTurno(); S.setTurno({ ...antesT, mio: true });   // v687: lo hace el equipo con el turno
     const vuelta = (min) => { const a = { hilos: [sfeiHilo()], deTi: [] }; D.publica(a, { logs: "/x", ahora: T0 + min * MIN, lee: fsm.lee, escribe: fsm.escribe, vigila: () => ({}), despierta: (h) => desp.push([min, h.ts]) }); return a; };
     vuelta(10); igual(desp.length, 0, "a los 8,5 min, nada");
     vuelta(17); igual(desp, [[17, PRJB]], "pasados 15 min, se le despierta una vez");
@@ -57,6 +57,17 @@ module.exports = async ({ prueba, igual, casa }) => {
     const a3 = vuelta(33); igual(desp.length, 1, "nunca un segundo despertar");
     igual([a3.hilos[0].cooNoContesta && a3.hilos[0].cooNoContesta.texto, a3.deTi.length], ["Coo no ha contestado", 0], "marcado y sigue fuera de «Te toca»");
     const j = JSON.parse(fsm.d["temas-sin-dueno.json"]); igual(!!(j.cooNoContesta && j.cooNoContesta[PRJB]), true, "en temas-sin-dueno.json (lo leen las IAs)");
+    S.setTurno(antesT);
+  });
+  await prueba("v687 el equipo SIN turno no despierta a Coo por un encargo sin cerrar (casa con el turno en el portátil)", () => {
+    const antes = S.verTurno(), desp = [], fsm = memFs();
+    const vuelta = (min) => D.publica({ hilos: [sfeiHilo()], deTi: [] }, { logs: "/x", ahora: T0 + min * MIN, lee: fsm.lee, escribe: fsm.escribe, vigila: () => ({}), despierta: (h) => desp.push([min, h.ts]) });
+    try {
+      S.setTurno({ equipo: "casa", de: "portatil", mio: false, sabido: true });
+      vuelta(17); vuelta(33); igual(desp, [], "sin turno: nadie despierta a Coo");
+      S.setTurno({ equipo: "portatil", de: "portatil", mio: true, sabido: true });
+      vuelta(40); igual(desp, [[40, PRJB]], "con turno: sí, una vez");
+    } finally { S.setTurno(antes); }
   });
   await prueba("v661 b) avisar-coo.sh: la oficina por un encargo sin cerrar pide la respuesta EN SLACK; el timbre recuerda la respuesta conjunta pendiente", () => {
     const sh = fs.readFileSync(path.join(HERR, "avisar-coo.sh"), "utf8");
@@ -92,6 +103,18 @@ module.exports = async ({ prueba, igual, casa }) => {
     igual(S.quienDe({ user: "UCOO0000001", app_id: "AOTRAAPP001", text: t }), "la oficina", "con la cuenta de Humano y el prefijo: la oficina");
     igual(S.quienDe({ user: "UHUMANO0001", bot_id: "B1", text: t }), "la oficina", "con el bot: la oficina, no Claude");
     igual(ENC.esDeOficina({ quien: "Humano", texto: sfeiMsgs()[3].texto }), true, "la línea vieja (sin prefijo) tampoco cuenta como de Humano");
+  });
+
+  await prueba("v686 auditor: lo que la IA contestó en el canal git cierra el encargo (Cursor cruzó en git y el auditor lo sacaba de «Te toca»)", () => {
+    const tema = { ts: "1795000000.000686", titulo: "Proyecto Tres · arreglo de tests", estado: "juanjo", ult: { quien: "Claude", t: T0 + 50 * MIN },
+      msgs: [m(0, "Claude", "Hecho el paso 1: dejado en el canal para que Cursor cruce el enfoque.\n[lo hace: Cursor — cruzar el enfoque]"),
+        m(5, "Claude", "Corrección: mi bloque aún no está publicado.\n[lo hace: Claude — publicar el bloque]")],
+      git: [{ de: "Cursor", t: T0 + 10 * MIN, tit: "Cursor [P3] · cruce", cuerpo: "Cruzado: de acuerdo con el enfoque." },
+        { de: "Claude", t: T0 + 50 * MIN, tit: "Claude [P3] · respuesta", cuerpo: "Queda la decisión de la persona." }] };
+    igual(ENC.bloqueaTeToca(tema), null, "la oficina ya lo da por cerrado (v669)");
+    const est = { hilos: [tema], deTi: [{ tipo: "hilo", hilo: tema.ts, titulo: tema.titulo }] };
+    igual(AUD.audita(est, { esPrueba: S.esPrueba }), [], "el auditor tampoco lo saca");
+    igual(AUD.audita({ hilos: [{ ...tema, git: [] }], deTi: est.deTi }, { esPrueba: S.esPrueba }).map((x) => x.causas.join()), ["b) encargo abierto a Cursor"], "sin la respuesta en git, sí");
   });
 
   await prueba("v661 auditor de «Te toca»: los 3 casos de hoy salen, con su causa, y no vuelven hasta que el hilo se mueva", () => {

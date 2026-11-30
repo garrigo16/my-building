@@ -1445,7 +1445,9 @@ function publica(a, { logs, ahora = Date.now(), lee = leeJson, escribe = escribe
   const fuera = lee(path.join(logs, "fuera-de-ti.json")) || {};   // v661: lo que sacó el auditor de «Te toca»
   // v661 b): primero los dueños (para saber qué encargos hay), luego la vigilancia de Coo, y otra vez con «Coo no ha contestado»
   const pre = { hilos: (a.hilos || []).map((h) => ({ ...h, dueno: duenoDe({ ...h }, { ahora, guardianActivo, despertados, humanoActivo, fuera }) })) };
-  let sinRespuesta = {}; try { sinRespuesta = vigilaEncargosCoo(pre, { logs, ahora, lee, escribe, despierta }); } catch (e) {}
+  // v687: solo el equipo con el turno despierta a Coo (el que no tiene el turno lo despertaba también)
+  let mio = true; try { mio = conTurno(); } catch (e) {}   // (conTurno se define más abajo: antes de existir, como siempre)
+  let sinRespuesta = {}; if (mio) try { sinRespuesta = vigilaEncargosCoo(pre, { logs, ahora, lee, escribe, despierta }); } catch (e) {}
   const temas = fijaDuenos(a, { ahora, guardianActivo, despertados, humanoActivo, fuera, sinRespuesta, cooEnGrok: !grokApagado(true) });   // v677
   try { avisaPermisos(a, { logs, lee, escribe, avisa }); } catch (e) {}
   // v591: lo que lleva un coordinador (también lo pasado solo), para que el guardián no despierte a ninguna IA ahí

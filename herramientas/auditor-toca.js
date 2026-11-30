@@ -23,8 +23,10 @@ function audita(estado, { esPrueba = null } = {}) {
     const titulo = String(h.titulo || d.titulo || "");
     const primero = msgs[0] ? String(msgs[0].texto || "") : "";
     if (esPrueba && (esPrueba(titulo) || esPrueba(h.tema) || esPrueba(d.titulo) || esPrueba(primero.replace(/^\s*\*?Hilo:\s*/, "")))) causas.push("a) es una prueba");
-    const e = ENC.encargoAbierto(msgs); if (e) causas.push(`b) encargo abierto a ${e.ia}`);
-    const p = ENC.preguntaSinRespuesta(msgs); if (p) causas.push("c) la última pregunta de Humano no tiene respuesta");
+    // v686: lo contestado en el canal git del hilo también cierra (la misma regla que bloqueaTeToca, v669)
+    const git = (h.git || []).map((b) => ({ quien: b && b.de, t: +(b && b.t) || 0, texto: String((b && (b.cuerpo || b.tit)) || "") }));
+    const e = ENC.encargoAbierto(msgs, git); if (e) causas.push(`b) encargo abierto a ${e.ia}`);
+    const p = ENC.preguntaSinRespuesta(msgs, git); if (p) causas.push("c) la última pregunta de Humano no tiene respuesta");
     const ofi = msgs.filter((m) => m.quien === "Humano" && ENC.esDeOficina(m) && !/^\s*(?:🤖|:robot_face:)/.test(String(m.texto || "")));
     // (sin un mensaje de Humano de verdad después: si escribió él luego, «Te toca» puede ser por lo suyo)
     const tJ = Math.max(0, ...msgs.filter((m) => m.quien === "Humano" && !ENC.esDeOficina(m) && !/^\s*\*?Hilo:/.test(String(m.texto || ""))).map((m) => +m.t || 0));
