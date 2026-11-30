@@ -2938,6 +2938,23 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     h.motivo = `⚙️ ${lv.quien} trabajando: ${lv.que} (latido ${hhmm(lv.t)})`;
     h.caja = "trabajando"; h.cajaPor = `${lv.quien}: ${lv.que}`;
   }
+  // v682 (un encargo de Coo a Claude y a Cursor no enseñaba a nadie trabajando):
+  // el último encargo de una IA («[lo hace: X — qué]») a otra IA pone la sala en «Trabajando: X (qué) · encargado HH:MM» hasta que X
+  // escriba en el hilo o pasen 60 min. Solo cambia la caja y lo que dice (despertar y relanzos siguen igual); «Te toca», lo cerrado,
+  // lo delegado y lo que ya marca un latido no se tocan.
+  const IAS_E = ["Coo", "Claude", "Cursor", "Grok", "Charla", "Gus"];
+  for (const h of hilos) {
+    if (h.estado === "cerrado" || h.estado === "humano" || h.delegado || h.latido || !Array.isArray(h.msgs)) continue;
+    let iE = -1, e = null;
+    for (let i = h.msgs.length - 1; i >= 0; i--) { const mm = h.msgs[i]; if (mm.quien === "Humano") break;
+      const x = IAS_E.includes(mm.quien) ? etiquetaDe(mm) : null; if (x && (x.toca || x.hecho)) break; if (x && x.hace) { iE = i; e = x; break; } }
+    if (!e) continue;
+    const tE = h.msgs[iE].t || tsMs(h.msgs[iE].ts); if (!tE || ahora - tE > 60 * MIN) continue;   // (los mensajes de h.msgs traen t, no ts)
+    const pend = (e.hace.encargos || [{ ia: e.hace.ia, que: e.hace.que }]).filter((x) => x.ia !== h.msgs[iE].quien && !h.msgs.slice(iE + 1).some((mm) => mm.quien === x.ia));
+    if (!pend.length) continue;
+    h.encargo = { ias: pend.map((x) => x.ia), por: h.msgs[iE].quien, t: tE };
+    h.caja = "trabajando"; h.cajaPor = `${pend.map((x) => `${x.ia}${x.que ? ` (${x.que})` : ""}`).join(" y ")} · encargado ${hhmm(tE)} por ${h.msgs[iE].quien}`;
+  }
   // lo que la persona dio por resuelto y sin nada escrito después es un tema CERRADO también en el servidor: sin caja viva, sin
   // pregunta, sin despertar ni relanzar a nadie. Si alguien escribe después, marcaJ ya no lo da por resuelto y vuelve solo.
   for (const h of hilos) {
@@ -4125,7 +4142,12 @@ function etiquetaDe(m) {
     else if (k === "lo hace") { const ia = (v.match(/^(Claude|Cursor|Coo|Charla|Gus)\b/i) || [])[1]; const cap = (s) => s[0].toUpperCase() + s.slice(1).toLowerCase();
       const lista = (v.match(/^(?:(?:Claude|Cursor|Coo|Charla|Gus)\s*(?:,|\by\b|\be\b|\+|&|\/)?\s*)+/i) || [""])[0];
       const ias = [...new Set([...lista.matchAll(/Claude|Cursor|Coo|Charla|Gus/gi)].map((x) => cap(x[0])))];
-      if (ia) hace = { ia: cap(ia), ias, que: v.replace(/^(?:(?:Claude|Cursor|Coo|Charla|Gus)\s*(?:,|\by\b|\be\b|\+|&|\/)?\s*)+[—–:-]?\s*/i, "").slice(0, 140) }; }
+      // v682 («[lo hace: Claude — búsqueda…] [lo hace: Cursor — búsqueda independiente]»: solo contaba la última y Claude
+      // se perdía): varias etiquetas «lo hace» en un mensaje se suman; la primera sigue siendo hace.ia/hace.que (como antes)
+      if (ia) { const que = v.replace(/^(?:(?:Claude|Cursor|Coo|Charla|Gus)\s*(?:,|\by\b|\be\b|\+|&|\/)?\s*)+[—–:-]?\s*/i, "").slice(0, 140);
+        const enc = ias.map((x) => ({ ia: x, que }));
+        if (!hace) hace = { ia: cap(ia), ias, que, encargos: enc };
+        else { for (const x of ias) if (!hace.ias.includes(x)) hace.ias.push(x); for (const x of enc) if (!hace.encargos.some((y) => y.ia === x.ia)) hace.encargos.push(x); } } }
     else hecho = v || true;
   }
   return hay ? { toca: toca.slice(0, 160), hace, hecho, espera } : null;
