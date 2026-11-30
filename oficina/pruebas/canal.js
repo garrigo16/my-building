@@ -14,7 +14,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       const A = git("rev-parse", "HEAD");
       fs.appendFileSync(path.join(wt, "CANAL_CLAUDE_CURSOR.md"), "\n---\n\n<!-- para: Claude | id: Coo-1 -->\n## Coo · 16:00 · algo\n"); git("commit", "-q", "-am", "B");
       const B = git("rev-parse", "HEAD"); git("push", "-q", "origin", `HEAD:refs/heads/${RAMA}`); git("checkout", "-q", "--detach");
-      const bloque = path.join(d, "b.md"); fs.writeFileSync(bloque, "<!-- para: Coo | id: 999 | estado: hecho -->\n## Claude · HORA · prueba\n\nTexto.\n");
+      const bloque = path.join(d, "b.md"); fs.writeFileSync(bloque, "<!-- para: Coo | id: PRUEBA-999 | estado: hecho -->\n## Claude · HORA · prueba\n\nTexto.\n");
       const publica = (leido) => spawnSync("bash", [path.join(__dirname, "..", "..", "herramientas", "publicar-canal.sh"), "principal", bloque, "[skip ci] Canal: prueba"],
         { encoding: "utf8", env: { ...process.env, WT: wt, HOME: d, LEIDO: leido, NOTA: "" } });
       const r1 = publica(B.slice(0, 10));

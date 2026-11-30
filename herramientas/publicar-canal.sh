@@ -63,6 +63,9 @@ traer() { timeout 90 git -c gc.auto=0 fetch -q origin "+refs/heads/$RAMA:refs/re
 # bloque ya está en el canal (rama remota), no se publica otra vez y se da por publicado (código 0, sin nota: ya salió con el primero).
 # Los ids genéricos («id: Coo», «id: Claude»…) no cuentan: no distinguen un bloque de otro.
 ID_BLOQUE=$(tr -d '\r' < "$BLOQUE" | grep -m1 '^<!--' | sed -n 's/^.*[|[:space:]]id:[[:space:]]*\([^|[:space:]]*\).*$/\1/p')
+# v692 (#220: «id: 0» dos veces en 309b6513e8): un id de relleno (solo dígitos: «0», «1»…) no distingue un bloque de otro y luego sale
+# «repetido» en las auditorías y en el guardián. No se publica: código 16, «ID DE RELLENO», y se pide un id de verdad.
+case "$ID_BLOQUE" in *[!0-9]*|'') ;; *) echo "ID DE RELLENO: «id: $ID_BLOQUE» no vale (solo dígitos); ponle un id de verdad (p. ej. TEMA-QUE-HACES-301126) y vuelve a lanzar el mismo comando" >&2; exit 16 ;; esac
 case "$ID_BLOQUE" in ''|[Cc]oo|[Cc]laude|[Cc]ursor|[Gg]rok|[Cc]harla|[Gg]us|[Jj]uanjo|[Jj][Jj]) ID_BLOQUE="" ;; esac
 ya_esta() {   # 0 si el bloque con ese id ya está en origin/$RAMA (en una cabecera, no citado en el texto)
   [ -n "$ID_BLOQUE" ] || return 1
