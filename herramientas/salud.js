@@ -10,6 +10,21 @@ const fallo = (t, que) => { mal++; console.log("  ✘ " + t + (que ? "\n      �
 const sh = (cmd, args, ms = 30e3) => { try { return execFileSync(cmd, args, { encoding: "utf8", timeout: ms, stdio: ["ignore", "pipe", "pipe"], windowsHide: true }).trim(); } catch (e) { return null; } };
 const hace = (t) => { const m = Math.round((Date.now() - t) / 60e3); return m < 60 ? `${m} min` : m < 1440 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} días`; };
 const cola = (f, n = 50) => { try { return fs.readFileSync(f, "utf8").split(/\r?\n/).filter(Boolean).slice(-n); } catch (e) { return []; } };
+// Miquel punto 6 (30/11): avisar ANTES de que caduque la sesión del CLI de Claude, no cuando ya no entra (authClaude, más abajo).
+// expira: ms (refreshTokenExpiresAt de ~/.claude/.credentials.json, o CLAUDE_TOKEN_CADUCA). Aviso cuando faltan menos de 3 días.
+const UMBRAL_CADUCIDAD_DIAS = 3, ARREGLO_TOKEN = "claude.exe auth login (o claude setup-token y cámbialo en ~/.config/canal-slack.env, CLAUDE_CODE_OAUTH_TOKEN)";
+function caducidadClaude(expira, ahora = Date.now()) {
+  if (!expira || !isFinite(expira)) return { nivel: "sin fecha", texto: "no sé cuándo caduca la sesión del CLI de Claude" };
+  const fecha = new Date(expira).toLocaleString("es-ES", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }), q = expira - ahora;
+  if (q <= 0) return { nivel: "fallo", texto: `la sesión del CLI de Claude caducó el ${fecha}: ningún Claude arranca`, que: ARREGLO_TOKEN };
+  if (q < UMBRAL_CADUCIDAD_DIAS * 864e5) {
+    const d = Math.floor(q / 864e5), h = Math.round(q / 3600e3);
+    return { nivel: "ojo", texto: `la sesión del CLI de Claude caduca en ${d >= 1 ? d + (d === 1 ? " día" : " días") : h + " h"} (${fecha})`, que: "renuévala antes: " + ARREGLO_TOKEN };
+  }
+  return { nivel: "bien", texto: `sesión del CLI de Claude válida hasta el ${fecha}` };
+}
+module.exports = { caducidadClaude, UMBRAL_CADUCIDAD_DIAS };
+if (require.main !== module) return;   // requerido (pruebas): solo la función, sin repasar el equipo
 
 (async () => {
   console.log("Este equipo");
@@ -123,6 +138,17 @@ const cola = (f, n = 50) => { try { return fs.readFileSync(f, "utf8").split(/\r?
       : hayLanzado ? bien("el último Claude lanzado entró bien (token válido)")
       : ojo("token de Claude sin comprobar: no se ha lanzado ningún Claude en las últimas 24 h", "se comprueba solo al lanzar el primero (nivel B)");
   } catch (e) { ojo("no he podido comprobar el token de Claude: " + e.message.slice(0, 80)); }
+  { // Miquel 6: la fecha de caducidad (solo la fecha, nunca el token)
+    const envC = (() => { try { return fs.readFileSync(path.join(CFG, "canal-slack.env"), "utf8"); } catch (e) { return ""; } })();
+    const conToken = /^\s*CLAUDE_CODE_OAUTH_TOKEN=\s*\S/m.test(envC), dia = (envC.match(/^\s*CLAUDE_TOKEN_CADUCA=\s*(\d{4}-\d\d-\d\d)/m) || [])[1];
+    let exp = 0;
+    if (conToken) exp = dia ? Date.parse(dia + "T00:00:00") : 0;
+    else try { exp = +JSON.parse(fs.readFileSync(path.join(HOME, ".claude", ".credentials.json"), "utf8")).claudeAiOauth.refreshTokenExpiresAt || 0; } catch (e) {}
+    const c = caducidadClaude(exp);
+    if (c.nivel === "fallo") fallo(c.texto, c.que);
+    else if (c.nivel === "ojo") ojo(c.texto, c.que);
+    else bien(c.nivel === "bien" ? c.texto : c.texto + (conToken ? " (con CLAUDE_CODE_OAUTH_TOKEN: pon CLAUDE_TOKEN_CADUCA=AAAA-MM-DD en canal-slack.env para que avise antes)" : ""));
+  }
   const cli =(() => { try { const b = path.join(process.env.APPDATA || "", "Claude", "claude-code"); return fs.readdirSync(b).flatMap((v) => fs.readdirSync(path.join(b, v)).map((h) => path.join(b, v, h, "claude.exe"))).filter((f) => fs.existsSync(f)).pop(); } catch (e) { return null; } })();
   cli ? bien("CLI de Claude Code encontrado") : fallo("no encuentro el CLI de Claude Code", "abre la app de Claude y la pestaña Code una vez");
   // v276: el Git Bash con el que la escucha y la oficina lanzan a las IAs (las dos rutas que acepta el instalador)
