@@ -54,7 +54,9 @@ async function lineaPlanB(o) {
   if (!ok) return "no-salio";
   apuntaLinea(o.hilo, o); return "puesta";
 }
-module.exports = { marca, activa, DURA, lineaPlanB, textoLinea, RE_LINEA };
+// Miquel punto 3: Coo es el bot Grok; GROK_ESPERA_LINEA manda y COO_ESPERA_LINEA sigue valiendo como alias (90 s por defecto)
+function esperaLinea(e) { const v = e.GROK_ESPERA_LINEA !== undefined ? e.GROK_ESPERA_LINEA : e.COO_ESPERA_LINEA; return (v !== undefined ? +v : 90) * 1000; }
+module.exports = { marca, activa, DURA, lineaPlanB, textoLinea, RE_LINEA, esperaLinea };
 if (require.main === module) {
   const [, , que, hilo, a, b, c] = process.argv;
   if (que === "marca" && hilo) { marca(hilo, a, b); process.exit(0); }
@@ -66,7 +68,7 @@ if (require.main === module) {
     const log = (t) => { try { fs.appendFileSync(path.join(HOME, ".canal-logs", "avisar-coo.log"), `${new Date().toISOString()} línea de la respuesta conjunta (plan B, hilo ${hi}): ${t}\n`); } catch (e) {} };
     if (!API) { log("sin Slack (pruebas sin SLACK_API_URL)"); process.exit(0); }
     const llama = async (metodo, tok, cuerpo) => { const r = await fetch(`${API}/${metodo}`, { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(20e3) }); return r.json(); };
-    const espera = (process.env.COO_ESPERA_LINEA !== undefined ? +process.env.COO_ESPERA_LINEA : 90) * 1000;
+    const espera = esperaLinea(process.env);
     lineaPlanB({ hilo: hi, desde, espera, home: HOME, ids: { humano: env.SLACK_HUMANO_ID || "", ...(env.SLACK_COO_ID ? { coo: env.SLACK_COO_ID } : {}), ...(env.OFICINA_APP_ID ? { appOfi: env.OFICINA_APP_ID } : {}) },
       leer: async () => { const j = await llama("conversations.replies", env.SLACK_BOT_TOKEN, { channel: canal, ts: hi, limit: 200 }); if (!j.ok) throw new Error(j.error); return j.messages || []; },
       // v661: NUNCA con la cuenta de Humano (SLACK_USER_TOKEN): con el bot de la oficina y el prefijo «🤖 Oficina:» (la escucha no lo atiende)

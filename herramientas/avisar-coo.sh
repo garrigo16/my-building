@@ -5,7 +5,7 @@ CH=${1:?channel}; HILO=${2:?thread_ts}; QUIEN=${3:-una IA}; TS=${4:-$HILO}; VARI
 ADJ=${6:-}   # v656: rutas de los adjuntos locales de Humano (una por línea), si los hay
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 lee_env() { local f=$1 l k v q=" ${*:2} "; [ -f "$f" ] || return 0; while IFS= read -r l || [ -n "$l" ]; do l=${l%$'\r'}; l=${l#export }; k=${l%%=*}; [ "$k" != "$l" ] || continue; case "$q" in *" $k "*) v=${l#*=}; v=${v%"${v##*[![:space:]]}"}; case $v in \"*\") v=${v#\"}; v=${v%\"};; \'*\') v=${v#\'}; v=${v%\'};; esac; export "$k=$v";; esac; done < "$f"; }   # v691 (Miquel, punto 5): del .env solo las claves de este script, sin ejecutarlo
-CFG="$HOME/.config/canal-slack.env"; lee_env "$CFG" SLACK_HUMANO_ID SLACK_WS_URL COO_WEBHOOK_URL COO_WEBHOOK_KEY GROK_WEBHOOK_URL GROK_WEBHOOK_KEY COO_PLAZO_MIN
+CFG="$HOME/.config/canal-slack.env"; lee_env "$CFG" SLACK_HUMANO_ID SLACK_WS_URL COO_WEBHOOK_URL COO_WEBHOOK_KEY GROK_WEBHOOK_URL GROK_WEBHOOK_KEY COO_PLAZO_MIN COO_ESPERA_LINEA GROK_PLAZO_MIN GROK_ESPERA_LINEA
 eval "$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null)"   # IDs de Slack: config.local.json manda sobre el .env
 LOGF="$HOME/.canal-logs/avisar-coo.log"
 # Interruptor de Grok Bot: Coo va por Grok Bot y comparte interruptor con Grok (herramientas/grok-apagado). Con él no se llama al
@@ -27,7 +27,8 @@ a_humano() {
     "${SLACK_HUMANO_ID:?}" "${Q^}" "$M" > "$F"
   bash "$AQUI/responder-slack.sh" "$CH" "$HILO" "$F"; rm -f "$F"
 }
-COO_WEBHOOK_URL=${COO_WEBHOOK_URL:-${GROK_WEBHOOK_URL:-}}; COO_WEBHOOK_KEY=${COO_WEBHOOK_KEY:-${GROK_WEBHOOK_KEY:-}}
+# Miquel punto 3: Coo es el bot Grok; GROK_* manda y COO_* sigue valiendo como alias (si no hay GROK_X, COO_X).
+COO_WEBHOOK_URL=${GROK_WEBHOOK_URL:-${COO_WEBHOOK_URL:-}}; COO_WEBHOOK_KEY=${GROK_WEBHOOK_KEY:-${COO_WEBHOOK_KEY:-}}
 if [ -z "${COO_WEBHOOK_URL:-}" ] || [ -z "${COO_WEBHOOK_KEY:-}" ]; then a_humano "no hay webhook de Coo configurado"; exit 0; fi
 if [ "$QUIEN" != "Humano" ] && ! bash "$AQUI/freno.sh" coo "${FRENO_HILO:-$HILO}" 2>/dev/null; then  # timbre: FRENO_HILO=- (hilo fijo compartido)
   echo "$(date -Is) FRENO: no llamo a Coo (hilo $HILO)" >> "$LOGF"; a_humano "freno anti ping-pong: límite de este hilo en la última hora"; exit 12
@@ -41,7 +42,7 @@ FORMATO_J=$(tr -d '\r' < "$AQUI/formato-para-humano.txt" 2>/dev/null)   # v146: 
 VARIAS_IAS=""; HORA_CONJUNTA=""
 if [ -n "$VARIAS" ]; then
   case "$VARIAS" in varias|1) VARIAS_IAS="Claude y Cursor" ;; *) VARIAS_IAS=$(printf '%s' "$VARIAS" | tr ',' '\n' | sed 's/^ *//;s/ *$//' | grep -v '^$' | sed '$!s/$/,/' | tr '\n' ' ' | sed 's/, \([^,]*\) $/ y \1/;s/ $//;s/,$//') ;; esac
-  HORA_CONJUNTA=$(node "$AQUI/hora-madrid.js" --hora "$(( $(date -u +%s) + ${COO_PLAZO_MIN:-20} * 60 ))" 2>/dev/null) || HORA_CONJUNTA=""
+  HORA_CONJUNTA=$(node "$AQUI/hora-madrid.js" --hora "$(( $(date -u +%s) + ${GROK_PLAZO_MIN:-${COO_PLAZO_MIN:-20}} * 60 ))" 2>/dev/null) || HORA_CONJUNTA=""
   # v643 (reprueba 26/11 13:51): se apunta la respuesta conjunta del hilo: si Coo le encarga algo a Claude en él, Claude se lo pasa
   # a Coo por el canal git en vez de contestar en Slack (herramientas/conjunta.js, lo mira atender-slack.sh)
   [ "$QUIEN" = "Humano" ] && node "$AQUI/conjunta.js" marca "$HILO" "$VARIAS_IAS" "$HORA_CONJUNTA" 2>/dev/null || true
