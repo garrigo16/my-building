@@ -1737,9 +1737,30 @@ function temasDesde(hilos, etq, creadas) {
 }
 
 // ---------- el cerebro: estado de cada hilo ----------
+// v684: una IA X pregunta a la persona («[te toca: …]») y hasta 10 min después otra IA, que aún no lo había visto, escribe
+// «[lo hace: X …]»: se cruzaron. Sin nada de la persona entre medias, esa etiqueta se toma como cruzada: en lo que se analiza (no en
+// Slack) pierde el «lo hace» y, si es el último mensaje, lleva la pregunta de X. v684b: vale en cualquier posición.
+function encargoCruzado(h) {
+  const ms = (h && h.msgs) || [], n = ms.length; if (n < 2) return h;
+  let out = null;
+  for (let k = 1; k < n; k++) {
+    const u = ms[k], eu = u.quien !== "Humano" ? etiquetaDe(u) : null;
+    if (!eu || !eu.hace || eu.toca || eu.hecho) continue;
+    const tU = tsMs(u.ts);
+    for (let i = k - 1; i >= 0; i--) { const x = ms[i]; if (x.quien === "Humano" || tU - tsMs(x.ts) > 10 * 60e3) break;
+      if (!eu.hace.ias.includes(x.quien) || x.quien === u.quien) continue;
+      const ex = etiquetaDe(x); if (!ex || !ex.toca) continue;
+      const sinHace = String(u.texto || "").replace(/\[\s*lo hace\s*:?[^\]]*\]/gi, "").trim();
+      const nuevo = { ...u, texto: `${sinHace}\n(cruzado con la pregunta de ${x.quien} de las ${hhmm(tsMs(x.ts))})${k === n - 1 ? ` [te toca: ${ex.toca}]` : ""}`, cruzado: x.quien };
+      (out = out || ms.slice())[k] = nuevo; break;
+    }
+  }
+  return out ? { ...h, msgs: out } : h;
+}
 function analizar(hilosSlack, L, P, agentes, git, previos) {
   const bloquesGit = (git || []).flatMap((g) => (g.todos || []).map((b) => ({ ...b, canal: g.canal })));
   const ahora = Date.now();
+  hilosSlack = (hilosSlack || []).map(encargoCruzado);   // v684
   const pideJ = (b) => !!b.pideHumano || (!!b.enPreparacion && !b.retenido && !!b.prepT && ahora - b.prepT > 2 * 3600e3);
   // quién trabaja en cada hilo AHORA
   const trabajando = {};  // hilo -> Set(IA)
@@ -1768,6 +1789,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     }
     if (v.fin) { if (ahora - v.fin < 10 * MIN) (terminaron[hilo] = terminaron[hilo] || []).push({ ia: quien, ...por, fin: v.fin, rc: v.rc || 0 }); continue; }
     if (v.viejo ? (ahora - v.ini > 3 * MIN || escribio) : ahora - v.ini > 90 * MIN) continue;
+    if (quien === "Coo" && (ahora - v.ini > 15 * MIN || escribio)) continue;   // v684c: Coo corre sin proceso que ver: un relanzo de la oficina cuenta 15 min, no 90
     if (!v.viejo && ahora - v.ini > 3 * MIN && P && !verVivo(hilo, quien) && quien !== "Coo") continue;   // (no se ve: no se dice que trabaja)
     if (!(trabajando[hilo] && trabajando[hilo].has(quien))) pon(hilo, quien, v.ini);
     if (ahora - v.ini < 60e3 && !escribio && !verVivo(hilo, quien)) (arrancan[hilo] = arrancan[hilo] || []).push(quien);
