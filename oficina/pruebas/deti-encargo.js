@@ -114,7 +114,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     igual(ENC.bloqueaTeToca(tema), null, "la oficina ya lo da por cerrado (v669)");
     const est = { hilos: [tema], deTi: [{ tipo: "hilo", hilo: tema.ts, titulo: tema.titulo }] };
     igual(AUD.audita(est, { esPrueba: S.esPrueba }), [], "el auditor tampoco lo saca");
-    igual(AUD.audita({ hilos: [{ ...tema, git: [] }], deTi: est.deTi }, { esPrueba: S.esPrueba }).map((x) => x.causas.join()), ["b) encargo abierto a Cursor"], "sin la respuesta en git, sí");
+    igual(AUD.audita({ hilos: [{ ...tema, git: [] }], deTi: est.deTi }, { esPrueba: S.esPrueba }).map((x) => x.causas.join()), ["b) encargo abierto a Claude"], "sin la respuesta en git, sí (v696: el [lo hace: Claude] más reciente gana al encargo a Cursor)");
   });
 
   await prueba("v661 auditor de «Te toca»: los 3 casos de hoy salen, con su causa, y no vuelven hasta que el hilo se mueva", () => {

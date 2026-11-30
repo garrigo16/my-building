@@ -1511,7 +1511,8 @@ function publica(a, { logs, ahora = Date.now(), lee = leeJson, escribe = escribe
 return { duenoDe, fijaDuenos, publica, claveDe, MARGEN, GUARDIAN_VIVO, avisoPermisoJsonl };
 })();
 // v591: lo mismo que decide si la vuelta lanza un relanzo: lo escrito antes de este turno no se lanza (salvo el vigilante de un proceso)
-const relanzable = (r, desde) => !!r.proceso || !desde || tsMs(r.ts) > desde;
+// v696 (RFO 30/11, 5 h sin moverse): el relanzo de un encargo parado más de 30 min (r.parado) se lanza aunque sea de antes del turno
+const relanzable = (r, desde) => !!r.proceso || !desde || tsMs(r.ts) > desde;   // v696b: un parado anterior al turno NO entra: va al guardián (v591)
 const paraCoord = { huella: null, temas: null, enCurso: false };   // v564 (antes huellaParaCoord)
 alAbrir(() => { COORD.refresca().catch(() => {}); setInterval(() => { COORD.refresca().catch(() => {}); }, MIN).unref(); });
 
@@ -2654,9 +2655,11 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     }
     if (iaParada && !nadaC) {
       const ia0 = iasE[0];
+      // v696: tras el relanzo único de un encargo parado (clave …:parado), 30 min de margen y luego «<IA> parado en <tema>» en Te toca
+      const wParado = wakes.some((x) => x.t === ultW && /:parado$/.test(String(x.clave || "")));
       if (ultW && !respondio) {
-        if (ahora - ultW < 15 * MIN) despierta = { ia: ia0, t: ultW, ya: true };
-        else atascado = { ia: ia0, desde: ultW, n: wakes.length };
+        if (ahora - ultW < (wParado ? 30 : 15) * MIN) despierta = { ia: ia0, t: ultW, ya: true };
+        else atascado = { ia: ia0, desde: ultW, n: wakes.length, parado: wParado };
       } else if (wakes.length >= 2) atascado = { ia: ia0, desde: ultW, n: wakes.length };
       else if (!enHorario(ahora) && !L.humanoActivo) despierta = null;   // (de noche y sin Humano: «esperando» hasta las 08:05, abajo)
       else if (relanzar.some((r) => r.hilo === h.ts && relanzable(r, L.desdeAqui))) despierta = { ia: relanzar.filter((r) => r.hilo === h.ts && relanzable(r, L.desdeAqui)).map((r) => r.ia).join(" y "), t: ahora, ya: false };
@@ -2666,10 +2669,14 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
         despierta = { ia: ia0, t: tRefD, ya: false, margen: true };
       else {
         despierta = { ia: ia0, t: ahora, ya: false };
+        // v696: más de 30 min parado y sin ningún despertar: se relanza UNA vez aunque sea de antes del turno (con la oficina, nunca como Humano)
+        const parado = !wakes.length && ahora - tRefD > 30 * MIN;
+        // (el de v174 de ese [lo hace: X], anterior al turno, no se lanzaría nunca: lo sustituye este, que sí)
+        if (parado) for (let i = relanzar.length - 1; i >= 0; i--) if (relanzar[i].hilo === h.ts && relanzar[i].ia === ia0 && !relanzable(relanzar[i], L.desdeAqui)) relanzar.splice(i, 1);
         if (!relanzar.some((r) => r.hilo === h.ts && r.ia === ia0)) {
           const quien = ult.quien === "Humano" ? "Humano" : IAS.includes(ult.quien) && ult.quien !== ia0 ? ult.quien : ia0 === "Coo" ? "la oficina" : "Coo";
           const mins = Math.round((ahora - tRefD) / MIN);
-          relanzar.push({ hilo: h.ts, ts: ult.ts, ia: ia0, quien, oficina: true, clave: `slack:${h.ts}:${ult.ts}:despierta:${ia0}:${wakes.length + 1}`,
+          relanzar.push({ hilo: h.ts, ts: ult.ts, ia: ia0, quien, oficina: true, ...(parado ? { parado: true } : {}), clave: `slack:${h.ts}:${ult.ts}:despierta:${ia0}:${wakes.length + 1}${parado ? ":parado" : ""}`,
             que: diaA ? `${ia0}: despertado por la oficina (hoy toca: ${propio.que})` : `${ia0}: despertado por la oficina (${mins} min sin moverse)`,
             texto: `${String(ult.texto || "").slice(0, 2500)}\n\n` + (diaA ? `(La oficina te despierta: hoy toca lo que dejaste dicho, «${propio.que}», y nadie lo ha empezado. Sigue con ello; si aún no se puede, di por qué y cuándo.)`
               : `(La oficina te despierta: este tema espera a ${ia0} y nadie lo está haciendo. Sigue con lo tuyo; si no puedes avanzar, di qué falta y a quién.)`) });
@@ -2681,7 +2688,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     if (atascado) {
       const otra = atascado.ia === "Claude" ? "Coo" : "Claude", tt0 = limpiaTitulo(tituloHilo(raiz.texto || "")), tt = tt0.length > 70 ? tt0.slice(0, 69).replace(/[\s,;:·]+\S*$/, "") + "…" : tt0;
       estado = "humano"; espera = [];
-      motivo = `⚠ ${atascado.ia} se ha atascado en «${tt}»: ¿la vuelvo a lanzar, se lo paso a otra IA o lo dejas? (despertada ${atascado.n > 1 ? atascado.n + " veces; la última, " : ""}a las ${hhmm(atascado.desde)}, sin respuesta)`;
+      motivo = atascado.parado ? `⚠ ${atascado.ia} parado en «${tt}»: relanzado por la oficina a las ${hhmm(atascado.desde)} y sigue sin bloque ni latido; ¿la vuelvo a lanzar, se lo paso a ${otra} o lo dejas?` : `⚠ ${atascado.ia} se ha atascado en «${tt}»: ¿la vuelvo a lanzar, se lo paso a otra IA o lo dejas? (despertada ${atascado.n > 1 ? atascado.n + " veces; la última, " : ""}a las ${hhmm(atascado.desde)}, sin respuesta)`;
       ultTexto = motivo; ultQuien = "la oficina"; ultT = atascado.desde || ahora;
       pideOk = pideOkFuera = { pregunta: `${atascado.ia} se ha atascado en «${tt}». ¿La vuelvo a lanzar, se lo paso a ${otra} o lo dejas?`, de: atascado.ia, para: "", canal: "", borrador: "", t: ultT,
         fuente: "", atascado: true, opciones: [

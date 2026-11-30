@@ -44,9 +44,13 @@ function encargoAbierto(msgs, cierran = []) {
     if (RE_FINAL.test(txt(m)) && /\[\s*hecho\b/i.test(txt(m)) && !/\[\s*lo hace\b/i.test(txt(m))) return null;   // lo último cierra
     const ia = IAS.find((x) => reEncargo(x).test(txt(m)));
     if (!ia) continue;
-    if (m.quien === ia && !esDeOficina(m)) continue;   // «[lo hace: Coo]» de Coo es su estado, no un encargo a otro
+    // v696 (RFO 30/11): «[lo hace: Claude]» de Claude es su estado; antes se saltaba y mandaba el encargo anterior a Cursor (10:02 pisaba
+    // el 10:07). El [lo hace: X] más reciente gana: es lo abierto, a nombre de X (se cierra igual, cuando X escribe algo que no es acuse)
+    // Solo cuando antes hay un encargo a OTRA IA (si no, sigue siendo su estado y se salta: v661, v686).
+    const propio = m.quien === ia && !esDeOficina(m);
+    if (propio && !ms.slice(0, i).some((x) => IAS.some((o) => o !== ia && x.quien !== o && reEncargo(o).test(txt(x))))) continue;
     const cerrado = tras(ms, i, cierran).some((x) => x.quien === ia && !esDeOficina(x) && !esAcuse(x));
-    return cerrado ? null : { ia, t: tDe(m), texto: txt(m).slice(0, 200) };
+    return cerrado ? null : { ia, t: tDe(m), texto: txt(m).slice(0, 200), ...(propio ? { propio: true } : {}) };
   }
   return null;
 }
