@@ -4,6 +4,7 @@
 // Log: ~/.canal-logs/escucha-slack.log
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os"), { spawn } = require("child_process");
+const esCooBotSeguro = (e, c) => { try { return require("./ids-slack.js").esCooBot(e, c); } catch { return false; } };   // v704: sin ids-slack.js al lado, como hoy
 if (process.env.CANAL_PRUEBAS !== "1") try { os.setPriority(0, os.constants.priority.PRIORITY_ABOVE_NORMAL); } catch (e) {}
 const fetchSinTope = global.fetch;
 global.fetch = (u, o) => fetchSinTope(u, o && o.signal ? o : { ...(o || {}), signal: AbortSignal.timeout(30e3) });
@@ -165,7 +166,7 @@ async function conectar() {
     const APP_OFI = c.OFICINA_APP_ID || (() => { try { return require("./config.js").config().oficina.appId; } catch (err) { return ""; } })() || "AOFICINA001";
     const meNombraTxt = /(^|[\s(*_])@claude\b|siguiente:?\s*[*_]*\s*claude\b|le toca a claude\b|(p[ií]do|p[ií]dele|encargo)\s+a\s+claude\b|\[\s*lo hace\s*:?\s*[*_]*claude\b|(^|\n)\s*[*_>]*\s*claude\s*[:—–]|\bpara claude\b/i.test(txtM)
       && !/\[\s*te toca\b/i.test(txtM);   // si además te pide un OK, Claude espera a tu OK (te llega a él, abajo)
-    const esCooMsg = e.user === COO || (e.user === c.SLACK_HUMANO_ID && e.app_id && e.app_id !== APP_OFI);
+    const esCooMsg = e.user === COO || esCooBotSeguro(e, c) || (e.user === c.SLACK_HUMANO_ID && e.app_id && e.app_id !== APP_OFI);
     const haceCursor = normal && esCooMsg && haceIA(txtM, "cursor");
     if (haceCursor) lanzar(e, "atender-cursor-slack.sh", "Coo", txt);
     if (normal && (e.user === YO || e.user === CURSOR) && haceIA(txtM, "coo") && !vistos.has(`coo:${e.ts}`) && !yaRelanzado(hilo, e.ts)) {

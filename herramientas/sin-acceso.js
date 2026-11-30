@@ -15,7 +15,7 @@ function encargoSinAcceso(e, c) {
   if (!e || !c || e.type !== "message" || (e.subtype && e.subtype !== "bot_message" && e.subtype !== "thread_broadcast")) return null;
   if (!e.thread_ts) return null;
   const COO = c.SLACK_COO_ID || "UCOO0000001", CUR = c.SLACK_CURSOR_ID || "UCURSOR0001", APP_OFI = c.OFICINA_APP_ID || "AOFICINA001";
-  const ia = e.user === COO ? "Coo" : e.user === CUR ? "Cursor" : (e.user === c.SLACK_HUMANO_ID && e.app_id && e.app_id !== APP_OFI) ? "Coo" : null;
+  const ia = e.user === COO || require("./ids-slack.js").esCooBot(e, c) ? "Coo" : e.user === CUR ? "Cursor" : (e.user === c.SLACK_HUMANO_ID && e.app_id && e.app_id !== APP_OFI) ? "Coo" : null;
   if (!ia || !devuelveSinAcceso(e.text)) return null;
   return { ia, encargo: `[La oficina (v643): ${ia} dice en este hilo que no tiene acceso a la org y se lo devuelve a Humano. Tú estás en el PC de Humano, con su sf conectado: hazlo TÚ, SOLO LECTURA (consultas, nada de deploy ni escrituras), comprobando antes el alias con «sf org display -o <alias>». Lee el hilo, saca el dato y pásaselo a Coo por el canal git (bloque «para: Coo», con NOTA= un fichero de nota) para que dé la respuesta. Si tú tampoco puedes, dilo en UNA línea en ese bloque para Coo, sin devolvérselo a Humano.]` };
 }

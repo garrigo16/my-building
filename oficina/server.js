@@ -884,6 +884,9 @@ const APP_OFICINA = process.env.OFICINA_APP_ID || CONF.oficina.appId || "AOFICIN
 function quien(m) {
   if (ENC.RE_PREFIJO.test(m.text || "")) return "la oficina";   // v661: lo que publica la oficina sola lleva «🤖 Oficina:»; no es de Humano ni de Claude
   if (/^\s*\*?Cursor \(v[ií]a API\)/.test(m.text || "")) return "Cursor";
+  // v704: el bot/app propios de Coo (config.local.json → slack.cooBotId / cooAppId) son Coo; la regla vieja queda de respaldo.
+  // En pruebas cfg() no aplica config.local.json: los IDs se leen de ahí directamente
+  if ((m.bot_id || m.app_id) && m.app_id !== APP_OFICINA) { try { const IDS = require("../herramientas/ids-slack.js"); if (IDS.esCooBot(m, PRUEBAS ? IDS.leeIds().ids : cfg())) return "Coo"; } catch (e) {} }
   if (m.user === HUMANO && (m.app_id || m.bot_id) && m.app_id !== APP_OFICINA) {
     const t = m.text || "";
     if (/^\s*(?:💬|:speech_balloon:)?\s*\*?Charla\*?\s*:/i.test(t) || /Origen:\s*\*?Chat\b/i.test(t)) return "Charla";

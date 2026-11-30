@@ -4,11 +4,15 @@
 // Manda sobre las variables de canal-slack.env (SLACK_HUMANO_ID, SLACK_CLAUDE_ID, SLACK_COO_ID, SLACK_CURSOR_ID, OFICINA_APP_ID),
 // que siguen valiendo como respaldo SOLO si falta la clave en config.local.json (con aviso si el fichero tiene "slack" o "persona").
 // Instalaciones sin esas claves (o sin fichero): todo como antes. Los IDs de ejemplo de config.js se ignoran.
+// v704: slack.cooBotId / slack.cooAppId (opcionales) son el bot y la app PROPIOS de Coo; lo que llega con ese bot_id o app_id es
+// de Coo (antes Coo solo publicaba con la cuenta de Humano vía una app ajena, regla que se queda de respaldo). En shell: COO_BOT_ID / COO_APP_ID.
 // P2.7: los IDs de las apps compartidas (Claude, Coo, Cursor, appId) vienen en ids-compartidos.json y valen si faltan en los dos sitios.
 // Uso en shell: eval "$(node ids-slack.js --sh)".
 "use strict";
 const fs = require("fs"), path = require("path");
-const MAPA = { "persona.slackId": "SLACK_HUMANO_ID", "slack.ias.claude": "SLACK_CLAUDE_ID", "slack.ias.coo": "SLACK_COO_ID", "slack.ias.cursor": "SLACK_CURSOR_ID", "oficina.appId": "OFICINA_APP_ID" };
+const MAPA = { "persona.slackId": "SLACK_HUMANO_ID", "slack.ias.claude": "SLACK_CLAUDE_ID", "slack.ias.coo": "SLACK_COO_ID", "slack.ias.cursor": "SLACK_CURSOR_ID", "oficina.appId": "OFICINA_APP_ID", "slack.cooBotId": "COO_BOT_ID", "slack.cooAppId": "COO_APP_ID" };
+// v704: ¿lo publicó el bot propio de Coo? (c con COO_BOT_ID / COO_APP_ID, como sale de aplicaIds). Sin configurar: siempre false.
+const esCooBot = (m, c) => !!(m && c && ((c.COO_BOT_ID && m.bot_id === c.COO_BOT_ID) || (c.COO_APP_ID && m.app_id === c.COO_APP_ID)));
 const EJEMPLO = /^(UHUMANO0001|UCLAUDE0001|UCOO0000001|UCURSOR0001)$/;
 const dame = (x, ruta) => ruta.split(".").reduce((a, k) => (a && typeof a === "object" ? a[k] : undefined), x);
 
@@ -49,7 +53,7 @@ function aplicaIds(o, opc = {}) {
   return avisos;
 }
 
-module.exports = { leeIds, leeCompartidos, aplicaIds, MAPA };
+module.exports = { leeIds, leeCompartidos, aplicaIds, MAPA, esCooBot };
 
 if (require.main === module && process.argv[2] === "--sh") {
   const q = (s) => "'" + String(s).replace(/'/g, "'\''") + "'";

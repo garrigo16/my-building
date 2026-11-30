@@ -33,7 +33,7 @@ const textoLinea = (v) => { const l = (v && v.ias) || [], ias = l.length > 1 ? l
   // v661 (PRJB-1483 19:20: «Humano: Claude y Cursor están en ello…» con su nombre, y no lo escribió él): sale con el prefijo de la oficina
   return `🤖 Oficina: ${ias} ${/ y /.test(ias) ? "están" : "está"} en ello, respuesta conjunta hacia las ${(v && v.hora) || "HH:MM"} [lo hace: Coo — juntar la respuesta]`; };
 // Coo escribe con su bot (SLACK_COO_ID) o con la cuenta de Humano a través de una app que no es la de la oficina («Enviado usando Cursor»)
-const esDeCoo = (m, ids) => m.user === ids.coo || (m.user === ids.humano && !!m.app_id && m.app_id !== ids.appOfi);
+const esDeCoo = (m, ids) => m.user === ids.coo || require("./ids-slack.js").esCooBot(m, { COO_BOT_ID: ids.cooBot, COO_APP_ID: ids.cooApp }) || (m.user === ids.humano && !!m.app_id && m.app_id !== ids.appOfi);
 function apuntaLinea(hilo, o) {
   const home = o && o.home, m = lee(home), k = String(hilo);
   m[k] = { ...(m[k] || { t: (o && o.ahora) || Date.now(), ias: [], hora: "" }), linea: (o && o.ahora) || Date.now() };
@@ -69,7 +69,7 @@ if (require.main === module) {
     if (!API) { log("sin Slack (pruebas sin SLACK_API_URL)"); process.exit(0); }
     const llama = async (metodo, tok, cuerpo) => { const r = await fetch(`${API}/${metodo}`, { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json; charset=utf-8" }, body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(20e3) }); return r.json(); };
     const espera = esperaLinea(process.env);
-    lineaPlanB({ hilo: hi, desde, espera, home: HOME, ids: { humano: env.SLACK_HUMANO_ID || "", ...(env.SLACK_COO_ID ? { coo: env.SLACK_COO_ID } : {}), ...(env.OFICINA_APP_ID ? { appOfi: env.OFICINA_APP_ID } : {}) },
+    lineaPlanB({ hilo: hi, desde, espera, home: HOME, ids: { humano: env.SLACK_HUMANO_ID || "", ...(env.SLACK_COO_ID ? { coo: env.SLACK_COO_ID } : {}), ...(env.OFICINA_APP_ID ? { appOfi: env.OFICINA_APP_ID } : {}), cooBot: env.COO_BOT_ID || "", cooApp: env.COO_APP_ID || "" },
       leer: async () => { const j = await llama("conversations.replies", env.SLACK_BOT_TOKEN, { channel: canal, ts: hi, limit: 200 }); if (!j.ok) throw new Error(j.error); return j.messages || []; },
       // v661: NUNCA con la cuenta de Humano (SLACK_USER_TOKEN): con el bot de la oficina y el prefijo «🤖 Oficina:» (la escucha no lo atiende)
       enviar: async (t) => { for (const tok of [env.SLACK_BOT_TOKEN].filter(Boolean)) { const j = await llama("chat.postMessage", tok, { channel: canal, thread_ts: hi, text: t }).catch(() => ({})); if (j.ok) return true; } return false; },

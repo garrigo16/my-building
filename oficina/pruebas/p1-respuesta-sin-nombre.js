@@ -16,7 +16,7 @@ module.exports = async ({ prueba, igual, C, T, setAhora }) => {
   await prueba("v632 P1 (escucha): «sí, adelante con eso» en un hilo de Claude → Claude; de Cursor → Cursor; sin IA → nadie; fuera de hilo → nadie; nombrando a otra → la nombrada", async () => {
     const TMP = fs.mkdtempSync(path.join(os.tmpdir(), "p1-")), H = path.join(TMP, "herr"), HOME = path.join(TMP, "home");
     for (const d of [H, path.join(HOME, ".config"), path.join(HOME, ".canal-logs")]) fs.mkdirSync(d, { recursive: true });
-    for (const s of ["escucha-slack.js", "regla-ok.js", "git-bash.js", "humano-activo.js", "lleva-hilo.js"])
+    for (const s of ["escucha-slack.js", "regla-ok.js", "git-bash.js", "humano-activo.js", "lleva-hilo.js", "ids-slack.js"])
       if (fs.existsSync(path.join(HERR, s))) fs.copyFileSync(path.join(HERR, s), path.join(H, s));
     const llamadas = path.join(TMP, "llamadas.txt").replace(/\\/g, "/");
     for (const s of ["atender-slack.sh", "atender-cursor-slack.sh", "atender-grok.sh", "avisar-coo.sh"])
