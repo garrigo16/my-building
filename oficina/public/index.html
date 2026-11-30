@@ -6453,7 +6453,7 @@ visitasDeTema=function(abrir){
     return true;
   });
 };
-const ALARMA_SALA={canal:"servidores",vigia:"servidores",codigo:"servidores",repo:"servidores",analisis:"servidores",escucha:"servidores",
+const ALARMA_SALA={canal:"servidores",canalGuardado:"servidores",vigia:"servidores",codigo:"servidores",repo:"servidores",analisis:"servidores",escucha:"servidores",
   escuchaParada:"servidores",turno:"servidores",slack:"servidores",respuesta:"servidores",claude:"enfermeria",colgado:"enfermeria",lanzar:"enfermeria"};
 function alarmasDeSala(tipoSala){ const e=(typeof J!=="undefined"&&J&&J.errores)||{};
   return Object.keys(ALARMA_SALA).filter(k=>e[k]&&ALARMA_SALA[k]===tipoSala).map(k=>AVISO_TIT[k]||k); }
@@ -7557,11 +7557,11 @@ async function atiendeAqui(b){
 }
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-atender-aqui]"); if(!b) return; e.preventDefault(); e.stopPropagation(); atiendeAqui(b); },true);
 const AVISO_TIT={update:"Una actualización no ha arrancado",turno:"Nadie atiende Slack",escucha:"Tus mensajes no despiertan a nadie",escuchaParada:"La escucha de Slack se para sola",
-  claude:"Claude no puede entrar",vigia:"El vigía no pasa",canal:"Las IAs no pueden hablar entre ellas",colgado:"Un Claude parece colgado",respuesta:"Una respuesta para ti no llegó a Slack",codigo:"Este equipo no está al día",repo:"Este equipo no puede subir al repo",slack:"No se puede leer Slack: lo de aquí puede estar viejo",
+  claude:"Claude no puede entrar",vigia:"El vigía no pasa",canal:"Las IAs no pueden hablar entre ellas",canalGuardado:"Canal: un bloque a medias guardado",colgado:"Un Claude parece colgado",respuesta:"Una respuesta para ti no llegó a Slack",codigo:"Este equipo no está al día",repo:"Este equipo no puede subir al repo",slack:"No se puede leer Slack: lo de aquí puede estar viejo",
   lanzar:"No se pudo lanzar una IA",analisis:"La oficina no ha podido repasar el estado"};
 const FUENTE_NOM={jira:"Jira",calendario:"la agenda",prs:"las PR",privados:"los privados",consumo:"el consumo",procesos:"los procesos",semana:"la semana",historial:"el historial",cursor:"Cursor",git:"el canal de las IAs"};
 // el detalle sin repetir el titular: se quita la frase que ya dice el título y queda qué pasa y qué hacer
-const AVISO_YA={claude:["Claude no puede entrar"],vigia:["El vigía no pasa"],canal:["ninguna IA puede publicar ahí hasta que se limpie"],colgado:["puede estar colgado esperando algo"],codigo:["Este equipo"],escucha:["tus mensajes no despiertan a nadie"],turno:["nadie atiende Slack y tus mensajes no despiertan a nadie","nadie atiende Slack"],repo:["No puedo subir al repo del Edificio","Este equipo no puede subir al repo"]};
+const AVISO_YA={claude:["Claude no puede entrar"],canalGuardado:["Canal: "],vigia:["El vigía no pasa"],canal:["ninguna IA puede publicar ahí hasta que se limpie"],colgado:["puede estar colgado esperando algo"],codigo:["Este equipo"],escucha:["tus mensajes no despiertan a nadie"],turno:["nadie atiende Slack y tus mensajes no despiertan a nadie","nadie atiende Slack"],repo:["No puedo subir al repo del Edificio","Este equipo no puede subir al repo"]};
 const mayA=x=>String(x).replace(/^([¿¡"«\s]*)(\p{L})/u,(m,p,l)=>p+l.toUpperCase());
 const detAviso=(k,t)=>{ t=String(t||""); for(const fr of AVISO_YA[k]||[]){ const i=t.toLowerCase().indexOf(fr.toLowerCase()); if(i<0) continue;
     const a=t.slice(0,i).replace(/[\s:;,.]+$/,""), b=t.slice(i+fr.length).replace(/^[\s:;,.]+/,""); t=a&&b?a+". "+mayA(b):mayA(a||b); break; }

@@ -639,6 +639,53 @@ function avisoSucio(est, ahora = Date.now()) {
   const d = WORKTREES[c[0]];
   return `El canal git «${c.join("» y «")}» tiene cambios a medias en ~/${d}${c.length > 1 ? " (y el otro)" : ""} desde las ${hhmm(est[c[0]])}: ninguna IA puede publicar ahí hasta que se limpie. Mira qué hay (git -C ~/${d} status) y, si sobra, git -C ~/${d} checkout -- .`;
 }
+// v701: canal a medias. Un worktree del canal sucio más de 10 min sin publicar-canal.sh en marcha (su cerrojo
+// ~/.canal-logs/publicar-canal-<canal>.cerrojo, de menos de 30 min) bloqueaba el canal hasta que alguien lo limpiara a mano.
+// Ahora se guarda el diff (con los ficheros nuevos) en ~/.canal-logs/canal-a-medias/AAAAMMDD-HHMMSS.diff y, SOLO si se escribió,
+// se limpia ese worktree (reset --hard y clean -fd). Nunca otro: la ruta sale de WORKTREES y nunca puede ser el repo de la oficina.
+// Si git falla, el diff guardado se queda y se devuelve el motivo; quien llama no reintenta en el mismo episodio.
+const CERROJO_VIVO = 30 * MIN;
+const dosD = (n) => String(n).padStart(2, "0");
+async function rescataSucio(can, desde, ejecuta = run, ahora = Date.now(), home = HOME) {
+  const d = WORKTREES[can]; if (!d) return { ok: false, motivo: `canal desconocido: ${can}` };
+  const wt = path.join(home, d);
+  if (path.resolve(wt) === path.resolve(__dirname, "..") || path.resolve(wt) === path.resolve(home)) return { ok: false, motivo: `ruta no permitida: ${wt}` };
+  if (!fs.existsSync(wt)) return null;
+  try { const st = fs.statSync(path.join(home, ".canal-logs", `publicar-canal-${can}.cerrojo`)); if (ahora - st.mtimeMs < CERROJO_VIVO) return null; } catch {}
+  const g = (...a) => ejecuta("git", ["-C", wt, ...a], { timeout: 60e3 });
+  const mal = (r, q) => `git ${q} falló: ${String(limpiaErr(r.err || r.out || "")).trim().slice(0, 160) || "sin detalle"}`;
+  const df = await g("diff", "HEAD", "--binary"); if (!df.ok) return { ok: false, motivo: mal(df, "diff") };
+  const nu = await g("ls-files", "--others", "--exclude-standard"); if (!nu.ok) return { ok: false, motivo: mal(nu, "ls-files") };
+  let txt = String(df.out || "");
+  for (const f of String(nu.out || "").split(/\r?\n/).map((x) => x.trim()).filter(Boolean)) {
+    let c; try { c = fs.readFileSync(path.join(wt, f), "utf8"); } catch (e) { c = `(no se pudo leer: ${e.message})`; }
+    txt += `\n### fichero nuevo (sin seguimiento): ${f}\n${c}${c.endsWith("\n") ? "" : "\n"}`;
+  }
+  const t = new Date(ahora), dir = path.join(home, ".canal-logs", "canal-a-medias");
+  const ruta = path.join(dir, `${t.getFullYear()}${dosD(t.getMonth() + 1)}${dosD(t.getDate())}-${dosD(t.getHours())}${dosD(t.getMinutes())}${dosD(t.getSeconds())}-${can}.diff`);
+  try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(ruta, txt); if (fs.readFileSync(ruta, "utf8") !== txt) throw new Error("el fichero guardado no coincide"); }
+  catch (e) { return { ok: false, motivo: `no pude guardar el diff: ${e.message}` }; }
+  const rs = await g("reset", "--hard", "-q"); if (!rs.ok) return { ok: false, ruta, motivo: mal(rs, "reset") };
+  const cl = await g("clean", "-fdq"); if (!cl.ok) return { ok: false, ruta, motivo: mal(cl, "clean") };
+  return { ok: true, ruta, desde };
+}
+// en la vuelta: los que llevan >10 min sucios; un intento por episodio (hechos[can] = desde del episodio ya intentado)
+const rescates = {}, canalMal = {}; let canalGuardadoT = 0;
+async function rescataSucios(est = sucios, ejecuta = run, ahora = Date.now(), home = HOME, hechos = rescates) {
+  const res = [];
+  for (const [can, t] of Object.entries(est)) {
+    if (ahora - t <= 10 * MIN || hechos[can] === t) continue;
+    const r = await rescataSucio(can, t, ejecuta, ahora, home); if (!r) continue;   // cerrojo vivo o sin worktree: se mira en la próxima
+    hechos[can] = t; if (r.ok) delete est[can];
+    res.push({ can, ...r });
+  }
+  return res;
+}
+function avisoRescate(r) {
+  const d = WORKTREES[r.can] || r.can;
+  if (r.ok) return `Canal: había un bloque a medias desde las ${hhmm(r.desde)}, guardado en ${r.ruta}. El worktree ~/${d} ya está limpio y las IAs pueden volver a publicar.`;
+  return `El canal git «${r.can}» tenía cambios a medias en ~/${d} y no pude guardarlos y limpiar: ${r.motivo}.${r.ruta ? ` El diff está guardado en ${r.ruta}.` : ""} No lo vuelvo a intentar: mira git -C ~/${d} status.`;
+}
 const AUTH_MAL = /^\s*(Failed to authenticate|.*OAuth access token is invalid|Invalid API key|Please run \/login|.*authentication_error)/im;
 function authClaude(dir = LOGS, ahora = Date.now()) {
   let ult = null;
@@ -3498,8 +3545,13 @@ async function refrescar() {
   if (nos.length) errores.respuesta = `${nos.length === 1 ? "Una respuesta" : nos.length + " respuestas"} de Claude para ti no ${nos.length === 1 ? "se pudo" : "se pudieron"} publicar en Slack (la última a las ${hhmm(nos[nos.length - 1].t)}, hilo ${nos[nos.length - 1].hilo}: «${nos[nos.length - 1].err}»). El texto está en ${nos[nos.length - 1].f}; escribe «sigue» en el hilo para que lo intente otra vez`;
   else delete errores.respuesta;
   // v258: worktrees del canal con cambios a medias (cada 10 min)
-  if (Date.now() - suciosT > 10 * MIN) { suciosT = Date.now(); miraWorktrees().catch(() => {}); }
-  const sz = avisoSucio(sucios); if (sz) errores.canal = sz; else delete errores.canal;
+  // v701: y si llevan más de 10 min sin publicar-canal.sh en marcha, se guarda el diff y se limpia (un intento por episodio)
+  if (Date.now() - suciosT > 10 * MIN) { suciosT = Date.now(); miraWorktrees().then(() => rescataSucios()).then((rs) => {
+    for (const r of rs) { if (r.ok) { errores.canalGuardado = avisoRescate(r); canalGuardadoT = Date.now(); } else canalMal[r.can] = avisoRescate(r); }
+  }).catch(() => {}); }
+  for (const can of Object.keys(canalMal)) if (!sucios[can]) delete canalMal[can];
+  if (errores.canalGuardado && Date.now() - canalGuardadoT > 24 * 60 * MIN) delete errores.canalGuardado;
+  const sz = Object.values(canalMal)[0] || avisoSucio(sucios); if (sz) errores.canal = sz; else delete errores.canal;
   // v230: ¿quién vigila al vigía? La oficina: si su latido (vigia-canal.ultimo, cada 15 min a cualquier hora) tiene más de 45 min,
   // aviso y una pasada a mano (como mucho una por hora). Sin el fichero (equipo sin vigía), nada.
   const vp = vigiaParado(LECTOR_VUELTA(path.join(LOGS, "vigia-canal.ultimo"), (t) => t == null ? "" : t));   // v628: sin bloquear (como leer: "" si no está)
@@ -5124,6 +5176,6 @@ if (servidor) servidor.on("error", (e) => {
 if (servidor) { if (RELEVO) pideRelevo().then((ok) => { if (ok) relevoDado = Date.now(); abrePuerto(); }); else abrePuerto(); }
 
 // v159: para los tests de regresión (oficina/pruebas/correr.js)
-if (PRUEBAS) module.exports = { auditaToca, quienDe: (m) => quien(m), esPrueba, sinPruebas, relevoAutoTic, verRelevoReg: () => relevoReg, feedbackRuta, leeMovil, esMovil, hostOk, origenOk, postLocal, setMovil: (m) => { MOVIL = m; }, encargoComoHumano, encargoCursorComoHumano, avisoOkEscritura, ganchosEstreno, aplazoEstreno, cuentaIAs, clasificaIA, iasVivas, actualizarRuta, errores, claveOficina: CLAVE, puertoOficina: PORT, DUENOS, lectorSinBloqueo, escribeSinBloquear, vueltaSinBloqueo, vigilanciaAhora, marcaHumano, apuntesVuelta, LECTOR_VUELTA, limpiaErr, cuerpoRelevo, heredaRelevo, verCodigo: () => codigo, UPD, upd, relevo, estadoUpdate, motivoArranque, estrena, repasaCodigo, verEstado: () => estado, diarioOtro, diarioHttp, informeHttp, limpiaTitulo, apuntesLimpios, leeApuntes, tituloHilo, temaDe, CANALES, REPO, horasTrabajo, enHorario, sumaHorasTrabajo, proximo805, leeOps, entreIAs, vivasEntre, cuentaCanalDia, canalHoy, ponAlDia, run, esGitRed, gitRed, analizar, bloquesDeTexto, horaBloque, opcionesDe, botonesDe, esTrabajo, gastoSesiones, setConsumo: (c) => { consumo = c; }, conTurno, sinTurno, setTurno: (t) => { turno = t; }, asuntoClaves, temasDesde, leerSemana, raices: () => raicesSemana, relanzaPendientes, sinRelanzados: () => { relanzados = []; }, lineas, rotaLogs, jiraVigia, cambioOficina, DEP_OFICINA, DEP_ESCUCHA, leerConsumo, verConsumo: () => consumo, anotados, prVigia, prCada, prs: () => prEstado, slackPost, cfg, jiraCred, huellaEstado, subeSobra, FICH_ESTADO, huellaEstadoAsync, gastoSesionesAsync, cursorApagado, grokApagado, fechaSinBloqueo, versionPagina, existeSinBloqueo, INDEX_HTML, miraInforme, quizaSubirEstado, fetchConTope, authClaude, estadoEscucha, vigilaEscucha, latidosDe, ordenLatido, turnoHuerfano, notaLatido, desdeTurno, leerTurno, verTurno: () => turno, turnoRuta, turnoAuto, decideTurnoAuto, enFranjaAuto, horarioAuto, HORARIO_AUTO, pasaTurno, escuchaVivaAqui, esperaDeFrase, iasNombradas, sinRegistroDe, turnosDe, cerrojoAuto, verErrores: () => ({ ...errores }), sinLatido: () => { latidoT = 0; }, vigiaParado, parseProcesos, hacenFaltaProcesos, miraWorktrees, avisoSucio, sesionesPorHilo, noEnviadas, claudesColgados, transcriptDe, miraCodigo, avisoCodigo, ritmoDe, leerLogs, leerSlack, leerGit, leerProcesos, etiquetaDe, okParaClaude, esOkHumano, esCortesia, llanoS, llevarDe, quePasaDe, borradorDe, borradorCitado, chatDe, verViejos: () => slackViejos, tareaManual, hastaCuando, RETENIDO_TUYO, seguridadProd, SEG_PROD_ENTORNO, SEG_PROD_ACCION, AVISO_SEG_PROD, porEntregarDe, setOrgs: (xs) => { orgsAqui = new Set(xs); }, llevaASlack, resumenRendimiento, anotaRetraso, sinEstrenarAhora, cuerpoEstado, marcaArranque, marcaFin, enMovimiento, guionRelanzar, relacionadosDe, escribeRelacionados, quizaInforme, gastoSesionesCada, avisoGit, precargaLogs, sueltaPrecarga, lineasAsync, notaLento, vigilaFsSync, refrescaConfig, pideRefresco, avisaOyentes, verArrancando: () => arrancando,
+if (PRUEBAS) module.exports = { auditaToca, quienDe: (m) => quien(m), esPrueba, sinPruebas, relevoAutoTic, verRelevoReg: () => relevoReg, feedbackRuta, leeMovil, esMovil, hostOk, origenOk, postLocal, setMovil: (m) => { MOVIL = m; }, encargoComoHumano, encargoCursorComoHumano, avisoOkEscritura, ganchosEstreno, aplazoEstreno, cuentaIAs, clasificaIA, iasVivas, actualizarRuta, errores, claveOficina: CLAVE, puertoOficina: PORT, DUENOS, lectorSinBloqueo, escribeSinBloquear, vueltaSinBloqueo, vigilanciaAhora, marcaHumano, apuntesVuelta, LECTOR_VUELTA, limpiaErr, cuerpoRelevo, heredaRelevo, verCodigo: () => codigo, UPD, upd, relevo, estadoUpdate, motivoArranque, estrena, repasaCodigo, verEstado: () => estado, diarioOtro, diarioHttp, informeHttp, limpiaTitulo, apuntesLimpios, leeApuntes, tituloHilo, temaDe, CANALES, REPO, horasTrabajo, enHorario, sumaHorasTrabajo, proximo805, leeOps, entreIAs, vivasEntre, cuentaCanalDia, canalHoy, ponAlDia, run, esGitRed, gitRed, analizar, bloquesDeTexto, horaBloque, opcionesDe, botonesDe, esTrabajo, gastoSesiones, setConsumo: (c) => { consumo = c; }, conTurno, sinTurno, setTurno: (t) => { turno = t; }, asuntoClaves, temasDesde, leerSemana, raices: () => raicesSemana, relanzaPendientes, sinRelanzados: () => { relanzados = []; }, lineas, rotaLogs, jiraVigia, cambioOficina, DEP_OFICINA, DEP_ESCUCHA, leerConsumo, verConsumo: () => consumo, anotados, prVigia, prCada, prs: () => prEstado, slackPost, cfg, jiraCred, huellaEstado, subeSobra, FICH_ESTADO, huellaEstadoAsync, gastoSesionesAsync, cursorApagado, grokApagado, fechaSinBloqueo, versionPagina, existeSinBloqueo, INDEX_HTML, miraInforme, quizaSubirEstado, fetchConTope, authClaude, estadoEscucha, vigilaEscucha, latidosDe, ordenLatido, turnoHuerfano, notaLatido, desdeTurno, leerTurno, verTurno: () => turno, turnoRuta, turnoAuto, decideTurnoAuto, enFranjaAuto, horarioAuto, HORARIO_AUTO, pasaTurno, escuchaVivaAqui, esperaDeFrase, iasNombradas, sinRegistroDe, turnosDe, cerrojoAuto, verErrores: () => ({ ...errores }), sinLatido: () => { latidoT = 0; }, vigiaParado, parseProcesos, hacenFaltaProcesos, miraWorktrees, avisoSucio, rescataSucio, rescataSucios, avisoRescate, sesionesPorHilo, noEnviadas, claudesColgados, transcriptDe, miraCodigo, avisoCodigo, ritmoDe, leerLogs, leerSlack, leerGit, leerProcesos, etiquetaDe, okParaClaude, esOkHumano, esCortesia, llanoS, llevarDe, quePasaDe, borradorDe, borradorCitado, chatDe, verViejos: () => slackViejos, tareaManual, hastaCuando, RETENIDO_TUYO, seguridadProd, SEG_PROD_ENTORNO, SEG_PROD_ACCION, AVISO_SEG_PROD, porEntregarDe, setOrgs: (xs) => { orgsAqui = new Set(xs); }, llevaASlack, resumenRendimiento, anotaRetraso, sinEstrenarAhora, cuerpoEstado, marcaArranque, marcaFin, enMovimiento, guionRelanzar, relacionadosDe, escribeRelacionados, quizaInforme, gastoSesionesCada, avisoGit, precargaLogs, sueltaPrecarga, lineasAsync, notaLento, vigilaFsSync, refrescaConfig, pideRefresco, avisaOyentes, verArrancando: () => arrancando,
   leeRed, leeFuente, ESPERA_FUENTE, notaPaso, resumenFuentes, trasExcepcion, tic, leerCursor, slack, setRefrescar: (f) => { refrescarDe = f; ultimoRefresco = 0; corriendo = false; },
   COORD, leeDelegados, leeJuntados, leeEnEllo, mandaEnEllo, enElloRuta, HOSTS, apuntaDelegado, coordinadores, delegarRuta, juntarRuta, trasCursor, cursorApagado, quizaCalendario, sinCalendario: () => { calT = 0; calEnCurso = false; reuniones = null; delete errores.calendario; }, verReuniones: () => reuniones, CLAVE, TEXTO_EN_ELLO, setPR: (o) => { prEstado = o || {}; }, setCorteTitulo1: (t) => { corteTitulo1 = t === null ? ARRANQUE_TIT1 : t; }, setJira: (o) => { jiraContestados = o; }, setJiraCreadas: (o) => { jiraCreadas = o; } };

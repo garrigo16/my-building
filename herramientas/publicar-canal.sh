@@ -53,6 +53,11 @@ if [ -f "$CFG_SEC" ]; then
 fi
 
 cd "$WT"
+# v701: cerrojo mientras publico. La oficina (server.js rescataSucio) no rescata ni limpia un worktree sucio si hay un cerrojo de
+# menos de 30 min: una publicación en marcha lo ensucia. Se borra al salir (con la nota hecha aquí, si la hay).
+CERROJO="$HOME/.canal-logs/publicar-canal-$CANAL.cerrojo"
+mkdir -p "$HOME/.canal-logs"; echo $$ > "$CERROJO"
+trap 'rm -f "$CERROJO" ${NOTA_HECHA:+"$NOTA_HECHA"}' EXIT
 git diff --quiet && git diff --cached --quiet || { echo "worktree $WT sucio; no publico" >&2; exit 3; }
 
 traer() { timeout 90 git -c gc.auto=0 fetch -q origin "+refs/heads/$RAMA:refs/remotes/origin/$RAMA" || true; }
