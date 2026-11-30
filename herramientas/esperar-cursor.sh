@@ -19,7 +19,8 @@ case "$CANAL" in
   *) echo "canal desconocido: $CANAL" >&2; exit 2 ;;
 esac
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CFG="$HOME/.config/canal-slack.env"; set -a; . <(tr -d '\r' < "$CFG"); set +a   # sin CR: el Bloc de notas guarda CRLF
+lee_env() { local f=$1 l k v q=" ${*:2} "; [ -f "$f" ] || return 0; while IFS= read -r l || [ -n "$l" ]; do l=${l%$'\r'}; l=${l#export }; k=${l%%=*}; [ "$k" != "$l" ] || continue; case "$q" in *" $k "*) v=${l#*=}; v=${v%"${v##*[![:space:]]}"}; case $v in \"*\") v=${v#\"}; v=${v%\"};; \'*\') v=${v#\'}; v=${v%\'};; esac; export "$k=$v";; esac; done < "$f"; }   # v691 (Miquel, punto 5): del .env solo las claves de este script, sin ejecutarlo
+CFG="$HOME/.config/canal-slack.env"; lee_env "$CFG" CURSOR_API_KEY CURSOR_API_URL   # sin CR: el Bloc de notas guarda CRLF
 . "$AQUI/cursor-cuenta.sh"; cursor_personal || true   # v580: el agente se lanzó con la cuenta personal si este equipo la tiene
 API=https://api.cursor.com/v1/agents
 if [ "${CANAL_PRUEBAS:-0}" = 1 ] && [ -n "${CURSOR_API_URL:-}" ]; then API=$CURSOR_API_URL; fi

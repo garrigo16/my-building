@@ -24,7 +24,8 @@ if [ -f "$AQUI/grok-apagado" ] && { [ "${CANAL_PRUEBAS:-0}" != 1 ] || [ "${GROK_
   CANAL_DESVIO_GROK=1 exec bash "$AQUI/lanzar-claude.sh" "$CANAL" "$NOTA" "$SHA" "$DESDE"
 fi
 CFG="$HOME/.config/canal-slack.env"
-[ -f "$CFG" ] && { set -a; . <(tr -d '\r' < "$CFG"); set +a; }   # sin CR: el Bloc de notas guarda CRLF
+lee_env() { local f=$1 l k v q=" ${*:2} "; [ -f "$f" ] || return 0; while IFS= read -r l || [ -n "$l" ]; do l=${l%$'\r'}; l=${l#export }; k=${l%%=*}; [ "$k" != "$l" ] || continue; case "$q" in *" $k "*) v=${l#*=}; v=${v%"${v##*[![:space:]]}"}; case $v in \"*\") v=${v#\"}; v=${v%\"};; \'*\') v=${v#\'}; v=${v%\'};; esac; export "$k=$v";; esac; done < "$f"; }   # v691 (Miquel, punto 5): del .env solo las claves de este script, sin ejecutarlo
+[ -f "$CFG" ] && { lee_env "$CFG" GROK_WEBHOOK_URL GROK_WEBHOOK_KEY; }   # sin CR: el Bloc de notas guarda CRLF
 if [ -z "${GROK_WEBHOOK_URL:-}" ] || [ -z "${GROK_WEBHOOK_KEY:-}" ]; then
   bash "$AQUI/avisar-humano.sh" "Se pide tercera lectura ($CANAL ${SHA:0:10}) y Grok Bot no tiene webhook configurado."
   exit 8

@@ -63,6 +63,20 @@ foreach ($n in $tareas.Keys) {
   Register-ScheduledTask -TaskName $n -Action $a -Trigger $tr -Settings $set -Force | Out-Null
   Write-Host "   $n creada"
 }
+# v691 (Miquel, punto 1): el túnel público de Coo (cloudflared hacia la pasarela 127.0.0.1:4392) ya no existe en el código
+# (tunel-coo.js no está; solo daba 404), pero en equipos instalados antes seguía la tarea «Canal IAs - tunel Coo» y un
+# oficina-arranque.vbs que lo relanzaba en cada arranque. Se retiran si existen: la tarea se borra y el .vbs se renombra a
+# .retirado (no se borra, por si se recupera la publicación de Coo). Este instalador nunca los crea.
+$tunel = 'Canal IAs - tunel Coo'
+if (Get-ScheduledTask -TaskName $tunel -ErrorAction SilentlyContinue) {
+  Stop-ScheduledTask -TaskName $tunel -ErrorAction SilentlyContinue
+  Unregister-ScheduledTask -TaskName $tunel -Confirm:$false
+  Write-Host "   $tunel retirada (el tunel publico de Coo ya no se usa)"
+}
+$inicio = [Environment]::GetFolderPath('Startup')
+foreach ($v in @((Join-Path $relevo 'herramientas\oficina-arranque.vbs'), (Join-Path $relevo 'oficina-arranque.vbs'), (Join-Path $inicio 'oficina-arranque.vbs'), (Join-Path $inicio 'oficina-arranque.lnk'))) {
+  if (Test-Path $v) { Move-Item -Force $v "$v.retirado"; Write-Host "   $v retirado (relanzaba el tunel de Coo)" }
+}
 $vbs = Join-Path $relevo 'herramientas\vigia-canal-oculto.vbs'
 $aV = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument "`"$vbs`""
 $tV = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 15) -RepetitionDuration (New-TimeSpan -Days 3650)

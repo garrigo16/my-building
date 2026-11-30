@@ -6,7 +6,8 @@
 # Codigos: 0 ok · 2 uso · 8 sin token · 9 Slack rechazó.
 set -euo pipefail
 CFG="$HOME/.config/canal-slack.env"
-[ -f "$CFG" ] && { set -a; . <(tr -d '\r' < "$CFG"); set +a; }
+lee_env() { local f=$1 l k v q=" ${*:2} "; [ -f "$f" ] || return 0; while IFS= read -r l || [ -n "$l" ]; do l=${l%$'\r'}; l=${l#export }; k=${l%%=*}; [ "$k" != "$l" ] || continue; case "$q" in *" $k "*) v=${l#*=}; v=${v%"${v##*[![:space:]]}"}; case $v in \"*\") v=${v#\"}; v=${v%\"};; \'*\') v=${v#\'}; v=${v%\'};; esac; export "$k=$v";; esac; done < "$f"; }   # v691 (Miquel, punto 5): del .env solo las claves de este script, sin ejecutarlo
+[ -f "$CFG" ] && { lee_env "$CFG" SLACK_BOT_TOKEN SLACK_API_URL; }
 [ -n "${SLACK_BOT_TOKEN:-}" ] || { echo "sin SLACK_BOT_TOKEN" >&2; exit 8; }
 API=https://slack.com/api
 if [ "${CANAL_PRUEBAS:-0}" = 1 ] && [ -n "${SLACK_API_URL:-}" ]; then API=$SLACK_API_URL; fi

@@ -29,7 +29,8 @@ bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/freno.sh" cursor || {
 unset CANAL_ORIGEN_HUMANO   # v638: «viene de Humano» vale para este salto; lo siguiente ya cuenta en el freno
 
 CFG="$HOME/.config/canal-slack.env"
-if [ -z "${CURSOR_API_KEY:-}" ] && [ -f "$CFG" ]; then set -a; . <(tr -d '\r' < "$CFG"); set +a; fi   # sin CR: el Bloc de notas guarda CRLF
+lee_env() { local f=$1 l k v q=" ${*:2} "; [ -f "$f" ] || return 0; while IFS= read -r l || [ -n "$l" ]; do l=${l%$'\r'}; l=${l#export }; k=${l%%=*}; [ "$k" != "$l" ] || continue; case "$q" in *" $k "*) v=${l#*=}; v=${v%"${v##*[![:space:]]}"}; case $v in \"*\") v=${v#\"}; v=${v%\"};; \'*\') v=${v#\'}; v=${v%\'};; esac; export "$k=$v";; esac; done < "$f"; }   # v691 (Miquel, punto 5): del .env solo las claves de este script, sin ejecutarlo
+if [ -z "${CURSOR_API_KEY:-}" ] && [ -f "$CFG" ]; then lee_env "$CFG" CURSOR_API_KEY CURSOR_API_URL CURSOR_REPO_URL CURSOR_MODELO; fi   # sin CR: el Bloc de notas guarda CRLF
 cursor_personal || true   # v580: con clave personal en este equipo, esa manda
 [ -n "${CURSOR_API_KEY:-}" ] || { echo "SIN CURSOR: no hay CURSOR_API_KEY ni en $CFG" >&2; exit 8; }
 

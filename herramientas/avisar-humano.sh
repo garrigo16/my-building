@@ -5,7 +5,8 @@
 set -euo pipefail
 TXT=${1:?texto}
 CFG="$HOME/.config/canal-slack.env"
-[ -f "$CFG" ] && { set -a; . <(tr -d '\r' < "$CFG"); set +a; }   # sin CR: el Bloc de notas guarda CRLF
+lee_env() { local f=$1 l k v q=" ${*:2} "; [ -f "$f" ] || return 0; while IFS= read -r l || [ -n "$l" ]; do l=${l%$'\r'}; l=${l#export }; k=${l%%=*}; [ "$k" != "$l" ] || continue; case "$q" in *" $k "*) v=${l#*=}; v=${v%"${v##*[![:space:]]}"}; case $v in \"*\") v=${v#\"}; v=${v%\"};; \'*\') v=${v#\'}; v=${v%\'};; esac; export "$k=$v";; esac; done < "$f"; }   # v691 (Miquel, punto 5): del .env solo las claves de este script, sin ejecutarlo
+[ -f "$CFG" ] && { lee_env "$CFG" SLACK_HUMANO_ID SLACK_WEBHOOK_CANAL; }   # sin CR: el Bloc de notas guarda CRLF
 eval "$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null)"   # IDs de Slack: config.local.json manda sobre el .env
 [ -n "${SLACK_WEBHOOK_CANAL:-}" ] || { echo "sin webhook: $TXT" >&2; exit 8; }
 M="@humano"; [ -n "${SLACK_HUMANO_ID:-}" ] && M="<@$SLACK_HUMANO_ID>"

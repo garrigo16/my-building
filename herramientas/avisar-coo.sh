@@ -4,7 +4,8 @@ _cfg="$(dirname "${BASH_SOURCE[0]}")/config.sh"; [ -f "$_cfg" ] && . "$_cfg"   #
 CH=${1:?channel}; HILO=${2:?thread_ts}; QUIEN=${3:-una IA}; TS=${4:-$HILO}; VARIAS=${5:-}
 ADJ=${6:-}   # v656: rutas de los adjuntos locales de Humano (una por línea), si los hay
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CFG="$HOME/.config/canal-slack.env"; set -a; . <(tr -d '\r' < "$CFG"); set +a
+lee_env() { local f=$1 l k v q=" ${*:2} "; [ -f "$f" ] || return 0; while IFS= read -r l || [ -n "$l" ]; do l=${l%$'\r'}; l=${l#export }; k=${l%%=*}; [ "$k" != "$l" ] || continue; case "$q" in *" $k "*) v=${l#*=}; v=${v%"${v##*[![:space:]]}"}; case $v in \"*\") v=${v#\"}; v=${v%\"};; \'*\') v=${v#\'}; v=${v%\'};; esac; export "$k=$v";; esac; done < "$f"; }   # v691 (Miquel, punto 5): del .env solo las claves de este script, sin ejecutarlo
+CFG="$HOME/.config/canal-slack.env"; lee_env "$CFG" SLACK_HUMANO_ID SLACK_WS_URL COO_WEBHOOK_URL COO_WEBHOOK_KEY GROK_WEBHOOK_URL GROK_WEBHOOK_KEY COO_PLAZO_MIN
 eval "$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null)"   # IDs de Slack: config.local.json manda sobre el .env
 LOGF="$HOME/.canal-logs/avisar-coo.log"
 # Interruptor de Grok Bot: Coo va por Grok Bot y comparte interruptor con Grok (herramientas/grok-apagado). Con él no se llama al

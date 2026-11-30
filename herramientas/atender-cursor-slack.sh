@@ -6,7 +6,8 @@ AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 mkdir -p "$HOME/.canal-logs"
 LOGF="$HOME/.canal-logs/cursor-slack-$(date +%Y%m%d-%H%M%S).log"
 exec >>"$LOGF" 2>&1
-CFG="$HOME/.config/canal-slack.env"; set -a; . <(tr -d '\r' < "$CFG"); set +a
+lee_env() { local f=$1 l k v q=" ${*:2} "; [ -f "$f" ] || return 0; while IFS= read -r l || [ -n "$l" ]; do l=${l%$'\r'}; l=${l#export }; k=${l%%=*}; [ "$k" != "$l" ] || continue; case "$q" in *" $k "*) v=${l#*=}; v=${v%"${v##*[![:space:]]}"}; case $v in \"*\") v=${v#\"}; v=${v%\"};; \'*\') v=${v#\'}; v=${v%\'};; esac; export "$k=$v";; esac; done < "$f"; }   # v691 (Miquel, punto 5): del .env solo las claves de este script, sin ejecutarlo
+CFG="$HOME/.config/canal-slack.env"; lee_env "$CFG" SLACK_BOT_TOKEN SLACK_API_URL SLACK_WS_URL SLACK_CANAL_NOMBRE SLACK_HUMANO_ID SLACK_CLAUDE_ID SLACK_COO_ID SLACK_CURSOR_ID CURSOR_API_KEY CURSOR_API_URL CURSOR_MODELO CURSOR_PASO_S CURSOR_REINTENTO_S CURSOR_ESPERAS
 eval "$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null)"   # IDs de Slack: config.local.json manda sobre el .env
 leer() { J="$J" K="$1" node -e 'const j=JSON.parse(require("fs").readFileSync(process.env.J,"utf8"));process.stdout.write(String(j[process.env.K]||""))'; }
 CH=$(leer channel); TS=$(leer ts); HILO=$(leer thread_ts); QUIEN=$(leer quien)

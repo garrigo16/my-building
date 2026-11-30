@@ -14,7 +14,8 @@ case "$CANAL" in principal|"${CANAL2_NOMBRE:-proyecto}") ;; *) echo "canal desco
 CFG="$HOME/.config/canal-slack.env"
 if [ -z "${SLACK_WEBHOOK_CANAL:-}" ] && [ -f "$CFG" ]; then
   # shellcheck disable=SC1090
-  set -a; . <(tr -d '\r' < "$CFG"); set +a   # sin CR: el Bloc de notas guarda CRLF
+  lee_env() { local f=$1 l k v q=" ${*:2} "; [ -f "$f" ] || return 0; while IFS= read -r l || [ -n "$l" ]; do l=${l%$'\r'}; l=${l#export }; k=${l%%=*}; [ "$k" != "$l" ] || continue; case "$q" in *" $k "*) v=${l#*=}; v=${v%"${v##*[![:space:]]}"}; case $v in \"*\") v=${v#\"}; v=${v%\"};; \'*\') v=${v#\'}; v=${v%\'};; esac; export "$k=$v";; esac; done < "$f"; }   # v691 (Miquel, punto 5): del .env solo las claves de este script, sin ejecutarlo
+  lee_env "$CFG" SLACK_HUMANO_ID SLACK_CURSOR_ID SLACK_WEBHOOK_CANAL   # sin CR: el Bloc de notas guarda CRLF
 fi
 eval "$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null)"   # IDs de Slack: config.local.json manda sobre el .env
 [ -n "${SLACK_WEBHOOK_CANAL:-}" ] || { echo "SIN NOTA: no hay SLACK_WEBHOOK_CANAL ni $CFG" >&2; exit 8; }

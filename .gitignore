@@ -27,3 +27,8 @@ oficina/app-pc/Oficina.exe
 
 # v680: se rehace en cada equipo (herramientas/contexto-trabajo.js); versionado ensuciaría main
 CONTEXTO-TRABAJO.md
+
+# v691 (Miquel, punto 5): restos de una carpeta de usuario y el arranque local de un equipo; nunca al repo
+.local/
+Microsoft/
+oficina-arranque.vbs

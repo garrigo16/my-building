@@ -2,7 +2,8 @@
 set -uo pipefail
 CANAL=${1:?canal}; NOTA=${2:?nota}; SHA=${3:?sha}
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-CFG="$HOME/.config/canal-slack.env"; set -a; . <(tr -d '\r' < "$CFG"); set +a
+lee_env() { local f=$1 l k v q=" ${*:2} "; [ -f "$f" ] || return 0; while IFS= read -r l || [ -n "$l" ]; do l=${l%$'\r'}; l=${l#export }; k=${l%%=*}; [ "$k" != "$l" ] || continue; case "$q" in *" $k "*) v=${l#*=}; v=${v%"${v##*[![:space:]]}"}; case $v in \"*\") v=${v#\"}; v=${v%\"};; \'*\') v=${v#\'}; v=${v%\'};; esac; export "$k=$v";; esac; done < "$f"; }   # v691 (Miquel, punto 5): del .env solo las claves de este script, sin ejecutarlo
+CFG="$HOME/.config/canal-slack.env"; lee_env "$CFG" SLACK_BOT_TOKEN SLACK_CANAL_ID SLACK_HUMANO_ID LLEVAR_A_SLACK
 eval "$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null)"   # IDs de Slack: config.local.json manda sobre el .env
 CH=${SLACK_CANAL_ID:-CCANAL00001}
 L="$HOME/.canal-logs"; mkdir -p "$L"; TSF="$L/timbre-hilo.txt"
