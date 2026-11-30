@@ -18,6 +18,9 @@ const RE_ACUSE = /\b(lo miro|lo miramos|lo reviso|te traigo|os traigo|traigo una
 const RE_FINAL = /\[\s*(hecho|te toca|espera)\b/i;
 
 const txt = (m) => String((m && m.texto) || "");
+// v705: el coordinador puede llamarse de otra forma (config.local.json → coordinador.nombre); para RECONOCER, su nombre vale por «Coo»
+const aCoo = (() => { try { return require("./coordinador.js").aCoo; } catch (e) { return (s) => String(s == null ? "" : s); } })();
+const rtxt = (m) => aCoo(txt(m));
 // ¿lo publicó la oficina sola? Con el prefijo (v661), o la línea de la respuesta conjunta, o con la cuenta de Humano desde la app de la
 // oficina hablando de «Humano» en tercera persona (el «resuelto: … la mergeó Humano» del cierre del 26/11 18:47 no lo escribió él).
 function esDeOficina(m) {
@@ -42,13 +45,13 @@ function encargoAbierto(msgs, cierran = []) {
   for (let i = ms.length - 1; i >= 0; i--) {
     const m = ms[i];
     if (RE_FINAL.test(txt(m)) && /\[\s*hecho\b/i.test(txt(m)) && !/\[\s*lo hace\b/i.test(txt(m))) return null;   // lo último cierra
-    const ia = IAS.find((x) => reEncargo(x).test(txt(m)));
+    const ia = IAS.find((x) => reEncargo(x).test(rtxt(m)));
     if (!ia) continue;
     // v696 (RFO 30/11): «[lo hace: Claude]» de Claude es su estado; antes se saltaba y mandaba el encargo anterior a Cursor (10:02 pisaba
     // el 10:07). El [lo hace: X] más reciente gana: es lo abierto, a nombre de X (se cierra igual, cuando X escribe algo que no es acuse)
     // Solo cuando antes hay un encargo a OTRA IA (si no, sigue siendo su estado y se salta: v661, v686).
     const propio = m.quien === ia && !esDeOficina(m);
-    if (propio && !ms.slice(0, i).some((x) => IAS.some((o) => o !== ia && x.quien !== o && reEncargo(o).test(txt(x))))) continue;
+    if (propio && !ms.slice(0, i).some((x) => IAS.some((o) => o !== ia && x.quien !== o && reEncargo(o).test(rtxt(x))))) continue;
     const cerrado = tras(ms, i, cierran).some((x) => x.quien === ia && !esDeOficina(x) && !esAcuse(x));
     return cerrado ? null : { ia, t: tDe(m), texto: txt(m).slice(0, 200), ...(propio ? { propio: true } : {}) };
   }
@@ -62,7 +65,7 @@ function preguntaSinRespuesta(msgs, cierran = []) {
   for (; i >= 0; i--) if (deHumano(ms[i])) break;
   if (i < 0) return null;
   const q = ms[i], t = txt(q);
-  const a = IAS.filter((x) => new RegExp(`\\b${x}\\b`, "i").test(t));
+  const a = IAS.filter((x) => new RegExp(`\\b${x}\\b`, "i").test(aCoo(t)));
   if (!a.length) return null;   // a una persona («Eva, ¿…?») no: eso no lo contesta una IA
   if (tras(ms, i, cierran).some((x) => deIA(x) && !esAcuse(x))) return null;
   return { t: tDe(q), texto: t.slice(0, 200), a };

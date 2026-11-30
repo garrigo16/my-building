@@ -258,7 +258,7 @@ function yaRelanzado(hilo, ts, f = path.join(LOGS, "traspasos.log")) {
 }
 function esOkCorto(t) { return require(path.join(AQUI, "regla-ok.js")).esOk(t); }
 function haceIA(t, ia) {
-  return new RegExp(`\\[\\s*lo hace\\s*:?\\s*[*_]*${ia}\\b`, "i").test(String(t || "")) && !/\[\s*te toca\b/i.test(String(t || ""));
+  return new RegExp(`\\[\\s*lo hace\\s*:?\\s*[*_]*${ia}\\b`, "i").test((() => { try { return require("./coordinador.js").aCoo(String(t || "")); } catch (x) { return String(t || ""); } })()) && !/\[\s*te toca\b/i.test(String(t || ""));
 }
 // v155: el último mensaje de una IA antes de este en el hilo, si pide un OK para algo que hace CLAUDE → {quien, texto}
 // v632: el hilo se lee UNA vez para las dos preguntas (el OK para Claude y P1). Sin token, null.
