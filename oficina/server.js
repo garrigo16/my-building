@@ -3742,6 +3742,7 @@ async function refrescar() {
       coordinacion: COORD.coordinacion(),
       reuniones: typeof reuniones === "undefined" ? null : reuniones, casa: HOME,
       version: versionPagina(),   // v660: la de todo public/, no solo index.html. v640: sin bloquear (19/11: «statSync index.html tardó 9.6 s»)
+      perfilPintado: perfilPintado(),   // v745: portátil = lienzo ≤1920x1080 px y sin HDR (perfil-pintado.js)
       appPc: versionAppPc(),   // v743: versión de la app de escritorio (Oficina.exe) en app-pc
       update: estadoUpdate(),
       rendimiento: resumenRendimiento(rend) };
@@ -3935,6 +3936,9 @@ alAbrir(() => { setTimeout(() => { try { auditaToca(); } catch (e) {} }, 60e3).u
 alAbrir(() => { const rota = () => { const r = rotaLogs(); if (r.borrados || r.recortados.length) anota(`logs: ${r.borrados} de lanzamientos viejos fuera${r.recortados.length ? "; recortados " + r.recortados.join(", ") : ""}`); };
   setTimeout(rota, 60e3); setInterval(rota, 24 * 3600e3); });
 
+// v745: cómo pinta el Refugio en este equipo: OFICINA_PINTADO o ~/.config/oficina-pintado.txt (portatil|normal); si no, el nombre de equipo
+let perfilPintadoMem = null;
+const perfilPintado = () => { if (perfilPintadoMem) return perfilPintadoMem; const P = require("./public/perfil-pintado.js"); let v = process.env.OFICINA_PINTADO || ""; if (!v) try { v = fs.readFileSync(path.join(HOME, ".config", "oficina-pintado.txt"), "utf8"); } catch (e) {} return (perfilPintadoMem = P.deEquipo(String(v).trim() || EQUIPO)); };
 const EQUIPO = (() => { try { return fs.readFileSync(path.join(HOME, ".config", "oficina-equipo.txt"), "utf8").trim().toLowerCase(); } catch (e) { return ""; } })();
 let turno = { equipo: EQUIPO, de: "", mio: !EQUIPO, sabido: !EQUIPO };
 // v563: el diario solo existe con nombre de equipo (sin él no hay turno ni nada que viaje) y nunca en las pruebas

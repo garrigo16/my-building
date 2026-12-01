@@ -46,15 +46,15 @@ struct V { @builtin(position) p: vec4f, @location(0) q: vec2f, @location(1) col:
 }`;
 
   // instala la capa sobre el lienzo; devuelve {pinta(luces,T,alfa), activa()}. Sin GPU/HDR no crea nada.
-  function instala({ lienzo, win } = {}) {
+  function instala({ lienzo, win, permitido = () => true } = {}) {   // v745: permitido() = false en el portátil (perfil-pintado.js)
     win = win || (typeof window !== "undefined" ? window : {});
     let cv = null, ctx = null, dev = null, pipe = null, buf = null, uni = null, cap = 0, bg = null, ultimo = null, arrancando = false;
     const quita = () => { if (cv && cv.parentNode) cv.parentNode.removeChild(cv); if (dev) try { dev.destroy(); } catch (e) {} cv = ctx = dev = pipe = buf = uni = bg = null; cap = 0; };
     async function arranca() {
-      if (arrancando || cv || !activar(detecta(win)) || !lienzo) return; arrancando = true;
+      if (arrancando || cv || !permitido() || !activar(detecta(win)) || !lienzo) return; arrancando = true;
       try {
         const ad = await win.navigator.gpu.requestAdapter(); if (!ad) return;
-        const d = await ad.requestDevice(); if (!activar(detecta(win))) { d.destroy(); return; }
+        const d = await ad.requestDevice(); if (!permitido() || !activar(detecta(win))) { d.destroy(); return; }
         const c = win.document.createElement("canvas"); c.id = "rv-luces"; c.setAttribute("aria-hidden", "true");
         c.style.cssText = "position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;dynamic-range-limit:no-limit";
         const x = c.getContext("webgpu"); if (!x) { d.destroy(); return; }
@@ -72,6 +72,7 @@ struct V { @builtin(position) p: vec4f, @location(0) q: vec2f, @location(1) col:
     }
     function pinta(luces, T, alfa = 1) {
       ultimo = [luces, T, alfa];
+      if (!permitido()) { if (cv) quita(); return; }
       if (!cv) { if (activar(detecta(win))) arranca(); return; }
       if (cv.width !== T.W || cv.height !== T.H) { cv.width = T.W; cv.height = T.H; }
       const hs = halos(luces, T, { hdr: true, alfa }), n = hs.length;
