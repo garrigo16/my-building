@@ -82,7 +82,7 @@ module.exports = async ({ prueba, igual, casa, C, T, setAhora }) => {
       // 5) la marca no vale sin la oficina, ni con un mensaje de Humano
       const f = lanza({ ...MIRA, oficina: false }, { FALSO_MIRADA: "NADA" });
       const g = lanza({ ...MIRA, quien: "Humano" }, { FALSO_MIRADA: "NADA" });
-      igual([f.length, modelo(f[0].a), g.length, modelo(g[0].a)], [1, "claude-sonnet-5-5", 1, "claude-sonnet-5-5"], "sin la oficina o de Humano: ni mirada ni Haiku");
+      igual([f.length, modelo(f[0].a), g.length, modelo(g[0].a)], [1, "claude-sonnet-5-5", 1, "claude-opus-5-5"], "sin la oficina o de Humano: ni mirada ni Haiku (v784: a Humano, Opus)");
       const log = fs.readFileSync(path.join(HOME, ".canal-logs", "sesiones-slack.log"), "utf8");
       casa(log, /mirada \(claude-haiku-5-5\): sigue igual/, "sesiones-slack.log: «sigue igual»");
       casa(log, /mirada \(claude-haiku-5-5, rc=0\): La mirada en lectura[^\n]*TERMINADO[^\n]*→ sigue claude-sonnet-5-5/, "sesiones-slack.log: la segunda fase");

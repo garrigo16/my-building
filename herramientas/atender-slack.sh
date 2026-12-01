@@ -33,7 +33,10 @@ if [ "$(grep -cv '^[[:space:]]*$' "$TXTF")" -le 1 ] && [ ${#SINMENC} -le 80 ] &&
 [ "$QUIEN" = "Humano" ] && [ "$ES_OK" = 1 ] && OK_TODO=1 || OK_TODO=0
 # (desde la oficina manda su marca: el servidor ya ha decidido si el mensaje es un OK)
 if [ "$DESDE_OFICINA" = "true" ]; then { [ "$ESCRITURA_OFI" = "true" ] && [ "$QUIEN" = "Humano" ]; } && OK_TODO=1 || OK_TODO=0; fi
-PIDE_OPUS=0; grep -qiE '(^|[^[:alpha:]])opus([^[:alpha:]]|$)' "$TXTF" && PIDE_OPUS=1
+# v784: si escribe una PERSONA contesta Opus sin tener que pedirlo. Personas: Humano (en la copia de un compañero, su dueño
+# también llega como Humano) y los nombres de PERSONAS_SLACK (separados por espacios). Lo que no es una persona (Coo, Cursor,
+# la oficina, otra app o IA) sigue con Sonnet, aunque diga «opus». La mirada sigue en Haiku (abajo).
+PERS=${PERSONAS_SLACK:-}; ES_PERSONA=0; case " humano ${PERS,,} " in *" ${QUIEN,,} "*) ES_PERSONA=1 ;; esac
 NAVEGADOR=0; [ "$QUIEN" = "Humano" ] && grep -qiE '🌐|con (el )?navegador|usa (el )?navegador|abre (el )?navegador' "$TXTF" && NAVEGADOR=1
 PIDE_MULE=0; grep -qiE 'mule|anypoint|cloudhub' "$TXTF" && PIDE_MULE=1
 OK_PR=0
@@ -377,8 +380,9 @@ NO_ESCRIBIR+=( "Bash(*sf/client*)" "Bash(*sf\client*)" "PowerShell(*sf/client*)"
 # responder-privado.sh solo con el OK de Humano para contestar (OK_PRIV); --prueba siempre bloqueado sin OK también (es igual de simple)
 [ "$OK_PRIV" = 1 ] || NO_ESCRIBIR+=( "Bash(*responder-privado.sh*)" "PowerShell(*responder-privado.sh*)" )
 echo "$(date -Is) hilo $HILO quien=$QUIEN sesion=${SES[*]} escritura=$ESCRITURA" >> "$HOME/.canal-logs/sesiones-slack.log"
+# Sonnet por defecto (cuota). v784: a una persona (ES_PERSONA, arriba), Opus siempre.
 MODELO=claude-sonnet-5-5
-if [ "$QUIEN" = "Humano" ] && [ "$PIDE_OPUS" = 1 ]; then MODELO=claude-opus-5-5; fi
+if [ "$ES_PERSONA" = 1 ]; then MODELO=claude-opus-5-5; fi
 TOPE_USD=${TOPE_USD:-3}; [ "$MODELO" = claude-opus-5-5 ] && TOPE_USD=${TOPE_USD_OPUS:-6}
 if [ "$ESCRITURA" = 1 ] && [ "$QUIEN" = "Humano" ] && [ -z "${TOPE_USD_FIJO:-}" ]; then
   if [ "$MODELO" = claude-opus-5-5 ]; then TOPE_USD=12; else TOPE_USD=8; fi
