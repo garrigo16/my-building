@@ -1133,6 +1133,30 @@ async function traeLatidosOtro(raiz = path.join(__dirname, "..")) {
   } catch (e) {} finally { latidosOtroEnCurso = false; }
 }
 const leeLatidos = () => [].concat(LECTOR_VUELTA(path.join(LOGS, "latidos.json"), (t) => { try { const x = JSON.parse(t || "[]"); return Array.isArray(x) ? x : []; } catch (e) { return []; } }) || [], latidosOtro);
+// v779: Coo publicó dos veces el mismo texto con su conector, con 24 s de diferencia, tras un solo aviso. Si la misma app (o bot) publica el mismo texto
+// en el mismo hilo con menos de 2 min de diferencia, se queda el primero, en la sala y en lo que se cuenta. Con 2 min o más, o si lo
+// escribe una persona, se quedan todos.
+const REPETIDO_SEG = 120;
+function quitaRepetidos(msgs, seg = REPETIDO_SEG) {
+  const vistos = [];
+  return (msgs || []).filter((m) => {
+    const app = m && (m.app_id || m.bot_id), texto = String((m && m.text) || "").replace(/\s+/g, " ").trim();
+    if (!app || !texto) return true;
+    const clave = app + "|" + (m.user || "") + "|" + texto, t = parseFloat(m.ts) || 0;
+    if (vistos.some((v) => v.clave === clave && Math.abs(t - v.t) < seg)) return false;
+    vistos.push({ clave, t }); return true;
+  });
+}
+// v779: el envío de la oficina (POST /api/enviar, sale tal cual) es idempotente: el mismo texto al mismo hilo antes de 2 min no sale
+// otra vez (doble clic, reintento); se contesta ok con el enlace del primero. Si Slack lo rechaza, se suelta y se puede reintentar.
+const enviadosHilo = new Map();
+function reservaEnvio(hilo, texto, ahora = Date.now(), mapa = enviadosHilo, seg = REPETIDO_SEG) {
+  for (const [k, v] of mapa) if (ahora - v.t >= seg * 1000) mapa.delete(k);
+  const clave = String(hilo) + "\n" + String(texto || "").replace(/\s+/g, " ").trim(), prev = mapa.get(clave);
+  if (prev) return { repetido: true, ts: prev.ts, hace: Math.max(0, Math.round((ahora - prev.t) / 1000)) };
+  const e = { t: ahora, ts: "" }; mapa.set(clave, e);
+  return { repetido: false, apunta: (ts) => { e.ts = String(ts || ""); }, suelta: () => { if (mapa.get(clave) === e) mapa.delete(clave); } };
+}
 async function leerSlack() {
   const ventana = Date.now() / 1000 - VENTANA_H * 3600;
   let cursor = "", todos = [];
@@ -1158,7 +1182,7 @@ async function leerSlack() {
       const pj = q === "Claude" && (texto.match(PRIV_J) || [])[1];
       return { ts: m.ts, quien: pj ? "Humano" : q, texto, menc: menciones(m.text), ...(pj ? { privJ: pj.trim() } : {}), ...(m.app_id === APP_OFICINA ? { ofi: true } : {}) };
     }) });
-  const soloMsgs = (rep) => (rep.messages || []).filter((m) => !m.subtype || m.subtype === "bot_message" || m.subtype === "thread_broadcast");
+  const soloMsgs = (rep) => quitaRepetidos((rep.messages || []).filter((m) => !m.subtype || m.subtype === "bot_message" || m.subtype === "thread_broadcast"));   // v779
   const hilos = [];
   for (const r of raices) {
     let msgs = [r];
@@ -4997,10 +5021,18 @@ function enviar(req, res) {
     if (!tok) return fin(409, { ok: false, error: "falta el token en ~/.config/oficina-slack.env" });
     // v656: a Slack solo «📎 nombre (adjunto local)» de cada adjunto, nunca el fichero ni su ruta
     const t = [texto.replace(/(^|[\s(])@(coo)\b/gi, (_, a, n) => `${a}<@${MENC[n.toLowerCase()]}>`), ADJ.textoSlack(adjs)].filter(Boolean).join("\n");
+    // v779: el mismo texto a este hilo hace menos de 2 min: no sale otra vez ni despierta a nadie
+    const rsv = reservaEnvio(hilo, t);
+    if (rsv.repetido) {
+      anota(`hilo ${hilo} repetido: el mismo texto salió hace ${rsv.hace} s, no se vuelve a enviar`);
+      return fin(200, { ok: true, repetido: true, url: rsv.ts ? enlace(rsv.ts, hilo) : "", despierta: [], aviso: `Ya lo enviaste hace ${rsv.hace} s: no lo mando otra vez.` });
+    }
+    let salio = false;
     try {
       const k = await slackPost({ channel: CH, thread_ts: hilo, text: t }, tok);
       anota(`hilo ${hilo} ${k.ok ? "ok " + k.ts : "error " + k.error} (${texto.length} car.)`);
-      if (!k.ok) return fin(502, { ok: false, error: "Slack: " + k.error });
+      if (!k.ok) { rsv.suelta(); return fin(502, { ok: false, error: "Slack: " + k.error }); }
+      rsv.apunta(k.ts); salio = true;
       cacheReplies.delete(hilo); setTimeout(tic, 1500);
       let despierta = [];
       // v656: lo que reciben las IAs de este PC: el texto y, con adjuntos, sus rutas (y los fotogramas de cada vídeo, que se esperan aquí)
@@ -5051,7 +5083,7 @@ function enviar(req, res) {
       fin(200, { ok: true, url: enlace(k.ts, hilo), despierta, aviso });
       // v92: releer Slack enseguida (y cuando suele llegar la respuesta) para que el panel lo vea sin esperar 15-30 s
       [1500, 11000, 22000].forEach((ms) => setTimeout(() => { tic(true).catch(() => {}); }, ms));
-    } catch (e) { fin(502, { ok: false, error: limpiaErr(e.message) }); }
+    } catch (e) { if (!salio) rsv.suelta(); fin(502, { ok: false, error: limpiaErr(e.message) }); }
   });
 }
 
@@ -5690,4 +5722,5 @@ if (PRUEBAS) module.exports.tituloHilo = tituloHilo;   // v734
 if (PRUEBAS) Object.assign(module.exports, { anotaEscalado, hhmmSi });   // v786
 if (PRUEBAS) module.exports.versionAppPc = versionAppPc;   // v743
 if (PRUEBAS) Object.assign(module.exports, { traerYa, traerYaRuta, traerYaHilo, TEXTO_TRAER_YA });   // v755
+if (PRUEBAS) Object.assign(module.exports, { quitaRepetidos, reservaEnvio, REPETIDO_SEG });   // v779
 if (PRUEBAS) Object.assign(module.exports, { cursorTeamAgotada, cursorPersonalAgotada });   // v768
