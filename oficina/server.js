@@ -1378,7 +1378,7 @@ function duenoBase(h, { ahora, guardianActivo = false, despertados = {}, humanoA
   if (h.porEntregar) return { tipo: "ia", quien: h.porEntregar.de, etiqueta: "Pendiente de entregar", texto: `${h.porEntregar.de} tiene que traer al hilo la lectura que dejó en el canal git` };
   const trabajan = [...new Set([...(h.trabajan || []).map((x) => x && x.ia), ...(h.enMarcha || []).map((x) => x && (x.quien || x))].filter((x) => typeof x === "string" && x))];
   if (trabajan.length) return { tipo: "ia", quien: trabajan.join(" y "), senal: true };
-  if (h.enCola) return { tipo: "ia", quien: "Claude", senal: true };
+  if (h.enCola && !h.enCola.estado && !h.aparcado) return { tipo: "ia", quien: "Claude", senal: true };   // v713: solo la cola real de Claude (no el aparcado del horario)
   if (h.mismoAsunto || h.sigueEn) return aOtro("otro tema", "Sigue en otro tema");
   if (h.estado === "espera_otro" && h.esperaA && (h.esperaA.quien || h.esperaA.proceso)) return aOtro(h.esperaA.quien || "un proceso");
   if (h.estado === "frenado") return aOtro("el freno anti ping-pong");

@@ -89,7 +89,7 @@ function estadoHorario(ahora = Date.now(), cfg = POR_DEFECTO) {
     const u = new Date(Date.UTC(p.y, p.mo - 1, p.d + i)), dia = u.getUTCDay(), f = c.franjas[dia];
     if (!f || (i === 0 && p.min >= f[0])) continue;
     const abre = instante(u.getUTCFullYear(), u.getUTCMonth() + 1, u.getUTCDate(), f[0], c.zona);
-    return { fuera: true, abre, abreTxt: `${i === 0 ? "hoy" : i === 1 ? "mañana" : "el " + NOMBRE[dia]} ${hm(f[0])}`, hoy: hoy ? `${hm(hoy[0])}-${hm(hoy[1])}` : "" };
+    return { fuera: true, abre, abreHora: hm(f[0]).padStart(5, "0"), abreTxt: `${i === 0 ? "hoy" : i === 1 ? "mañana" : "el " + NOMBRE[dia]} ${hm(f[0])}`, hoy: hoy ? `${hm(hoy[0])}-${hm(hoy[1])}` : "" };
   }
   return { fuera: false, sinFranjas: true };   // ningún día con franja: no se encola nada (sería para siempre)
 }
@@ -123,7 +123,8 @@ function aplica(est, ahora = Date.now(), cfg = POR_DEFECTO) {
     if (x.estado !== "humano") return x;
     const u = motivoUrgente(x); if (u) { urg.add(x.ts); return { ...x, urgenteProd: u }; }
     enCola.add(x.ts); cola.push({ tipo: "hilo", hilo: x.ts, titulo: x.titulo, texto: x.teToca || (x.ult && x.ult.texto) || x.motivo || "", t: x.desde || (x.ult && x.ult.t) || 0, url: x.url });
-    return { ...x, estado: "pausa", caja: "esperando", motivo: `🌙 Fuera de tu horario: te lo enseño ${h.abreTxt}`, enCola: { estado: x.estado, caja: x.caja, motivo: x.motivo } };
+    // v713: el aparcado va en su campo (antes en «enCola», que es la cola real de Claude, server.js: salía «En cola: Claude»)
+    return { ...x, estado: "pausa", caja: "esperando", motivo: `🌙 Fuera de tu horario: te lo enseño ${h.abreTxt}`, aparcado: { hasta: h.abreHora, abreTxt: h.abreTxt, estado: x.estado, caja: x.caja, motivo: x.motivo } };
   });
   const deTi = [];
   for (const d of est.deTi || []) {
@@ -137,7 +138,7 @@ function aplica(est, ahora = Date.now(), cfg = POR_DEFECTO) {
     const quedan = coordinacion.piden.filter((p) => { if (motivoUrgente(p)) return true; cola.push({ tipo: "pide", id: p.id, titulo: `Te pide ${p.de}`, texto: p.texto || "", t: p.t || 0 }); return false; });
     coordinacion = { ...coordinacion, piden: quedan };
   }
-  return { ...est, hilos, deTi, coordinacion, horarioLaboral: { fuera: true, abre: h.abre, abreTxt: h.abreTxt, n: cola.length, cola: cola.slice(0, 50) } };
+  return { ...est, hilos, deTi, coordinacion, horarioLaboral: { fuera: true, abre: h.abre, abreHora: h.abreHora, abreTxt: h.abreTxt, n: cola.length, cola: cola.slice(0, 50) } };
 }
 
 module.exports = { POR_DEFECTO, normaliza, leeConfig, estadoHorario, motivoUrgente, aplica, pared };

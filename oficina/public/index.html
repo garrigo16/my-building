@@ -1856,7 +1856,8 @@ function estDe(h){ if(!h) return ""; if(h.delegado&&h.delegado.quien&&h.estado!=
   if(h.estado==="marcha"){ const tm=[...new Set([...(h.trabajan||[]).map(x=>x&&x.ia),...(h.enMarcha||[]).map(x=>x&&(x.quien||x))].filter(x=>typeof x==="string"&&x))]; if(tm.length) return tm.join(" y ")+" trabajando"; }
   if(["pausa","espera_ia","espera_otro"].includes(h.estado)){ const I3=["Coo","Claude","Cursor"];
     const tr=[...new Set((h.trabajan||[]).map(x=>x&&x.ia).filter(Boolean))]; if(tr.length) return tr.join(" y ")+" trabajando";
-    if(h.enCola) return "En cola: Claude";
+    if(h.aparcado){ const q=h.esperaA&&h.esperaA.quien; if(q&&!I3.includes(q)) return "Esperando a "+q; return h.aparcado.hasta?"Te toca a las "+h.aparcado.hasta:"Te toca revisarlo"; }   // v713: aparcado fuera de tu horario: a quién espera de verdad
+    if(h.enCola&&!h.enCola.estado) return "En cola: Claude";   // v713: solo la cola real de Claude (server.js), no el aparcado del horario
     const es=(h.espera||[]).filter(x=>I3.includes(x)); if(es.length) return "Le toca a "+es.map(x=>typeof nombreVisible==="function"?nombreVisible(x):x).join(" y ");
     const m=String(h.motivo||"").match(/ahora le toca a (Coo|Claude|Cursor)\b|^⚙️\s*(Coo|Claude|Cursor)\b/); if(m){ const k=m[1]||m[2]; return "Le toca a "+(typeof nombreVisible==="function"?nombreVisible(k):k); }
     if(h.estado==="espera_ia"&&!(h.enMarcha||[]).length) return "Nadie lo lleva";
@@ -3158,7 +3159,8 @@ function aplicaHorario(j){
   hl.cola=Array.isArray(hl.cola)?hl.cola:[]; const ya=new Set(hl.cola.map(c=>c.hilo).filter(Boolean)), urg=new Set();
   j.hilos.forEach(h=>{ if(h.estado!=="humano") return; if(h.urgenteProd){ urg.add(h.ts); return; }
     if(!ya.has(h.ts)){ hl.cola.push({tipo:"hilo",hilo:h.ts,titulo:h.titulo,texto:(h.ult&&h.ult.texto)||h.motivo||""}); ya.add(h.ts); }
-    h.enCola={estado:h.estado,caja:h.caja,motivo:h.motivo}; h.estado="pausa"; h.caja="esperando"; h.motivo="🌙 Fuera de tu horario: te lo enseño "+(hl.abreTxt||"mañana 8:30"); });
+    const hora=hl.abreHora||((String(hl.abreTxt||"").match(/(\d{1,2}:\d{2})/)||[])[1]||"").padStart(5,"0");   // v713: su campo, no «enCola» (cola real de Claude)
+    h.aparcado={hasta:hora,abreTxt:hl.abreTxt,estado:h.estado,caja:h.caja,motivo:h.motivo}; h.estado="pausa"; h.caja="esperando"; h.motivo="🌙 Fuera de tu horario: te lo enseño "+(hl.abreTxt||"mañana 8:30"); });
   if(Array.isArray(j.deTi)) j.deTi=j.deTi.filter(d=>{ if(d.urgenteProd||(d.hilo&&urg.has(d.hilo))) return true;
     if(!d.hilo||!ya.has(d.hilo)){ hl.cola.push({tipo:d.tipo||"timbre",hilo:d.hilo,titulo:d.titulo,texto:d.texto||""}); if(d.hilo) ya.add(d.hilo); } return false; });
   hl.n=hl.cola.length; return j;
