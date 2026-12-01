@@ -165,10 +165,15 @@ function crea({W,ROCA,ASC,pisos,salas}){
      ahora el mapa solo va donde falta su losa. (2) Solo cabían 34 losas y en la pantalla de Humano (3826 px) se ven más: se tiraban y
      rehacían sin parar, en reposo. Ahora nunca se tira una losa que se está viendo y caben las que se ven más un margen. (3) Mientras falta
      la nítida va la de la otra escala si la hay (si no, el mapa), y la nueva entra con un fundido de FUNDE ms: sin cambio de golpe. */
+  /* v744: con zoom × dpr fraccionario
+     el borde de cada losa caía a medio píxel; la GPU lo suaviza en las dos vecinas y por la junta asomaba lo de detrás (raya clara que
+     cambia con el subpíxel). Ahora cada losa lleva PAD de mundo de más por cada lado, pintado de verdad (no estirado), y se pinta
+     solapando a sus vecinas: el contenido sigue en su sitio exacto (sin saltos de 1 px al moverse) y no queda junta. */
+  const PAD=2;
   const losas=new Map(), colaL=new Map(), FUNDE=900; let tic=0, enUso=0, hechas=0, ahoraT=0;
   const claveL=(i,j,S)=>i+":"+j+"@"+S;
   function hazLosa(i,j,S){
-    const c=lienzo(LOSA*S,LOSA*S), q=c.getContext("2d"); q.scale(S,S); q.translate(-i*LOSA,-j*LOSA); pintaSuelo(q,i*LOSA,j*LOSA,(i+1)*LOSA,(j+1)*LOSA); hechas++;
+    const L=LOSA+2*PAD, c=lienzo(L*S,L*S), q=c.getContext("2d"); q.scale(S,S); q.translate(PAD-i*LOSA,PAD-j*LOSA); pintaSuelo(q,i*LOSA-PAD,j*LOSA-PAD,(i+1)*LOSA+PAD,(j+1)*LOSA+PAD); hechas++;
     losas.set(claveL(i,j,S),{c,i,j,S,t:tic,t0:ahoraT});
     const tope=Math.max(34,enUso+12);
     while(losas.size>tope){ let v=null; for(const e of losas) if(e[1].t<tic-1&&(!v||e[1].t<v[1].t)) v=e; if(!v) break; v[1].c.width=v[1].c.height=0; losas.delete(v[0]); }
@@ -179,13 +184,13 @@ function crea({W,ROCA,ASC,pisos,salas}){
      mezclan en un lienzo aparte, (1-a)·vieja + a·nueva (premultiplicado, «lighter»), y eso se pinta: continuo al empezar y al acabar. */
   let tmpL=null;
   function cruza(g,e,o,x,y,a){
-    const n=LOSA*e.S; if(!tmpL||tmpL.width!==n) tmpL=lienzo(n,n); const q=tmpL.getContext("2d");
+    const n=(LOSA+2*PAD)*e.S; if(!tmpL||tmpL.width!==n) tmpL=lienzo(n,n); const q=tmpL.getContext("2d");
     q.setTransform(1,0,0,1,0,0); q.globalCompositeOperation="copy"; q.globalAlpha=1-a;
     if(o){ o.t=tic; q.drawImage(o.c,0,0,n,n); }
-    else { const a0=Math.max(B.x0,x), b0=Math.max(topM,y), c0=Math.min(B.x1,x+LOSA), d0=Math.min(B.y1,y+LOSA); q.clearRect(0,0,n,n); q.globalCompositeOperation="source-over";
-      if(c0>a0&&d0>b0) q.drawImage(mapa,(a0-B.x0)*MS,(b0-topM)*MS,(c0-a0)*MS,(d0-b0)*MS,(a0-x)*e.S,(b0-y)*e.S,(c0-a0)*e.S,(d0-b0)*e.S); }
+    else { const a0=Math.max(B.x0,x-PAD), b0=Math.max(topM,y-PAD), c0=Math.min(B.x1,x+LOSA+PAD), d0=Math.min(B.y1,y+LOSA+PAD); q.clearRect(0,0,n,n); q.globalCompositeOperation="source-over";
+      if(c0>a0&&d0>b0) q.drawImage(mapa,(a0-B.x0)*MS,(b0-topM)*MS,(c0-a0)*MS,(d0-b0)*MS,(a0-x+PAD)*e.S,(b0-y+PAD)*e.S,(c0-a0)*e.S,(d0-b0)*e.S); }
     q.globalCompositeOperation="lighter"; q.globalAlpha=a; q.drawImage(e.c,0,0,n,n); q.globalCompositeOperation="source-over"; q.globalAlpha=1;
-    g.drawImage(tmpL,0,0,n,n,x,y,LOSA,LOSA);
+    g.drawImage(tmpL,0,0,n,n,x-PAD,y-PAD,LOSA+2*PAD,LOSA+2*PAD);
   }
   function trozoMapa(g,a,b,c,d){ if(c>a&&d>b) g.drawImage(mapa,(a-B.x0)*MS,(b-topM)*MS,(c-a)*MS,(d-b)*MS,a,b,c-a,d-b); }
   function tierra(g,z,dpr,vx0,vy0,vx1,vy1,moviendo,ahora){
@@ -195,10 +200,10 @@ function crea({W,ROCA,ASC,pisos,salas}){
     if(zd<=.72){ trozoMapa(g,A,Bv,C,D); return; }
     enUso=(i1-i0+1)*(j1-j0+1);
     for(let j=j0;j<=j1;j++) for(let i=i0;i<=i1;i++){ const k=claveL(i,j,S), e=losas.get(k), o=losas.get(claveL(i,j,3-S)), x=i*LOSA, y=j*LOSA;
-      const debajo=()=>{ if(o){ o.t=tic; g.drawImage(o.c,x,y,LOSA,LOSA); } else trozoMapa(g,Math.max(A,x),Math.max(Bv,y),Math.min(C,x+LOSA),Math.min(D,y+LOSA)); };
+      const debajo=()=>{ if(o){ o.t=tic; g.drawImage(o.c,x-PAD,y-PAD,LOSA+2*PAD,LOSA+2*PAD); } else trozoMapa(g,Math.max(A,x-PAD),Math.max(Bv,y-PAD),Math.min(C,x+LOSA+PAD),Math.min(D,y+LOSA+PAD)); };
       if(!e){ debajo(); if(!moviendo) colaL.set(k,[i,j,S]); continue; }
       e.t=tic; const u=e.t0==null?1:(ahoraT-e.t0)/FUNDE;
-      if(u>=1){ e.t0=null; g.drawImage(e.c,x,y,LOSA,LOSA); continue; }
+      if(u>=1){ e.t0=null; g.drawImage(e.c,x-PAD,y-PAD,LOSA+2*PAD,LOSA+2*PAD); continue; }
       cruza(g,e,o,x,y,Math.max(0,u*u*(3-2*u))); }
     if(!moviendo&&colaL.size){ const t0=performance.now(); for(const [k,[i,j,Sq]] of colaL){ colaL.delete(k); if(i<i0||i>i1||j<j0||j>j1||Sq!==S||losas.has(k)) continue; hazLosa(i,j,Sq); if(performance.now()-t0>2.5) break; } }
   }
