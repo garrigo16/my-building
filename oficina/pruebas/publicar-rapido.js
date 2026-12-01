@@ -9,21 +9,21 @@ module.exports = async ({ prueba, igual, casa }) => {
   console.log("publicar-canal.sh rápido (ls-remote y commits propios)");
   const montar = () => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), "canal-rap-")), wt = path.join(d, "wt"), RAMA = "canal/humano/claude-cursor";
-    const git = (...a) => { const r = spawnSync("git", a, { cwd: wt, encoding: "utf8" }); if (r.status) throw new Error(a.join(" ") + ": " + r.stderr); return r.stdout.trim(); };
-    spawnSync("git", ["init", "-q", "--bare", path.join(d, "origen.git")]);
-    spawnSync("git", ["clone", "-q", path.join(d, "origen.git"), wt]);
+    const git = (...a) => { const r = spawnSync("git", a, { windowsHide: true, cwd: wt, encoding: "utf8" }); if (r.status) throw new Error(a.join(" ") + ": " + r.stderr); return r.stdout.trim(); };
+    spawnSync("git", ["init", "-q", "--bare", path.join(d, "origen.git")], { windowsHide: true });
+    spawnSync("git", ["clone", "-q", path.join(d, "origen.git"), wt], { windowsHide: true });
     git("config", "user.name", "Prueba"); git("config", "user.email", "prueba@example.invalid"); git("checkout", "-q", "-b", RAMA);
     fs.writeFileSync(path.join(wt, "CANAL_CLAUDE_CURSOR.md"), "# Canal\n"); git("add", "."); git("commit", "-q", "-m", "A");
     git("push", "-q", "origin", `HEAD:refs/heads/${RAMA}`); git("checkout", "-q", "--detach");
     // envoltorio: apunta el subcomando y llama al git de verdad
     const bin = path.join(d, "bin"), log = path.join(d, "git.log"); fs.mkdirSync(bin);
-    const real = spawnSync("bash", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
+    const real = spawnSync("bash", ["-c", "command -v git"], { windowsHide: true, encoding: "utf8" }).stdout.trim();
     fs.writeFileSync(path.join(bin, "git"), `#!/usr/bin/env bash\nfor a in "$@"; do case "$a" in -c) ;; *=*) ;; fetch|ls-remote|push) echo "$a" >> '${log.replace(/\\/g, "/")}'; break ;; esac; done\nexec '${real}' "$@"\n`, { mode: 0o755 });
     const publica = (id, leido) => {
       const b = path.join(d, `b${id}.md`); fs.writeFileSync(b, `<!-- para: Coo | id: R-${id} | estado: hecho -->\n## Claude · HORA · prueba ${id}\n\nTexto.\n`);
       fs.writeFileSync(log, "");
       const env = { ...process.env, WT: wt, HOME: d, NOTA: "", PATH: bin + path.delimiter + process.env.PATH }; if (leido) env.LEIDO = leido;
-      const r = spawnSync("bash", [path.join(__dirname, "..", "..", "herramientas", "publicar-canal.sh"), "principal", b, "[skip ci] Canal: prueba " + id], { encoding: "utf8", env });
+      const r = spawnSync("bash", [path.join(__dirname, "..", "..", "herramientas", "publicar-canal.sh"), "principal", b, "[skip ci] Canal: prueba " + id], { windowsHide: true, encoding: "utf8", env });
       return { ...r, ops: fs.readFileSync(log, "utf8").split(/\r?\n/).filter(Boolean) };
     };
     return { d, git, RAMA, publica };

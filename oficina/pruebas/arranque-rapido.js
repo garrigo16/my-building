@@ -35,13 +35,13 @@ module.exports = async ({ prueba, igual }) => {
         // suelta (como el trap quita_cerrojo del Claude de verdad). Tope 30 s por si el script nunca llega a esperar.
         fs.mkdirSync(CER);
         const LOGS = u(path.join(HOME, ".canal-logs", "sesiones-slack.log")), C = u(CER);
-        dueno = spawn("bash", ["-c", `echo $$ > '${C}/pid'; for n in $(seq 1 300); do grep -q 'espera turno' '${LOGS}' 2>/dev/null && break; sleep 0.1; done; sleep 1; rm -rf '${C}'`], { stdio: "ignore" });
-        for (let i = 0; i < 50 && !fs.existsSync(path.join(CER, "pid")); i++) spawnSync("bash", ["-c", "sleep 0.1"]);
+        dueno = spawn("bash", ["-c", `echo $$ > '${C}/pid'; for n in $(seq 1 300); do grep -q 'espera turno' '${LOGS}' 2>/dev/null && break; sleep 0.1; done; sleep 1; rm -rf '${C}'`], { windowsHide: true, stdio: "ignore" });
+        for (let i = 0; i < 50 && !fs.existsSync(path.join(CER, "pid")); i++) spawnSync("bash", ["-c", "sleep 0.1"], { windowsHide: true });
       }
       const env = { ...process.env, HOME, USERPROFILE: HOME, CLAUDE_CLI: u(cli), CANAL_REPO: T, CANAL_PRUEBAS: "1" };
       for (const k of ["CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY"]) delete env[k];
       const t0 = process.hrtime.bigint();   // correr.js fija Date.now()
-      const r = spawnSync("bash", [u(path.join(H, "atender-slack.sh")), u(J)], { env, encoding: "utf8", timeout: 40000 });
+      const r = spawnSync("bash", [u(path.join(H, "atender-slack.sh")), u(J)], { windowsHide: true, env, encoding: "utf8", timeout: 40000 });
       if (dueno) try { dueno.kill(); } catch (_) {}
       if (process.env.DEPURA) console.log(fs.existsSync(path.join(HOME, ".canal-logs", "sesiones-slack.log")) ? fs.readFileSync(path.join(HOME, ".canal-logs", "sesiones-slack.log"), "utf8") : "(sin log)", r.stderr);
       const llamada = fs.existsSync(LLAMADA) ? fs.readFileSync(LLAMADA, "utf8") : "";

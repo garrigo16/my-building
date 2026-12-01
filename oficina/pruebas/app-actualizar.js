@@ -56,7 +56,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     if (!puede) return;
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "app-act-")), exe = path.join(tmp, "Oficina.exe");
     try {
-      execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(DIR, "construir.ps1"), "-Salida", exe, "-SinAccesos"], { stdio: "pipe" });
+      execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(DIR, "construir.ps1"), "-Salida", exe, "-SinAccesos"], { windowsHide: true, stdio: "pipe" });
       igual(fs.readFileSync(exe).includes(Buffer.from(huella())), true, "huella dentro del exe");
     } finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {} }
   });

@@ -9,7 +9,7 @@
 // en rojo se corre en la base: h) si ya fallaba allí, sin vuelta atrás y una línea «suite: N ficheros ya en rojo antes de …»; i) si pasa
 // allí (o es un test nuevo), se deshace, y la base es la que dice sube.sh (3.er argumento) aunque haya un WIP en medio; j) mezcla: se deshace.
 "use strict";
-const fs = require("fs"), path = require("path"), os = require("os"), { execFile, execFileSync } = require("child_process");
+const fs = require("fs"), path = require("path"), os = require("os"), { execFileSync } = require("child_process");
 const HERR = path.join(__dirname, "..", "..", "herramientas");
 const FONDO = path.join(HERR, "suite-fondo.sh"), LOTES = path.join(HERR, "correr-lotes.js");
 const barra = (p) => p.replace(/\\/g, "/");
@@ -30,15 +30,16 @@ console.log((mal ? "✘ " : "✔ ") + ok + " bien, " + mal + " mal · 1 ficheros
 
 // sin las variables de una suite de fuera (si este test corre dentro de suite-fondo.sh / correr-lotes.js)
 const ENV0 = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(LOTES_|SUITE_|OFICINA_PRUEBAS_FICHEROS$|OFICINA_ESCALADOS_LOG$)/i.test(k)));
-const lanza = (exe, args, env, cwd) => new Promise((ok) => execFile(exe, args, { cwd, encoding: "utf8", timeout: 180000, env: { ...ENV0, ...env } },
-  (e, so, se) => ok({ rc: e ? (typeof e.code === "number" ? e.code : 99) : 0, out: (so || "") + (se || "") })));
+// v796: con tope y matando el árbol entero (el timeout de execFile solo mataba a bash y dejaba suite-fondo.sh huérfanos)
+const { lanzaConTope, mataTodos } = require("../../herramientas/con-tope.js");
+const lanza = (exe, args, env, cwd) => lanzaConTope(exe, args, { cwd, topeMs: 180000, env: { ...ENV0, ...env } });
 
 module.exports = async ({ prueba, igual, casa }) => {
   console.log("suite-fondo-cola.js (v790: una suite de fondo a la vez, prioridad baja, repetir solos antes de deshacer)");
   const D = fs.mkdtempSync(path.join(os.tmpdir(), "suite-cola-"));
   let n = 0;
   const repo = (ficheros) => {  // repo de juguete con oficina/pruebas/<ficheros> y un commit
-    const dir = barra(path.join(D, "repo" + ++n)), git = (...a) => execFileSync("git", ["-C", dir, ...a], { encoding: "utf8" }).trim();
+    const dir = barra(path.join(D, "repo" + ++n)), git = (...a) => execFileSync("git", ["-C", dir, ...a], { windowsHide: true, encoding: "utf8" }).trim();
     fs.mkdirSync(path.join(dir, "oficina", "pruebas"), { recursive: true }); fs.writeFileSync(path.join(dir, "a.txt"), "a");
     for (const f of ficheros) fs.writeFileSync(path.join(dir, "oficina", "pruebas", f), "// de juguete\n");
     git("init", "-q", "-b", "main"); git("-c", "core.autocrlf=false", "add", "."); git("-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "uno");
@@ -165,5 +166,5 @@ module.exports = async ({ prueba, igual, casa }) => {
       casa(e, new RegExp(`!! suite en rojo tras subir ${r.c} \\(repetidos solos, siguen en rojo: malo\\.js nuevo\\.js roto\\.js; de esta subida, pasan en ${r.cs[0]} o son nuevos: nuevo\\.js roto\\.js; ya en rojo en ${r.cs[0]}: malo\\.js\\) -> vuelta atrás`), "escalados.log");
       igual(/ya en rojo antes de/.test(e), false, "sin la línea de «no es de esta subida»");
     });
-  } finally { try { fs.rmSync(D, { recursive: true, force: true }); } catch (_) {} }
+  } finally { mataTodos(); try { fs.rmSync(D, { recursive: true, force: true }); } catch (_) {} }   // v796: sin hijos vivos al acabar
 };

@@ -7,7 +7,7 @@ module.exports = async ({ prueba, igual }) => {
   console.log("la escucha y el turno entre equipos");
   await prueba("v352: con el turno de otro equipo, la escucha NO se conecta a Slack; con el suyo, sí; si no puede leer el turno (sin red), sigue como estaba", async () => {
     const raiz = fs.mkdtempSync(path.join(os.tmpdir(), "escucha-turno-")), sl = (p) => p.replace(/\\/g, "/");
-    const git = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const git = (cwd, ...a) => execFileSync("git", a, { windowsHide: true, cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     const github = (equipo) => {
       const base = path.join(raiz, "gh-" + (equipo || "nada")), rep = path.join(base, "usuario", "Edificio-de-IAs.git"), tmp = path.join(base, "tmp");
       fs.mkdirSync(tmp, { recursive: true }); git(tmp, "init", "-q"); git(tmp, "-c", "user.name=p", "-c", "user.email=p@p", "commit", "-q", "--allow-empty", "-m", "x");
@@ -16,7 +16,7 @@ module.exports = async ({ prueba, igual }) => {
       return rep;
     };
     // en un clon ya hay origin y un segundo remote.origin.url no lo sustituye: se redirige la URL real al repo de prueba
-    const origenReal = () => { try { return require("child_process").execFileSync("git", ["-C", path.dirname(path.dirname(ESCUCHA)), "remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch (e) { return "origin"; } };
+    const origenReal = () => { try { return require("child_process").execFileSync("git", ["-C", path.dirname(path.dirname(ESCUCHA)), "remote", "get-url", "origin"], { windowsHide: true, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch (e) { return "origin"; } };
     const corre = async (rep) => {
       const d = fs.mkdtempSync(path.join(raiz, "home-")); fs.mkdirSync(path.join(d, ".config"));
       fs.writeFileSync(path.join(d, ".config", "canal-slack.env"), "SLACK_APP_TOKEN=xapp-prueba\nSLACK_HUMANO_ID=UHUMANO02\n");

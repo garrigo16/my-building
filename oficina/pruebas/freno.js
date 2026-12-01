@@ -9,7 +9,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   await prueba("v296: por hilo, como mucho N en una hora; global, también, salvo la PRIMERA vez de cada IA en un hilo; cerrojo viejo, fuera", () => {
     const HOME = fs.mkdtempSync(path.join(os.tmpdir(), "freno-"));
     try {
-      const f = (quien, hilo) => spawnSync("bash", [path.join(HERR, "freno.sh"), quien, ...(hilo ? [hilo] : [])], { encoding: "utf8",
+      const f = (quien, hilo) => spawnSync("bash", [path.join(HERR, "freno.sh"), quien, ...(hilo ? [hilo] : [])], { windowsHide: true, encoding: "utf8",
         env: { ...process.env, HOME, FRENO_MAX: "3", FRENO_MAX_HILO: "2" } }).status;
       igual([f("claude", "h1"), f("cursor", "h1"), f("coo", "h1")], [0, 0, 12], "hilo h1: dos y el tercero, frenado");
       igual([f("claude"), f("claude")], [0, 12], "global (máx. 3): el cuarto sin hilo, frenado");
@@ -24,7 +24,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   await prueba("v296: salud.js en un equipo sin nada (carpeta de usuario vacía) dice qué falta y no se rompe", () => {
     const HOME = fs.mkdtempSync(path.join(os.tmpdir(), "salud-"));
     try {
-      const r = spawnSync(process.execPath, [path.join(HERR, "salud.js")], { encoding: "utf8", timeout: 150e3, env: { ...process.env, HOME, USERPROFILE: HOME } });
+      const r = spawnSync(process.execPath, [path.join(HERR, "salud.js")], { windowsHide: true, encoding: "utf8", timeout: 150e3, env: { ...process.env, HOME, USERPROFILE: HOME } });
       igual(r.status === 0 || r.status === 1, true, "termina con 0 (bien) o 1 (fallos), no con 2 (error suyo): " + (r.stderr || "").slice(0, 160));
       for (const s of ["Este equipo", "Código", "Claves (solo los nombres)", "Piezas", "Para trabajar"]) casa(r.stdout, new RegExp(`^${s.replace(/[()]/g, "\\$&")}$`, "m"), "sección " + s);
       casa(r.stdout, /no está ~\/\.config\/canal-slack\.env/, "dice que faltan las claves");

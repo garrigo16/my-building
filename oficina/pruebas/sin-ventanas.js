@@ -38,7 +38,7 @@ async function mira(nav, url) {
     return { ...ventanasDe(pr.pid), titulo };
   } finally {
     try { if (ws) ws.close(); } catch (e) {}
-    spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { stdio: "ignore" });
+    spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" });
     for (let i = 0; i < 12; i++) { await espera(250); try { fs.rmSync(perfil, { recursive: true, force: true }); break; } catch (e) {} }
   }
 }

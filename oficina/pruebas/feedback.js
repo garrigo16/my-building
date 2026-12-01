@@ -13,7 +13,7 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const Real = global.FechaReal || Date;
 // un PNG de 1x1 de verdad
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
-const gitT = (cwd, ...a) => execFileSync("git", ["-C", cwd, "-c", "gc.auto=0", ...a], { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }).trim();
+const gitT = (cwd, ...a) => execFileSync("git", ["-C", cwd, "-c", "gc.auto=0", ...a], { windowsHide: true, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }).trim();
 
 function estado(turno) {
   const t = Real.now(), ESTS = ["humano", "marcha", "parado", "espera_ia", "humano", "pausa"], IAS = ["Claude", "Cursor", "Coo"];
@@ -223,7 +223,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       await cierraNav(); await espera(700);
       try { if (ws) ws.close(); } catch (e) {}
       web.closeAllConnections(); web.close();
-      if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { stdio: "ignore" }); else { try { pr.kill("SIGKILL"); } catch (e) {} }
+      if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }); else { try { pr.kill("SIGKILL"); } catch (e) {} }
       for (let i = 0; i < 12; i++) { await espera(250); try { fs.rmSync(perfil, { recursive: true, force: true }); break; } catch (e) {} }
     }
   } finally { for (let i = 0; i < 8; i++) { try { fs.rmSync(tmp, { recursive: true, force: true }); break; } catch (e) { await espera(250); } } }

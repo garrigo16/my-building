@@ -19,14 +19,14 @@ module.exports = async ({ prueba, igual, casa }) => {
       const env = (extra = "") => fs.writeFileSync(path.join(HOME, ".config", "canal-slack.env"),
         `SLACK_CURSOR_ID=UCURSOR02\r\nSLACK_HUMANO_ID=UHUMANO02\r\nOTRA_CLAVE=valor-privado-de-prueba-xyz\r\n${extra}`);
       const kP = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH");
-      const cu = spawnSync("bash", ["-c", "command -v curl"], { encoding: "utf8", env: { ...process.env, [kP]: FALSOS + path.delimiter + process.env[kP] } }).stdout.trim();
+      const cu = spawnSync("bash", ["-c", "command -v curl"], { windowsHide: true, encoding: "utf8", env: { ...process.env, [kP]: FALSOS + path.delimiter + process.env[kP] } }).stdout.trim();
       igual(new RegExp(path.basename(T) + "/bin/curl$").test(cu), true, "v336: el curl falso va delante (si no, no sigue y no se lanza nada): " + cu);
       if (!new RegExp(path.basename(T) + "/bin/curl$").test(cu)) return;
       const leer = (f) => { try { return fs.readFileSync(f, "utf8"); } catch (e) { return ""; } };
       const manda = (nota, extra = {}, respuesta = "ok") => {
         fs.writeFileSync(path.join(HOME, "curl-respuesta.txt"), respuesta); try { fs.unlinkSync(path.join(HOME, "curl-body.json")); } catch (e) {}
         const n = path.join(T, "nota.txt"); fs.writeFileSync(n, nota);
-        return spawnSync("bash", [path.join(H, "nota-slack.sh"), "principal", n, "d".repeat(40), "e".repeat(40)], { encoding: "utf8", timeout: 60e3,
+        return spawnSync("bash", [path.join(H, "nota-slack.sh"), "principal", n, "d".repeat(40), "e".repeat(40)], { windowsHide: true, encoding: "utf8", timeout: 60e3,
           env: { ...process.env, HOME, NOTA_SLACK: "", SLACK_WEBHOOK_CANAL: "", [kP]: FALSOS + path.delimiter + process.env[kP], ...extra } });
       };
       const BUENA = "para: Cursor, Claude\n@cursor\n@humano\nCoinciden: el cálculo de licencias\nNo coinciden: nada\nTu OK: aprobar el despliegue\nTercera lectura: no\n";

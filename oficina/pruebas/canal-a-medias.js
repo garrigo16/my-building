@@ -10,7 +10,7 @@ module.exports = async ({ prueba, igual }) => {
   const h0 = Date.parse("2026-11-30T09:00:00Z"), M = 60e3;
   const monta = () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), "canal-medias-")), wt = path.join(home, "wt-canal-claude");
-    fs.mkdirSync(wt); const git = (...a) => execFileSync("git", ["-C", wt, ...a], { stdio: "pipe" }).toString();
+    fs.mkdirSync(wt); const git = (...a) => execFileSync("git", ["-C", wt, ...a], { windowsHide: true, stdio: "pipe" }).toString();
     git("init", "-q"); git("config", "user.email", "p@p"); git("config", "user.name", "p"); git("config", "commit.gpgsign", "false");
     fs.writeFileSync(path.join(wt, "CANAL_CLAUDE_CURSOR.md"), "uno\n"); git("add", "."); git("commit", "-qm", "base");
     fs.writeFileSync(path.join(wt, "CANAL_CLAUDE_CURSOR.md"), "uno\nbloque a medias\n"); fs.writeFileSync(path.join(wt, "anexo.txt"), "anexo nuevo\n");

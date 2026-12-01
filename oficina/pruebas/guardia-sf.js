@@ -14,13 +14,13 @@ module.exports = async ({ prueba, igual, casa }) => {
     const falso = path.join(T, "sf-falso.js");
     fs.writeFileSync(falso, 'require("fs").appendFileSync(process.env.LOG_FALSO, JSON.stringify({ a: process.argv.slice(2), org: process.env.SF_TARGET_ORG, hub: process.env.SF_TARGET_DEV_HUB || "", home: process.env.HOME }) + "\\n");');
     const env = { ...process.env, HOME: home, USERPROFILE: home, LOG_FALSO: log, OFICINA_SF_REAL_PRUEBA: JSON.stringify([process.execPath, falso]) };
-    const p = spawnSync(process.execPath, [path.join(HERR, "guardia-sf.js"), "--preparar", dir, escritura, alcance], { env });
+    const p = spawnSync(process.execPath, [path.join(HERR, "guardia-sf.js"), "--preparar", dir, escritura, alcance], { windowsHide: true, env });
     igual(p.status, 0, "se prepara");
     delete env.OFICINA_SF_REAL_PRUEBA;
     const posix = dir.replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_, l) => `/${l.toLowerCase()}`);
     const corre = (cmd, extra = {}) => {
       fs.rmSync(log, { force: true });
-      const r = spawnSync("bash", ["-c", `export PATH="${posix}:$PATH"; ${cmd}`], { env: { ...env, ...extra }, encoding: "utf8", timeout: 30e3 });
+      const r = spawnSync("bash", ["-c", `export PATH="${posix}:$PATH"; ${cmd}`], { windowsHide: true, env: { ...env, ...extra }, encoding: "utf8", timeout: 30e3 });
       const l = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x)) : [];
       return { rc: r.status, err: r.stderr, real: l };
     };
@@ -71,14 +71,14 @@ module.exports = async ({ prueba, igual, casa }) => {
     nada(m, `sf ${DEPLOY} -o QA`, "alcance roto");
     fs.rmSync(path.join(m.dir, "alcance.json"));
     nada(m, "sf org list", "sin alcance");
-    igual(spawnSync(process.execPath, [path.join(HERR, "guardia-sf.js"), "--preparar", m.dir, "1", "OTRO"]).status, 1, "alcance desconocido");
+    igual(spawnSync(process.execPath, [path.join(HERR, "guardia-sf.js"), "--preparar", m.dir, "1", "OTRO"], { windowsHide: true }).status, 1, "alcance desconocido");
   }));
 
   await prueba("v589b: el .cmd que usa PowerShell pasa por la misma guardia", () => conG("1", "QA", (m) => {
     if (process.platform !== "win32") return;
     const cmd = path.join(m.dir, "sf.cmd");
     igual(/guardia-sf\.js/.test(fs.readFileSync(cmd, "utf8")), true, "apunta a la guardia");
-    const por = (o) => spawnSync("cmd.exe", ["/d", "/s", "/c", `""${cmd}" project deploy start -o ${o}"`], { encoding: "utf8", windowsVerbatimArguments: true, env: { ...process.env, LOG_FALSO: path.join(m.T, "real.log") } }).status;
+    const por = (o) => spawnSync("cmd.exe", ["/d", "/s", "/c", `""${cmd}" project deploy start -o ${o}"`], { windowsHide: true, encoding: "utf8", windowsVerbatimArguments: true, env: { ...process.env, LOG_FALSO: path.join(m.T, "real.log") } }).status;
     igual(por("PRODOCA"), 126, "PROD cortado por el .cmd");
     igual(fs.existsSync(path.join(m.T, "real.log")), false, "PROD no llega al sf real");
     igual(por("QA"), 0, "QA pasa por el .cmd");

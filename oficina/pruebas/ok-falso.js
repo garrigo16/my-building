@@ -68,7 +68,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     fs.rmSync(path.join(k.HOME, ".canal-logs", "sesiones-slack"), { recursive: true, force: true });
     fs.rmSync(path.join(k.HOME, ".canal-logs", "sesiones-slack.log"), { force: true });
     fs.writeFileSync(j, JSON.stringify(datos));
-    const r = spawnSync("bash", [path.join(k.H, script), j], { encoding: "utf8", timeout: 60e3,
+    const r = spawnSync("bash", [path.join(k.H, script), j], { windowsHide: true, encoding: "utf8", timeout: 60e3,
       env: { ...process.env, HOME: k.HOME, USERPROFILE: k.HOME, CLAUDE_CLI: k.cli, CANAL_REPO: path.join(k.D, "repo"), FALSO_RESP: resp, FALSO_TS: ts, FALSO_SF: sf,
         CLAUDES_A_LA_VEZ: "4", CANAL_PRUEBAS: "1", CURSOR_APAGADO_PRUEBA: "1", CURSOR_API_KEY_PERSONAL: "" } });
     const lee = (f) => { try { return fs.readFileSync(path.join(k.HOME, f), "utf8"); } catch (e) { return ""; } };

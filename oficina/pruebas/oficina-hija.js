@@ -44,8 +44,8 @@ globalThis.fetch = async (url, o = {}) => {
   for (let i = 0; i < 60; i++) { await new Promise((x) => setTimeout(x, 750)); const r = await pide("GET", "/api/estado");
     if (r.j && (r.j.hilos || []).some((h) => h.ts === RAIZ)) { est = r.j; break; } }
   const cierra = () => {
-    if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(p.pid), "/T", "/F"], { stdio: "ignore" }); else { try { p.kill("SIGKILL"); } catch (e) {} }
-    for (let i = 0; i < 10; i++) { try { fs.rmSync(d, { recursive: true, force: true }); break; } catch (e) { spawnSync(process.execPath, ["-e", "setTimeout(()=>{},300)"]); } }
+    if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(p.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }); else { try { p.kill("SIGKILL"); } catch (e) {} }
+    for (let i = 0; i < 10; i++) { try { fs.rmSync(d, { recursive: true, force: true }); break; } catch (e) { spawnSync(process.execPath, ["-e", "setTimeout(()=>{},300)"], { windowsHide: true }); } }
   };
   return { d, puerto, RAIZ, listo: fs.existsSync(MARCA) && !!est, k: est && est.envio && est.envio.k, pide, DE_LA_PAGINA, llamadas, publicados, encargos, cierra,
     url: `http://127.0.0.1:${puerto}/`, ADJ: path.join(d, ".canal-logs", "adjuntos"), pid: p.pid };

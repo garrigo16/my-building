@@ -34,7 +34,7 @@ globalThis.fetch = async (url, o = {}) => {
       const leer = (f) => { try { return fs.readFileSync(f, "utf8"); } catch (e) { return ""; } };
       const llamadas = () => leer(LOG).trim().split("\n").filter(Boolean).map((l) => JSON.parse(l));
       const mule = (args, extra = {}) => { try { fs.unlinkSync(LOG); } catch (e) {}
-        const r = spawnSync(process.execPath, ["--require", FF, MULE, ...args], { encoding: "utf8", timeout: 30e3, env: { ...ENV, ...extra } });
+        const r = spawnSync(process.execPath, ["--require", FF, MULE, ...args], { windowsHide: true, encoding: "utf8", timeout: 30e3, env: { ...ENV, ...extra } });
         return { rc: r.status, out: r.stdout, err: r.stderr }; };
 
       let r = mule(["entornos"]);
@@ -60,7 +60,7 @@ globalThis.fetch = async (url, o = {}) => {
       igual([r.rc, /no da token \(HTTP 401\)/.test(r.err)], [9, true], "credenciales malas: código 9");
       r = mule(["borrar", "QA", "app-qa"]);
       igual([r.rc, llamadas().length], [2, 0], "una orden que no es de lectura no existe: uso y ni una llamada");
-      const w = spawnSync("bash", [path.join(path.dirname(MULE), "mule.sh"), "borrar"], { encoding: "utf8", timeout: 30e3, env: ENV });
+      const w = spawnSync("bash", [path.join(path.dirname(MULE), "mule.sh"), "borrar"], { windowsHide: true, encoding: "utf8", timeout: 30e3, env: ENV });
       igual([w.status, /^mule: uso: entornos \| apps/.test(w.stderr)], [2, true], "mule.sh (lo que usan las IAs) llega a mule.js con la ruta de Windows bien");
       mule(["logs", "QA", "app-qa"]); const todas = llamadas();
       igual(todas.filter((x) => x.metodo !== "GET").map((x) => x.url), ["https://anypoint.mulesoft.com/accounts/api/v2/oauth2/token"], "solo GET, salvo el POST del token");

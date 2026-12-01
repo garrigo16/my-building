@@ -57,7 +57,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   const T = fs.mkdtempSync(path.join(os.tmpdir(), "vigia-activo-")), H = path.join(T, "herr"), HOME = path.join(T, "home"), LOGS = path.join(HOME, ".canal-logs");
   try {
     const env0 = { ...process.env, HOME, CANAL_LOGS: LOGS, CANAL_PRUEBAS: "1", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0", GIT_AUTHOR_NAME: "p", GIT_AUTHOR_EMAIL: "p@localhost", GIT_COMMITTER_NAME: "p", GIT_COMMITTER_EMAIL: "p@localhost" };
-    const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, ...a], { encoding: "utf8", env: env0, stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, ...a], { windowsHide: true, encoding: "utf8", env: env0, stdio: ["ignore", "pipe", "ignore"] }).trim();
     fs.mkdirSync(H, { recursive: true }); fs.mkdirSync(LOGS, { recursive: true });
     for (const f of ["vigia-canal-timbre.sh", "canal-pendientes.js", "canal-bloques.js", "coordinador.js", "tapar-secretos.js", "humano-activo.js"]) if (fs.existsSync(path.join(HERR, f))) fs.copyFileSync(path.join(HERR, f), path.join(H, f));
     const LL = path.join(T, "llamadas.txt"), llamadas = () => (fs.existsSync(LL) ? fs.readFileSync(LL, "utf8") : "").split(/\r?\n/).filter((l) => /^(lanzar|timbre|avisar)/.test(l));
@@ -73,7 +73,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     const NUEVO = [pide("Claude", 2), pide("Cursor", 3)].join("\n\n---\n\n"); const P0 = [bloque("DA-CU-000", "Ya contestada"), "<!-- para: DA | id: Claude -1 | responde-a: DA-CU-000 | accion: analisis -->\n### Claude -1 · 23/11 · [PROY] Respuesta\n\nHecho", bloque("DA-CU-001", "Primera")];
     principal(VIEJO); seg(P0.join("\n\n---\n\n"));
     git(T, "clone", "-q", REM, path.join(HOME, "wt-canal-claude"));
-    const pasa = (dh) => spawnSync("bash", [path.join(H, "vigia-canal-timbre.sh")], { encoding: "utf8", timeout: 180e3, env: { ...env0, VIGIA_DIA_HORA: dh } });
+    const pasa = (dh) => spawnSync("bash", [path.join(H, "vigia-canal-timbre.sh")], { windowsHide: true, encoding: "utf8", timeout: 180e3, env: { ...env0, VIGIA_DIA_HORA: dh } });
     const fMarca = path.join(LOGS, "humano-activo.json"), log = () => { try { return fs.readFileSync(path.join(LOGS, "vigia-canal.log"), "utf8"); } catch (e) { return ""; } };
 
     await prueba("v592 vigía: a las 20:00 sin señal no mira; con Humano activo mira y despierta UNA vez por lo acumulado, respetando sus marcas", () => {

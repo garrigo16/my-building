@@ -20,7 +20,7 @@ function conConfig(cfg, f) {
 }
 const NEXO = { coordinador: { nombre: "Nexo" } };
 const fuente = () => fs.readFileSync(SRV, "utf8");
-const sh = () => { try { return cp.execFileSync(process.execPath, [path.join(HERR, "ids-slack.js"), "--sh"], { env: process.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch (e) { return ""; } };
+const sh = () => { try { return cp.execFileSync(process.execPath, [path.join(HERR, "ids-slack.js"), "--sh"], { windowsHide: true, env: process.env, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }); } catch (e) { return ""; } };
 
 module.exports = async ({ prueba, igual, casa }) => {
   console.log("v707: nombre del coordinador configurable (fase 3: textos visibles, /api/estado y .sh)");

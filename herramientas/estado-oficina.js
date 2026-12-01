@@ -19,7 +19,7 @@ const LOGS = process.env.CANAL_LOGS || (process.env.OFICINA_ESTADO_DIR ? path.jo
 const FICH_LOGS = ["juntados.txt", "estoy-en-ello.json"], DELEG = "delegados", PRE_DELEG = "delegados--";
 const EQUIPO = (process.env.OFICINA_EQUIPO || (() => { try { return fs.readFileSync(path.join(os.homedir(), ".config", "oficina-equipo.txt"), "utf8"); } catch (e) { return ""; } })()).trim().toLowerCase();
 
-const git = (args, input) => execFileSync("git", ["-C", REPO, "-c", "gc.auto=0", ...args], { encoding: "utf8", input, timeout: 90e3, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } }).trim();
+const git = (args, input) => execFileSync("git", ["-C", REPO, "-c", "gc.auto=0", ...args], { windowsHide: true, encoding: "utf8", input, timeout: 90e3, stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } }).trim();
 const quiza = (f) => { try { return f(); } catch (e) { return null; } };
 const traer = () => quiza(() => git(["fetch", "-q", "--no-write-fetch-head", "origin", `+refs/heads/${RAMA}:${REF}`])) !== null;
 
@@ -99,7 +99,7 @@ function baja({ seco, forzar } = {}) {
   if (m.equipo === EQUIPO && !forzar) return `lo último lo subió este equipo (${EQUIPO}): no hace falta bajarlo`;
   const hechos = [];
   const antes = path.join(DIR, "antes"), sello = new Date().toISOString().replace(/[:.]/g, "-");
-  const muestra = (f) => quiza(() => execFileSync("git", ["-C", REPO, "show", `${REF}:${f}`], { encoding: "utf8", timeout: 60e3, stdio: ["pipe", "pipe", "pipe"] }));
+  const muestra = (f) => quiza(() => execFileSync("git", ["-C", REPO, "show", `${REF}:${f}`], { windowsHide: true, encoding: "utf8", timeout: 60e3, stdio: ["pipe", "pipe", "pipe"] }));
   const escribe = (p, f, txt) => {   // lo de aquí se guarda antes en ~/.oficina/antes/
     fs.mkdirSync(antes, { recursive: true }); fs.mkdirSync(path.dirname(p), { recursive: true });
     if (fs.existsSync(p)) fs.copyFileSync(p, path.join(antes, `${f}.${sello}`));

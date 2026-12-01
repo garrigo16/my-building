@@ -15,7 +15,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   fs.writeFileSync(path.join(H, "cursor-apagado"), "apagado\n");
   const env = { ...process.env, HOME: home, USERPROFILE: home, CANAL_PRUEBAS: "1", CURSOR_APAGADO_PRUEBA: "1", GROK_APAGADO_PRUEBA: "1", CURSOR_API_URL: "http://127.0.0.1:9/no" };
   delete env.CURSOR_API_KEY_PERSONAL;
-  const bash = (...a) => cp.spawnSync(process.env.CANAL_BASH || "bash", a, { env, encoding: "utf8", timeout: 30000 });
+  const bash = (...a) => cp.spawnSync(process.env.CANAL_BASH || "bash", a, { windowsHide: true, env, encoding: "utf8", timeout: 30000 });
   const lee = () => { try { const s = fs.readFileSync(rastro, "utf8"); fs.unlinkSync(rastro); return s; } catch (e) { return ""; } };
   try {
     await prueba("cursor apagado: lanzar-cursor pasa el recado a Claude sin tocar la API", () => {

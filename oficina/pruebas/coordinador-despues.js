@@ -50,7 +50,7 @@ module.exports = async ({ prueba, igual }) => {
       const lanza = (n) => {
         const j = path.join(T, `m${n}.json`);
         fs.writeFileSync(j, JSON.stringify({ text: "@Claude ¿y ahora qué hago?", channel: "C0PRUEBA", ts: `1794950000.00020${n}`, thread_ts: "1794950000.000100", quien: "Humano" }));
-        spawnSync("bash", [path.join(H, "atender-slack.sh"), j], { encoding: "utf8", timeout: 60e3, env: { ...process.env, HOME, CLAUDE_CLI: cli, CANAL_REPO: path.join(T, "repo") } });
+        spawnSync("bash", [path.join(H, "atender-slack.sh"), j], { windowsHide: true, encoding: "utf8", timeout: 60e3, env: { ...process.env, HOME, CLAUDE_CLI: cli, CANAL_REPO: path.join(T, "repo") } });
         const lee = (f) => { try { return fs.readFileSync(path.join(HOME, f), "utf8"); } catch (e) { return ""; } };
         return { lanzado: lee("lanzado.txt").length > 0, aviso: /coordinador ha hablado después/i.test(lee("avisos.txt")) };
       };

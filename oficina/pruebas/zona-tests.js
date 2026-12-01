@@ -9,9 +9,9 @@ const ZONA = path.join(__dirname, "..", "..", "herramientas", "zona-tests.sh");
 module.exports = async ({ prueba, igual }) => {
   console.log("zona-tests.sh (v678: la zona fina de los ficheros centrales)");
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "zona-"));
-  const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: base, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { windowsHide: true, cwd: base, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const escribe = (f, t) => { fs.mkdirSync(path.dirname(path.join(base, f)), { recursive: true }); fs.writeFileSync(path.join(base, f), t); };
-  const zona = (rama) => execFileSync("bash", [ZONA, base, rama, base], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim().split(/\s+/).filter(Boolean).sort();
+  const zona = (rama) => execFileSync("bash", [ZONA, base, rama, base], { windowsHide: true, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim().split(/\s+/).filter(Boolean).sort();
   const P = "oficina/pruebas";
   try {
     git("init", "-q", "-b", "main");

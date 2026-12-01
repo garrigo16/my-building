@@ -48,7 +48,7 @@ async function abreNavegador({ ancho = 375, alto = 812, movil = true } = {}) {
   const cierra = async () => {
     if (manda) await Promise.race([manda("Browser.close").catch(() => {}), espera(2000)]); await espera(700);
     try { if (ws) ws.close(); } catch (e) {}
-    if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { stdio: "ignore" }); else { try { pr.kill("SIGKILL"); } catch (e) {} }
+    if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }); else { try { pr.kill("SIGKILL"); } catch (e) {} }
     for (let i = 0; i < 12; i++) { await espera(250); try { fs.rmSync(perfil, { recursive: true, force: true }); break; } catch (e) {} }
   };
   try {

@@ -16,7 +16,7 @@ for (const f of process.env.OFICINA_PRUEBAS_FICHEROS.split(",")) {
 }
 console.log((mal ? "✘ " : "✔ ") + ok + " bien, " + mal + " mal · 1 ficheros"); process.exit(mal ? 1 : 0);`;
 
-const corre = (fichs, env = {}) => new Promise((ok) => execFile(process.execPath, [LOTES], { cwd: RAIZ, encoding: "utf8", timeout: 240000,
+const corre = (fichs, env = {}) => new Promise((ok) => execFile(process.execPath, [LOTES], { windowsHide: true, cwd: RAIZ, encoding: "utf8", timeout: 240000,
   env: { ...process.env, OFICINA_PRUEBAS_FICHEROS: fichs.join(","), LOTES_TIEMPOS: path.join(os.tmpdir(), "lotes-prueba-" + process.pid + ".json"), ...env } },
   (e, so, se) => ok({ rc: e ? e.code : 0, out: so + se, ult: (so.trim().split("\n").pop() || "") })));
 

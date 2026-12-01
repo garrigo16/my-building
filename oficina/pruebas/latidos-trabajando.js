@@ -76,11 +76,11 @@ module.exports = async ({ prueba, igual, casa, C, T, setAhora }) => {
 
   await prueba("v683: subeRama/leeRama con un repo de pruebas: cada equipo conserva su fichero y lee el del otro", () => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), "latidos-")), { execFileSync } = require("child_process");
-    const g = (dir, ...a) => execFileSync("git", ["-C", dir, ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    const g = (dir, ...a) => execFileSync("git", ["-C", dir, ...a], { windowsHide: true, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     try {
-      const bare = path.join(d, "remoto.git"); execFileSync("git", ["init", "-q", "--bare", bare]);
+      const bare = path.join(d, "remoto.git"); execFileSync("git", ["init", "-q", "--bare", bare], { windowsHide: true });
       const casa_ = path.join(d, "casa"), otro = path.join(d, "otro");
-      for (const x of [casa_, otro]) { execFileSync("git", ["init", "-q", x]); g(x, "remote", "add", "origin", bare); g(x, "config", "user.email", "p@ejemplo.invalid"); g(x, "config", "user.name", "Prueba"); }
+      for (const x of [casa_, otro]) { execFileSync("git", ["init", "-q", x], { windowsHide: true }); g(x, "remote", "add", "origin", bare); g(x, "config", "user.email", "p@ejemplo.invalid"); g(x, "config", "user.name", "Prueba"); }
       igual(TR.subeRama([{ hilo: "1795000001.000001", quien: "Claude (casa)", que: "a", t: 1 }], "casa", { repo: casa_ }).ok, true, "sube casa");
       igual(TR.subeRama([{ hilo: "1795000002.000002", quien: "Claude (otro equipo)", que: "b", t: 2 }], "otro", { repo: otro }).ok, true, "sube el otro equipo");
       igual(TR.leeRama("otro", { repo: otro }).map((x) => x.que), ["a"], "el otro equipo lee lo de casa");

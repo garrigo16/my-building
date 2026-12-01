@@ -63,7 +63,7 @@ const leeJSON = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } 
 const leeLocal = (f = LOCAL()) => leeJSON(f);
 // Sube el fichero de ESTE equipo a la rama «latidos» (objetos de git, sin tocar el checkout); los de otros equipos se conservan
 function subeRama(lista, equipo, { repo = RAIZ, intentos = 3 } = {}) {
-  const g = (args, input) => execFileSync("git", ["-C", repo, ...args], { input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], timeout: 30e3 }).trim();
+  const g = (args, input) => execFileSync("git", ["-C", repo, ...args], { windowsHide: true, input, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], timeout: 30e3 }).trim();
   const nombre = `latidos--${(equipo || "equipo").replace(/[^a-z0-9-]/gi, "")}.json`;
   for (let i = 0; i < intentos; i++) {
     let padre = ""; try { g(["fetch", "-q", "origin", `+refs/heads/${RAMA}:refs/remotes/origin/${RAMA}`]); padre = g(["rev-parse", `origin/${RAMA}`]); } catch (e) {}
@@ -76,7 +76,7 @@ function subeRama(lista, equipo, { repo = RAIZ, intentos = 3 } = {}) {
 }
 // Lee de la rama los ficheros de los OTROS equipos (lo propio ya está en local)
 function leeRama(equipo, { repo = RAIZ } = {}) {
-  const g = (args) => execFileSync("git", ["-C", repo, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30e3 }).trim();
+  const g = (args) => execFileSync("git", ["-C", repo, ...args], { windowsHide: true, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], timeout: 30e3 }).trim();
   try { g(["fetch", "-q", "origin", `+refs/heads/${RAMA}:refs/remotes/origin/${RAMA}`]); } catch (e) {}
   let fich = []; try { fich = g(["ls-tree", "--name-only", `origin/${RAMA}`]).split("\n").filter((f) => /^latidos--.+\.json$/.test(f) && f !== `latidos--${equipo}.json`); } catch (e) { return []; }
   return fich.flatMap((f) => { try { const x = JSON.parse(g(["show", `origin/${RAMA}:${f}`])); return Array.isArray(x) ? x : []; } catch (e) { return []; } });

@@ -51,7 +51,7 @@ async function calientaNavegador() {
   const pr = spawn(nav, [...sinVentana(nav), "--remote-debugging-port=0", "--user-data-dir=" + perfil, "--no-first-run", "--no-default-browser-check", "about:blank"], { stdio: "ignore", windowsHide: true });
   pr.on("error", () => {});
   for (let i = 0; i < 100 && !fs.existsSync(path.join(perfil, "DevToolsActivePort")); i++) await new Promise((r) => setTimeout(r, 200));
-  if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { stdio: "ignore" }); else { try { pr.kill("SIGKILL"); } catch (e) {} }
+  if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }); else { try { pr.kill("SIGKILL"); } catch (e) {} }
   for (let i = 0; i < 12; i++) { await new Promise((r) => setTimeout(r, 250)); try { fs.rmSync(perfil, { recursive: true, force: true }); break; } catch (e) {} }
 }
 

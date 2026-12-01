@@ -34,7 +34,7 @@ async function abre(nav, movil) {
   const cierra = async () => {
     if (ws) { await Promise.race([manda0("Browser.close").catch(() => {}), espera(2000)]); await espera(500); try { ws.close(); } catch (e) {} }
     web.closeAllConnections(); web.close();
-    if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { stdio: "ignore" }); else { try { pr.kill("SIGKILL"); } catch (e) {} }
+    if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }); else { try { pr.kill("SIGKILL"); } catch (e) {} }
     for (let i = 0; i < 12; i++) { await espera(250); try { fs.rmSync(perfil, { recursive: true, force: true }); break; } catch (e) {} }
   };
   let id = 0; const pend = new Map(), errores = [];

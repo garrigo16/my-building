@@ -12,7 +12,7 @@ const PUERTA = process.env.SUBE_PUERTA_PRUEBAS || path.join(__dirname, "..", "..
 module.exports = async ({ prueba, igual, casa }) => {
   console.log("sube.sh + actualizar-ahora.sh: guardia de cierres (v765, v780)");
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "sube-cierres-")), remoto = path.join(base, "remoto.git"), prod = path.join(base, "prod");
-  const git = (cwd, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const git = (cwd, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { windowsHide: true, cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const escribe = (cwd, f, t) => { fs.mkdirSync(path.dirname(path.join(cwd, f)), { recursive: true }); fs.writeFileSync(path.join(cwd, f), t); };
   const REIN = path.join(base, "reinicios"), MARCA = path.join(prod, ".evidencia", "version-preparada.json");
   const reinicios = () => (fs.existsSync(REIN) ? fs.readFileSync(REIN, "utf8").split("\n").length - 1 : 0);
@@ -29,7 +29,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   });
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const LOG = path.join(base, "subidas.log"), RELEVO = path.join(base, "relevo.md");
-  const corre = (script, args, extra = {}) => new Promise((ok) => execFile("bash", [script, ...args], { cwd: prod, encoding: "utf8", timeout: 120000, env: { ...process.env,
+  const corre = (script, args, extra = {}) => new Promise((ok) => execFile("bash", [script, ...args], { windowsHide: true, cwd: prod, encoding: "utf8", timeout: 120000, env: { ...process.env,
     SUBE_AQUI: path.dirname(SUBE), SUBE_REPO: prod, SUBE_TESTS: "true", SUBE_REINICIO: "echo x >> '" + REIN.split(String.fromCharCode(92)).join("/") + "'", SUBE_VIGILA: "0", SUBE_PUERTA: PUERTA, SUBE_LOG: LOG, SUBE_RELEVO: RELEVO,
     SUBE_HUMO_URL: "http://127.0.0.1:" + srv.address().port, SUBE_HUMO_SEG: "4", SUBE_HUMO_CADA: "1", SUBE_SUITE_FONDO: "0", SUBE_TOCA_SEG: "10", SUBE_OK_TERCEROS: "0",
     GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", ...extra } },
@@ -54,8 +54,8 @@ module.exports = async ({ prueba, igual, casa }) => {
     else { igual(git(prod, "rev-parse", "main"), git(prod, "rev-parse", n), "sin vuelta atrás: main sigue en " + n); casa(r.out, esperado, "lo dice por pantalla"); casa(ultima(), /CIERRES sin \[hecho\] válido/, "línea de subidas.log"); }
   });
   try {
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", remoto]);
-    execFileSync("git", ["clone", "-q", remoto, prod], { stdio: "ignore" });
+    execFileSync("git", ["init", "-q", "--bare", "-b", "main", remoto], { windowsHide: true });
+    execFileSync("git", ["clone", "-q", remoto, prod], { windowsHide: true, stdio: "ignore" });
     git(prod, "checkout", "-q", "-b", "main"); escribe(prod, "app.js", "v0\n"); git(prod, "add", "-A"); git(prod, "commit", "-qm", "inicio"); git(prod, "push", "-q", "origin", "main");
 
     await caso("cierre por tiempo («sin nada pendiente a la vista») → sube (exit 0)", "c1", { estado: "cerrado", motivo: "sin nada pendiente a la vista" }, 0);

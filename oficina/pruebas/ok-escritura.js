@@ -25,7 +25,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     fs.rmSync(path.join(m.HOME, ".canal-logs", "sesiones-slack"), { recursive: true, force: true });
     fs.rmSync(path.join(m.HOME, ".canal-logs", "sesiones-slack.log"), { force: true });
     fs.writeFileSync(j, JSON.stringify({ channel: CH, ts, thread_ts: HILO, quien: "Humano", autor_id: HUMANO, ...datos }));
-    spawnSync("bash", [path.join(m.H, "atender-slack.sh"), j], { encoding: "utf8", timeout: 60e3,
+    spawnSync("bash", [path.join(m.H, "atender-slack.sh"), j], { windowsHide: true, encoding: "utf8", timeout: 60e3,
       env: { ...process.env, HOME: m.HOME, CLAUDE_CLI: m.cli, CANAL_REPO: path.join(m.T, "repo"), FALSO_RESP: resp, FALSO_TS: ts, FALSO_SF: sf, CLAUDES_A_LA_VEZ: "4", ...(hiloF ? { OK_HILO_PRUEBA: hiloF } : {}) } });
     const lee = (f) => { try { return fs.readFileSync(path.join(m.HOME, f), "utf8"); } catch (e) { return ""; } };
     const log = lee(".canal-logs/sesiones-slack.log"), args = lee("args.txt");

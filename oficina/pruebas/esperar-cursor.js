@@ -18,7 +18,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       r.end(JSON.stringify(m[2] ? { run: { id: m[2], result: a.result } } : { items: [{ status: a.status, id: "run1" }] }));
     });
     await new Promise((x) => srv.listen(0, "127.0.0.1", x));
-    const git = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const git = (cwd, ...a) => execFileSync("git", a, { windowsHide: true, cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     try {
       for (const d of [H, path.join(HOME, ".config"), path.join(HOME, ".canal-logs")]) fs.mkdirSync(d, { recursive: true });
       for (const s of ["esperar-cursor.sh", "validar-nota.sh"]) fs.copyFileSync(path.join(HERR, s), path.join(H, s));

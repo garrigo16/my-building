@@ -46,13 +46,13 @@ module.exports = async ({ prueba, igual, casa }) => {
     lee(path.join(DIR, "construir.ps1"));
     if (!puedeCompilar) return;
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "app-pc-")), exe = path.join(tmp, "Oficina.exe");
-    execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(DIR, "construir.ps1"), "-Salida", exe, "-SinAccesos"], { stdio: "pipe" });
+    execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(DIR, "construir.ps1"), "-Salida", exe, "-SinAccesos"], { windowsHide: true, stdio: "pipe" });
     igual(fs.existsSync(exe), true, "Oficina.exe compilado");
     const srv = http.createServer((q, r) => r.end("ok")); await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
     const p = srv.address().port, env = { ...process.env, USERPROFILE: tmp, OFICINA_PORT: String(p) };
     try {
       // asíncrono: con execFileSync el servidor de prueba (en este mismo proceso) no podría contestar
-      const sale = (e, args = []) => new Promise((ok, ko) => execFile(exe, ["--solo-decir", ...args], { env: e, encoding: "utf8", timeout: 20000 }, (err, so) => err ? ko(err) : ok(JSON.parse(String(so).trim()))));
+      const sale = (e, args = []) => new Promise((ok, ko) => execFile(exe, ["--solo-decir", ...args], { windowsHide: true, env: e, encoding: "utf8", timeout: 20000 }, (err, so) => err ? ko(err) : ok(JSON.parse(String(so).trim()))));
       const a = await sale(env); igual(a.responde, true, "con oficina responde"); igual(a.url, `http://127.0.0.1:${p}/`, "abre la oficina");
       casa(a.datos, /\.oficina[\\/]app-pc$/, "datos en ~/.oficina/app-pc");
       await new Promise((ok) => srv.close(ok));

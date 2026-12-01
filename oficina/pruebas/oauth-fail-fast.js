@@ -39,7 +39,7 @@ echo "Invalid API key · Please run /login" >&2; sleep 40
         PATH: BIN + path.delimiter + process.env.PATH };
       for (const k of ["CLAUDE_CODE_OAUTH_TOKEN", "CANAL_PRUEBAS", "ANTHROPIC_API_KEY"]) delete env[k];
       const t0 = process.hrtime.bigint();   // correr.js fija Date.now()
-      const r = spawnSync("bash", [u(path.join(H, "atender-slack.sh")), u(J)], { env, encoding: "utf8", timeout: 25000 });
+      const r = spawnSync("bash", [u(path.join(H, "atender-slack.sh")), u(J)], { windowsHide: true, env, encoding: "utf8", timeout: 25000 });
       const lee = (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : "");
       return { rc: r.status, s: Number(process.hrtime.bigint() - t0) / 1e9, err: r.stderr || "", resp: lee(RESP), llamada: lee(LLAMADA) };
     };

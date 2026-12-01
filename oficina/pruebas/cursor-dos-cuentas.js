@@ -15,7 +15,7 @@ module.exports = async ({ prueba, igual }) => {
   const env = { ...process.env, HOME: home, USERPROFILE: home, CANAL_PRUEBAS: "1", CURSOR_APAGADO_PRUEBA: "1" };
   delete env.CURSOR_API_KEY_PERSONAL;
   // 0 = se desvía a Claude (Cursor no disponible); 1 = Cursor trabaja
-  const desviado = () => cp.spawnSync(process.env.CANAL_BASH || "bash", ["-c", '. "$1/cursor-cuenta.sh"; cursor_desviado "$1"', "x", sl(H)], { env, encoding: "utf8", timeout: 30000 }).status;
+  const desviado = () => cp.spawnSync(process.env.CANAL_BASH || "bash", ["-c", '. "$1/cursor-cuenta.sh"; cursor_desviado "$1"', "x", sl(H)], { windowsHide: true, env, encoding: "utf8", timeout: 30000 }).status;
   const pon = (f, si) => (si ? fs.writeFileSync(f, "x\n") : fs.rmSync(f, { force: true }));
   try {
     await prueba("v768: cursor-cuenta.sh: Team agotada + clave personal → NO se desvía; con la personal agotada o sin clave → se desvía", () => {

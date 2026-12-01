@@ -31,9 +31,9 @@ module.exports = async ({ prueba, igual }) => {
       const f = path.join(T, "config.local.json"); fs.writeFileSync(f, JSON.stringify({ persona: { nombre: "X" } }));
       const env = { ...process.env, EDIFICIO_CONFIG: f, HOME: T, USERPROFILE: T };
       for (const k of ["SLACK_CLAUDE_ID", "SLACK_COO_ID", "SLACK_CURSOR_ID", "OFICINA_APP_ID"]) delete env[k];
-      const r = spawnSync("node", [path.join(HERR, "ids-slack.js"), "--sh"], { encoding: "utf8", env });
+      const r = spawnSync("node", [path.join(HERR, "ids-slack.js"), "--sh"], { windowsHide: true, encoding: "utf8", env });
       igual(/export SLACK_CLAUDE_ID='U/.test(r.stdout || ""), true, "--sh exporta Claude"); igual(/export OFICINA_APP_ID='A/.test(r.stdout || ""), true, "--sh exporta appId");
-      const c = spawnSync("node", ["-e", "const c=require(process.argv[1]).config();console.log(JSON.stringify([c.slack.ias,c.oficina.appId]))", path.join(HERR, "config.js")], { encoding: "utf8", env });
+      const c = spawnSync("node", ["-e", "const c=require(process.argv[1]).config();console.log(JSON.stringify([c.slack.ias,c.oficina.appId]))", path.join(HERR, "config.js")], { windowsHide: true, encoding: "utf8", env });
       const [ias, app] = JSON.parse(c.stdout || "[{},\"\"]");
       igual(/^U0/.test(ias.claude || "") && /^U0/.test(ias.cursor || ""), true, "config() trae Claude y Cursor"); igual(ias.coo, "UCOO0000001", "Coo queda en el de ejemplo (sin Coo)"); igual(/^A0/.test(app || ""), true, "config() trae el appId");
     } finally { fs.rmSync(T, { recursive: true, force: true }); }

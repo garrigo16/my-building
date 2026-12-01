@@ -44,7 +44,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     if (!puede) return;
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "app-ventana-")), exe = path.join(tmp, "Oficina.exe");
     try {
-      execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(DIR, "construir.ps1"), "-Salida", exe, "-SinAccesos"], { stdio: "pipe" });
+      execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(DIR, "construir.ps1"), "-Salida", exe, "-SinAccesos"], { windowsHide: true, stdio: "pipe" });
       igual(fs.existsSync(exe), true, "Oficina.exe compilado");
       igual(fs.readFileSync(exe).includes(Buffer.from("VentanaOficina")), true, "lleva la ventana propia");
     } finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {} }

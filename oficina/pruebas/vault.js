@@ -32,7 +32,7 @@ module.exports = async ({ prueba, igual, casa }) => {
         for (const f of ["prompt.txt", "args.txt"]) fs.rmSync(path.join(HOME, f), { force: true });
         const cfg = path.join(T, "config.local.json"); fs.writeFileSync(cfg, JSON.stringify(vault === undefined ? {} : { vault }));
         const n = path.join(T, "nota.txt"); fs.writeFileSync(n, "para: Claude\nDetalle: prueba de vault\nDesde: prueba\n");
-        const r = spawnSync("bash", [path.join(H, "lanzar-claude.sh"), "principal", n, "a".repeat(40), "b".repeat(40)], { encoding: "utf8", timeout: 60e3,
+        const r = spawnSync("bash", [path.join(H, "lanzar-claude.sh"), "principal", n, "a".repeat(40), "b".repeat(40)], { windowsHide: true, encoding: "utf8", timeout: 60e3,
           env: { ...process.env, HOME, USERPROFILE: HOME, EDIFICIO_CONFIG: cfg, CLAUDE_CLI: cli, CANAL_REPO: path.join(T, "repo"), CANAL_PRUEBAS: "1", CLAUDE_CODE_OAUTH_TOKEN: "" } });
         for (let i = 0; i < 60 && !fs.existsSync(path.join(HOME, "args.txt")); i++) await new Promise((x) => setTimeout(x, 250));
         await new Promise((x) => setTimeout(x, 200));

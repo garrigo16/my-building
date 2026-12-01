@@ -99,10 +99,10 @@ module.exports = async ({ prueba, igual }) => {
   } finally {
     if (instalada) await manda("PWA.uninstall", { manifestId: MID }).catch(() => {});
     await espera(1500); await Promise.race([manda("Browser.close").catch(() => {}), espera(2000)]); await espera(500);
-    spawnSync("taskkill", ["/PID", String(B.pr.pid), "/T", "/F"], { stdio: "ignore" }); of.cierra();
+    spawnSync("taskkill", ["/PID", String(B.pr.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }); of.cierra();
     // red de seguridad: ninguna entrada de «Aplicaciones instaladas» que apunte a este perfil temporal
-    const q = spawnSync("reg", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall", "/s", "/f", perfil, "/d"], { encoding: "utf8" }).stdout || "";
-    for (const k of q.split(/\r?\n/).filter((l) => /^HKEY_CURRENT_USER\\.*\\Uninstall\\[0-9a-f]{32}$/i.test(l.trim()))) spawnSync("reg", ["delete", k.trim(), "/f"], { stdio: "ignore" });
+    const q = spawnSync("reg", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall", "/s", "/f", perfil, "/d"], { windowsHide: true, encoding: "utf8" }).stdout || "";
+    for (const k of q.split(/\r?\n/).filter((l) => /^HKEY_CURRENT_USER\\.*\\Uninstall\\[0-9a-f]{32}$/i.test(l.trim()))) spawnSync("reg", ["delete", k.trim(), "/f"], { windowsHide: true, stdio: "ignore" });
     for (let i = 0; i < 12; i++) { await espera(250); try { fs.rmSync(dir, { recursive: true, force: true }); break; } catch (e) {} }
   }
 };

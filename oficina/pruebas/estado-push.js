@@ -10,14 +10,14 @@ module.exports = async ({ prueba, igual }) => {
   const script = path.join(__dirname, "..", "..", "herramientas", "estado-oficina.js");
   const raiz = fs.mkdtempSync(path.join(os.tmpdir(), "estado-push-"));
   const ENV = { ...process.env, GIT_AUTHOR_NAME: "prueba", GIT_AUTHOR_EMAIL: "p@p", GIT_COMMITTER_NAME: "prueba", GIT_COMMITTER_EMAIL: "p@p" };
-  const sh = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8", env: ENV, stdio: ["pipe", "pipe", "pipe"] }).trim();
+  const sh = (cwd, ...a) => execFileSync("git", a, { windowsHide: true, cwd, encoding: "utf8", env: ENV, stdio: ["pipe", "pipe", "pipe"] }).trim();
   try {
     const remoto = path.join(raiz, "remoto.git"); fs.mkdirSync(remoto); sh(remoto, "init", "-q", "--bare");
-    const rg = (...a) => execFileSync("git", ["--git-dir", remoto, ...a], { encoding: "utf8", env: ENV, stdio: ["pipe", "pipe", "pipe"] }).trim();
+    const rg = (...a) => execFileSync("git", ["--git-dir", remoto, ...a], { windowsHide: true, encoding: "utf8", env: ENV, stdio: ["pipe", "pipe", "pipe"] }).trim();
     const enRama = (p) => { try { return rg("show", `estado-oficina:${p}`); } catch (e) { return null; } };
     const equipo = (n) => { const r = path.join(raiz, n, "repo"), d = path.join(raiz, n, "oficina"), l = path.join(raiz, n, "canal-logs"); for (const x of [d, l]) fs.mkdirSync(x, { recursive: true }); sh(raiz, "clone", "-q", remoto, r); return { r, d, l, n }; };
     const P = equipo("portatil"); equipo("casa");
-    const corre = (e, ...a) => { const x = spawnSync("node", [script, ...a], { encoding: "utf8", env: { ...ENV, ESTADO_REPO: e.r, OFICINA_ESTADO_DIR: e.d, CANAL_LOGS: e.l, OFICINA_EQUIPO: e.n } }); return { st: x.status, sal: (x.stdout + x.stderr).trim() }; };
+    const corre = (e, ...a) => { const x = spawnSync("node", [script, ...a], { windowsHide: true, encoding: "utf8", env: { ...ENV, ESTADO_REPO: e.r, OFICINA_ESTADO_DIR: e.d, CANAL_LOGS: e.l, OFICINA_EQUIPO: e.n } }); return { st: x.status, sal: (x.stdout + x.stderr).trim() }; };
 
     // «casa» sube sus logs a la rama (como logs() de server.js cada hora): commit encima de la punta con logs/casa/<día>/
     const casaSube = path.join(raiz, "casa-sube.js"), marca = path.join(raiz, "casa-subio.txt");

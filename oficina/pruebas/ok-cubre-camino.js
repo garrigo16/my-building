@@ -51,7 +51,7 @@ module.exports = async ({ prueba, igual, C, T, setAhora }) => {
   await prueba("atender-slack.sh: --camino comprueba en el hilo el OK enlazado (Humano, a mano, mismo entorno) y solo entonces abre escritura", () => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), "okcamino-")), hilo = path.join(d, "hilo.json");
     const nota = `texto de la IA con QA y PROD\n\n(La oficina: hazlo. El OK de Humano de las 12:20 (https://x.slack.com/archives/C0PRU/p${J1.ts.replace(".", "")}) cubre este paso en PROD: no se le pregunta cómo ni quién.)`;
-    const corre = (msgs) => { fs.writeFileSync(hilo, JSON.stringify(msgs)); return spawnSync("node", [path.join(HERR, "regla-ok.js"), "--camino"], { input: nota, encoding: "utf8",
+    const corre = (msgs) => { fs.writeFileSync(hilo, JSON.stringify(msgs)); return spawnSync("node", [path.join(HERR, "regla-ok.js"), "--camino"], { windowsHide: true, input: nota, encoding: "utf8",
       env: { ...process.env, OK_HILO_PRUEBA: hilo, OK_CANAL: "C0PRU", OK_HILO: Rz.ts, OK_TS: "9999999999.000000", OK_HUMANO: "UHUMANO" } }).stdout; };
     igual(corre([{ ts: J1.ts, user: "UHUMANO", text: J1.texto }]), `1|${J1.ts}|PROD`, "OK real de Humano");
     igual(/^0\|/.test(corre([{ ts: J1.ts, user: "UOTRO", text: J1.texto }])), true, "no lo escribió Humano");

@@ -24,7 +24,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       fs.writeFileSync(path.join(FALSOS, "curl"), '#!/usr/bin/env bash\nfor a in "$@"; do u="$a"; done\necho "$u" > "$HOME/curl-url.txt"\nprintf "{}\\n401"\n');
       const nota = path.join(T, "nota.txt"), BUENA = "para: Cursor\n@cursor\nCoinciden: el cálculo\nNo coinciden: el redondeo\nTu OK: no hace falta\nTercera lectura: no\n";
       const kP = Object.keys(process.env).find((k) => k.toUpperCase() === "PATH");
-      const cu = spawnSync("bash", ["-c", "command -v curl"], { encoding: "utf8", env: { ...process.env, [kP]: FALSOS + path.delimiter + process.env[kP] } }).stdout.trim();
+      const cu = spawnSync("bash", ["-c", "command -v curl"], { windowsHide: true, encoding: "utf8", env: { ...process.env, [kP]: FALSOS + path.delimiter + process.env[kP] } }).stdout.trim();
       igual(new RegExp(path.basename(T) + "/bin/curl$").test(cu), true, "v336: el curl falso va delante (si no, no sigue y no se lanza nada): " + cu);
       if (!new RegExp(path.basename(T) + "/bin/curl$").test(cu)) return;
       let pantalla = "";

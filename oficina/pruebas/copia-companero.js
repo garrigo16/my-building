@@ -25,8 +25,8 @@ module.exports = async ({ prueba, igual, casa }) => {
     return { config: cfg === undefined ? "ninguno" : escribe(path.join(d, "config.local.json"), cfg), home };
   };
   const envDe = (e) => ({ ...process.env, EDIFICIO_CONFIG: e.config, OFICINA_SF_HOME: e.home, HOME: e.home, USERPROFILE: e.home });
-  const nombre = (e) => { const r = spawnSync(process.execPath, [path.join(HERR, "sandbox-dev.js"), "--nombre"], { env: envDe(e), encoding: "utf8" }); return r.stdout; };
-  const alcance = (e, t) => { const r = spawnSync(process.execPath, ["-e", `process.stdout.write(JSON.stringify(require(${JSON.stringify(path.join(HERR, "regla-ok.js"))}).alcanceDe(${JSON.stringify(t)})))`], { env: envDe(e), encoding: "utf8", cwd: HERR }); try { return JSON.parse(r.stdout); } catch (x) { return "ERROR " + r.stderr; } };
+  const nombre = (e) => { const r = spawnSync(process.execPath, [path.join(HERR, "sandbox-dev.js"), "--nombre"], { windowsHide: true, env: envDe(e), encoding: "utf8" }); return r.stdout; };
+  const alcance = (e, t) => { const r = spawnSync(process.execPath, ["-e", `process.stdout.write(JSON.stringify(require(${JSON.stringify(path.join(HERR, "regla-ok.js"))}).alcanceDe(${JSON.stringify(t)})))`], { windowsHide: true, env: envDe(e), encoding: "utf8", cwd: HERR }); try { return JSON.parse(r.stdout); } catch (x) { return "ERROR " + r.stderr; } };
 
   // usuarios de mentira: el de producción y sus sandboxes (como los guarda sf: «usuario@dominio.sandbox»)
   const M = "dev1@empresa.test", J = "dev2@empresa.test", D = "dev3@empresa.test";

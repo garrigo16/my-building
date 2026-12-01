@@ -15,7 +15,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       const cli = path.join(T, "codex-falso.sh");
       fs.writeFileSync(cli, '#!/usr/bin/env bash\ncat > "$HOME/prompt.txt"\nprintf "%s\\n" "$@" > "$HOME/args.txt"\npwd > "$HOME/donde.txt"\n');
       const lanza = (nota, canal = "principal", env = {}) => { const n = path.join(T, "nota.txt"); fs.writeFileSync(n, nota);
-        return spawnSync("bash", [path.join(H, "lanzar-codex.sh"), canal, n, "a".repeat(40), "b".repeat(40)], { encoding: "utf8", timeout: 60e3,
+        return spawnSync("bash", [path.join(H, "lanzar-codex.sh"), canal, n, "a".repeat(40), "b".repeat(40)], { windowsHide: true, encoding: "utf8", timeout: 60e3,
           env: { ...process.env, HOME, CODEX_CLI: cli, CODEX_MODELO: "modelo-de-prueba", CODEX_ARGS: "", ...env } }); };
       const r = lanza("para: Codex\nDetalle: en el canal principal te piden revisar el diff (bloque 560 de Coo)\nDesde: prueba\n");
       casa(r.stdout, /CODEX lanzado \(principal aaaaaaaaaa\)/, "lanzado (" + (r.stderr || "").trim().slice(0, 120) + ")");
@@ -35,7 +35,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     const T = fs.mkdtempSync(path.join(os.tmpdir(), "codex-cfg-"));
     try {
       const f = path.join(T, "c.json"); fs.writeFileSync(f, JSON.stringify({ codex: { activo: true } }));
-      const ias = (cfg) => spawnSync(process.execPath, ["-e", `process.stdout.write(require(${JSON.stringify(path.join(HERR, "canal-bloques.js"))}).IAS.join(","))`], { encoding: "utf8", env: { ...process.env, EDIFICIO_CONFIG: cfg } }).stdout;
+      const ias = (cfg) => spawnSync(process.execPath, ["-e", `process.stdout.write(require(${JSON.stringify(path.join(HERR, "canal-bloques.js"))}).IAS.join(","))`], { windowsHide: true, encoding: "utf8", env: { ...process.env, EDIFICIO_CONFIG: cfg } }).stdout;
       igual([ias("ninguno"), ias(f)], ["Claude,Cursor,Coo", "Claude,Cursor,Coo,Codex"], "sin config, como siempre; con codex.activo, Codex entra");
     } finally { fs.rmSync(T, { recursive: true, force: true }); }
   });

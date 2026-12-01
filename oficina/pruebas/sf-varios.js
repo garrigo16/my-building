@@ -10,7 +10,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   fs.writeFileSync(falso, `const a=process.argv.slice(2),o=a[a.indexOf("--target-org")+1];setTimeout(()=>{console.log("org="+o+" args="+a.slice(0,-2).join("|"));process.exit(o==="UAT"&&process.env.FALLA_UAT?3:0)},1000);`);
   const corre = (args, extra) => {
     const t0 = process.hrtime.bigint();
-    const r = spawnSync(process.execPath, [HELPER, ...args], { encoding: "utf8", env: { ...process.env, SF_BIN: JSON.stringify([process.execPath, falso]), ...extra } });
+    const r = spawnSync(process.execPath, [HELPER, ...args], { windowsHide: true, encoding: "utf8", env: { ...process.env, SF_BIN: JSON.stringify([process.execPath, falso]), ...extra } });
     return { ...r, ms: Number((process.hrtime.bigint() - t0) / 1000000n) };
   };
   try {

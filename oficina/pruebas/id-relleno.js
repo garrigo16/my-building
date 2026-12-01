@@ -8,16 +8,16 @@ const RAMA = "canal/humano/claude-cursor", FICH = "CANAL_CLAUDE_CURSOR.md";
 
 function canal() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "v692-canal-")), wt = path.join(d, "wt"), origen = path.join(d, "origen.git");
-  const git = (...a) => { const r = spawnSync("git", a, { cwd: wt, encoding: "utf8" }); if (r.status) throw new Error(a.join(" ") + ": " + r.stderr); return r.stdout.trim(); };
-  spawnSync("git", ["init", "-q", "--bare", origen]); spawnSync("git", ["clone", "-q", origen, wt]);
+  const git = (...a) => { const r = spawnSync("git", a, { windowsHide: true, cwd: wt, encoding: "utf8" }); if (r.status) throw new Error(a.join(" ") + ": " + r.stderr); return r.stdout.trim(); };
+  spawnSync("git", ["init", "-q", "--bare", origen], { windowsHide: true }); spawnSync("git", ["clone", "-q", origen, wt], { windowsHide: true });
   git("config", "user.name", "Prueba"); git("config", "user.email", "prueba@example.invalid"); git("checkout", "-q", "-b", RAMA);
   fs.writeFileSync(path.join(wt, FICH), "# Canal\n\n"); git("add", "."); git("commit", "-q", "-m", "inicio");
   git("push", "-q", "origin", `HEAD:refs/heads/${RAMA}`); git("checkout", "-q", "--detach");
   const env = { ...process.env, WT: wt, HOME: d, REAPLICAR_SIN_LEER: "1", CANAL_PRUEBAS: "1", OFICINA_PORT: "", NOTA: "" };
   delete env.SLACK_BOT_TOKEN;
   const publica = (texto) => { const b = path.join(d, "b" + Math.random().toString(36).slice(2) + ".md"); fs.writeFileSync(b, texto);
-    return spawnSync("bash", [path.join(HERR, "publicar-canal.sh"), "principal", b, "[skip ci] Canal: prueba v692"], { encoding: "utf8", timeout: 120e3, env }); };
-  const enCanal = () => spawnSync("git", ["show", `origin/${RAMA}:${FICH}`], { cwd: wt, encoding: "utf8" }).stdout;
+    return spawnSync("bash", [path.join(HERR, "publicar-canal.sh"), "principal", b, "[skip ci] Canal: prueba v692"], { windowsHide: true, encoding: "utf8", timeout: 120e3, env }); };
+  const enCanal = () => spawnSync("git", ["show", `origin/${RAMA}:${FICH}`], { windowsHide: true, cwd: wt, encoding: "utf8" }).stdout;
   return { publica, enCanal, fin: () => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) };
 }
 const bloque = (id, tit) => `## Claude [OFICINA] ${tit} · 10:00 ·\n<!-- para: Cursor [SALESFORCE] | id: ${id} | estado: lo hace: Cursor — ${tit} -->\nCursor: ${tit}.\n`;

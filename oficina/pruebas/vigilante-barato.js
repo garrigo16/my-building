@@ -44,7 +44,7 @@ module.exports = async ({ prueba, igual, casa, C, T, setAhora }) => {
       const lanza = (json, env = {}) => {
         const j = path.join(Tm, `m${k}.json`), ts = `1794950000.${String(100 + k).padStart(6, "0")}`; k++;
         fs.writeFileSync(j, JSON.stringify({ channel: "C0PRUEBA", ts, thread_ts: "1794950000.000100", quien: "Coo", ...json }));
-        spawnSync("bash", [path.join(H, "atender-slack.sh"), j], { encoding: "utf8", timeout: 60e3,
+        spawnSync("bash", [path.join(H, "atender-slack.sh"), j], { windowsHide: true, encoding: "utf8", timeout: 60e3,
           env: { ...process.env, HOME, CLAUDE_CLI: cli, CANAL_REPO: path.join(Tm, "repo"), ...env } });
         const out = [];
         while (fs.existsSync(path.join(HOME, `prompt-${n}.txt`))) {

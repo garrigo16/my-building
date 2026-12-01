@@ -16,7 +16,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       const cli = path.join(T, "claude-falso.sh");
       fs.writeFileSync(cli, '#!/usr/bin/env bash\ncat > "$HOME/prompt.txt"\nprintf "%s\\n" "$@" > "$HOME/args.txt"\nprintf "%s" "$CLAUDE_CODE_GIT_BASH_PATH" > "$HOME/gitbash.txt"\n');
       const lanza = (nota) => { const n = path.join(T, "nota.txt"); fs.writeFileSync(n, nota);
-        return spawnSync("bash", [path.join(H, "lanzar-claude.sh"), "principal", n, "a".repeat(40), "b".repeat(40)], { encoding: "utf8", timeout: 60e3,
+        return spawnSync("bash", [path.join(H, "lanzar-claude.sh"), "principal", n, "a".repeat(40), "b".repeat(40)], { windowsHide: true, encoding: "utf8", timeout: 60e3,
           env: { ...process.env, HOME, CLAUDE_CLI: cli, CANAL_REPO: path.join(T, "repo"), CANAL_PRUEBAS: "1", CLAUDE_CODE_OAUTH_TOKEN: "" } }); };
       const r = lanza("para: Claude\nDetalle: en el canal principal te piden la SOQL de licencias (bloque 560 de Coo)\nDesde: prueba\n");
       casa(r.stdout, /CLAUDE lanzado \(principal aaaaaaaaaa\)/, "lanzado (" + (r.stderr || "").trim().slice(0, 120) + ")");

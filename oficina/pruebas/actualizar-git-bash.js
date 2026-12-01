@@ -54,12 +54,12 @@ module.exports = async ({ prueba, igual, casa }) => {
 
   // Fallo 2: la cocina contaba las ramas de worktrees ya juntadas en main (sube.sh rebasa: mismo asunto, otro sha)
   const T = fs.mkdtempSync(path.join(os.tmpdir(), "v785-"));
-  const git = (dir, ...a) => execFileSync("git", ["-C", dir, "-c", "user.name=Prueba", "-c", "user.email=t@t", ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const git = (dir, ...a) => execFileSync("git", ["-C", dir, "-c", "user.name=Prueba", "-c", "user.email=t@t", ...a], { windowsHide: true, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const escribe = (dir, f, t) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); };
   try {
     const O = path.join(T, "origin.git"), EQ = path.join(T, "eq"), W = path.join(T, "wt-v900");
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", O]);
-    execFileSync("git", ["clone", "-q", O, EQ], { stdio: "ignore" });
+    execFileSync("git", ["init", "-q", "--bare", "-b", "main", O], { windowsHide: true });
+    execFileSync("git", ["clone", "-q", O, EQ], { windowsHide: true, stdio: "ignore" });
     for (const f of ["oficina/server.js", "oficina/update.js", "herramientas/sube.sh"]) escribe(EQ, f, "v1\n");
     git(EQ, "add", "-A"); git(EQ, "commit", "-q", "-m", "v899: inicio"); git(EQ, "push", "-q", "origin", "HEAD:main");
     const mira = () => U.miraCocina({ ejecuta: S.run, repo: EQ, ahora: Date.now(), cfg: U.COCINA, memo: {} });
@@ -84,5 +84,5 @@ module.exports = async ({ prueba, igual, casa }) => {
       escribe(W, "oficina/public/index.html", "casilla\n"); git(W, "add", "-A"); git(W, "commit", "-q", "-m", "WIP v902 index.html: la casilla del interruptor nueva");
       k = await mira(); igual(k.cocina.map((x) => [x.nombre, x.ficheros, x.commits]), [["v900-interruptor", 0, 1]], "un commit nuevo que main no tiene: dentro");
     });
-  } finally { try { execFileSync("git", ["-C", path.join(T, "eq"), "worktree", "remove", "--force", path.join(T, "wt-v900")], { stdio: "ignore" }); } catch (e) {} fs.rmSync(T, { recursive: true, force: true }); }
+  } finally { try { execFileSync("git", ["-C", path.join(T, "eq"), "worktree", "remove", "--force", path.join(T, "wt-v900")], { windowsHide: true, stdio: "ignore" }); } catch (e) {} fs.rmSync(T, { recursive: true, force: true }); }
 };

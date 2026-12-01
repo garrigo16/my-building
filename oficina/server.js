@@ -522,7 +522,8 @@ async function repasaCodigo({ ahoraMismo = false, repo = path.join(__dirname, ".
 function lanzaActualizarAhora(motivo, { spawn = require("child_process").spawn, bash = () => bashDeGit("actualizar-ahora.sh") } = {}) {
   const BASH = bash(); if (!BASH) { errores.update = "No encuentro Git Bash en este equipo: no puedo actualizar (instala Git for Windows)."; return false; }
   anota(`update: ${motivo} → herramientas/actualizar-ahora.sh (${BASH})`); upd.lanzado = Date.now();
-  const sh = spawn(BASH, [path.join(__dirname, "..", "herramientas", "actualizar-ahora.sh")], { cwd: path.join(__dirname, ".."), detached: true, stdio: "ignore", windowsHide: true });
+  // v796 (cero ventanas): por herramientas/oculto.js; bash suelto (detached) iría sin consola y sus git/curl/node pedirían una nueva (Windows Terminal)
+  const sh = spawn(process.execPath, [path.join(__dirname, "..", "herramientas", "oculto.js"), "--vigila", "", "--", BASH, path.join(__dirname, "..", "herramientas", "actualizar-ahora.sh")], { cwd: path.join(__dirname, ".."), detached: true, stdio: "ignore", windowsHide: true });
   sh.on("error", (e) => anota(`update: actualizar-ahora.sh no se pudo lanzar (${limpiaErr(e.message)})`)); sh.unref(); return true;
 }
 // v785: el bash para lanzar los .sh de herramientas/: el de Git (git-bash.js). En Windows, sin Git Bash, "" y se anota: nunca el «bash» del PATH (WSL)
@@ -5452,7 +5453,7 @@ function abrirRuta(req, res) {
     if (!fs.existsSync(p)) return fin(404, { ok: false, error: "no existe ni la unidad" });
     const carpeta = fs.statSync(p).isDirectory();
     try {
-      require("child_process").spawn("explorer.exe", [carpeta ? `"${p}"` : `/select,"${p}"`], { detached: true, stdio: "ignore", windowsVerbatimArguments: true }).unref();
+      require("child_process").spawn("explorer.exe", [carpeta ? `"${p}"` : `/select,"${p}"`], { windowsHide: false, detached: true, stdio: "ignore", windowsVerbatimArguments: true }).unref();   // v796: ventana a propósito (la carpeta que Humano pide abrir)
     } catch (e) { return fin(500, { ok: false, error: limpiaErr(e.message) }); }
     fin(200, { ok: true, abierto: p, existe: p === r });
   });

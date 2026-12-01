@@ -218,9 +218,10 @@ g merge --ff-only -q "$RAMA" || para "el ff de main a $RAMA falla"
 NUEVO=$(g rev-parse --short HEAD)
 g push -q "$REMOTO" main 2>&1 || aviso "push de main ($NUEVO) a $REMOTO falló: main local va por delante"
 paso ff_push
-# v781: la suite completa, DESPUÉS y en segundo plano (nohup): si sale en rojo, suite-fondo.sh hace sube.sh --deshacer y escalados.log
+# v781: la suite completa, DESPUÉS y en segundo plano: si sale en rojo, suite-fondo.sh hace sube.sh --deshacer y escalados.log
+# v796 (cero ventanas): la lanza oculto.js (suelta y sin consola visible; sus git/node no abren Windows Terminal), no nohup
 if [ "${SUBE_SUITE_FONDO:-1}" = "1" ]; then
-  nohup bash "$AQUI/suite-fondo.sh" "$REPO" "$NUEVO" "$ANTES" > "$REPO/.evidencia/suite-fondo-$NUEVO.log" 2>&1 < /dev/null &
+  node "$AQUI/oculto.js" --log "$REPO/.evidencia/suite-fondo-$NUEVO.log" -- "$(cygpath -w "$BASH" 2>/dev/null || echo bash)" "$AQUI/suite-fondo.sh" "$REPO" "$NUEVO" "$ANTES" >/dev/null
   echo "d2) suite completa en segundo plano (lentos: ${LENTOS:-ninguno}): .evidencia/suite-fondo-$NUEVO.log"; TESTS="$TESTS fondo=suite"
 fi
 

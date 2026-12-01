@@ -12,7 +12,7 @@ function monta(orden, cuelgan) {
   const base = {}; for (const k of ["PATH", "Path", "SystemRoot", "SYSTEMROOT", "WINDIR", "windir", "ComSpec", "COMSPEC", "PATHEXT", "TEMP", "TMP"]) if (process.env[k]) base[k] = process.env[k];
   const env = { ...base, HOME, USERPROFILE: HOME, CANAL_LOGS: LOGS, CANAL_PRUEBAS: "1", VIGIA_TOPES_ESCALA: String(ESCALA), GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0",
     GIT_AUTHOR_NAME: "prueba", GIT_AUTHOR_EMAIL: "prueba@localhost", GIT_COMMITTER_NAME: "prueba", GIT_COMMITTER_EMAIL: "prueba@localhost" };
-  const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, ...a], { encoding: "utf8", env, stdio: ["ignore", "pipe", "ignore"] }).trim();
+  const git = (cwd, ...a) => execFileSync("git", ["-C", cwd, ...a], { windowsHide: true, encoding: "utf8", env, stdio: ["ignore", "pipe", "ignore"] }).trim();
   for (const f of ["vigia-canal-timbre.sh", "canal-pendientes.js", "canal-bloques.js", "coordinador.js", "tapar-secretos.js"]) fs.copyFileSync(path.join(HERR, f), path.join(H, f));
   const u = (p) => p.replace(/\\/g, "/"), LL = path.join(T, "llamadas.txt"), HU = path.join(T, "huerfano.txt");
   for (const [f, ia] of [["timbre.sh", "timbre"], ["lanzar-claude.sh", "Claude"], ["lanzar-cursor.sh", "Cursor"], ["avisar-coo.sh", "Coo"], ["avisar-humano.sh", "humano"]])
@@ -26,13 +26,13 @@ function monta(orden, cuelgan) {
   const bl = (ia, i) => `<!-- para: ${ia} | id: GROK-${i} | accion: peticion | estado: lo hace: ${ia} — mirar esto -->\n### GROK-${i} · Grok [TEMA-${ia}] · 23/11 · Le toca a ${ia}\n\nSiguiente: ${ia} mira esto.`;
   const b0 = "<!-- para: Coo | id: 1 | accion: info -->\n### 1 · Claude [ANTES] · 23/11 · antes\n\nnada";
   const sha0 = P(b0); K("<!-- para: DA | id: Claude -1 -->\n### x\n\nx");
-  execFileSync("git", ["clone", "-q", REM, path.join(HOME, "wt-canal-claude")], { env, stdio: "ignore" });
+  execFileSync("git", ["clone", "-q", REM, path.join(HOME, "wt-canal-claude")], { windowsHide: true, env, stdio: "ignore" });
   const SP = path.join(LOGS, "vigia-principal-sha.txt"), EST = path.join(LOGS, "traspasos-principal.json");
   fs.writeFileSync(SP, sha0 + "\n"); fs.writeFileSync(path.join(LOGS, "vigia-canal-vistos.txt"), "x\n"); fs.writeFileSync(path.join(LOGS, "timbre-hilo.txt"), "1.1\n");
   const sha1 = P([b0, ...orden.map(bl)].join("\n\n---\n\n"));
   const lee = (f) => { try { return fs.readFileSync(f, "utf8"); } catch (e) { return ""; } };
   return { T, sha0, sha1,
-    pasada: (mas = {}) => { const t = process.hrtime.bigint(); const r = spawnSync("bash", [path.join(H, "vigia-canal-timbre.sh"), "--ya"], { encoding: "utf8", env: { ...env, ...mas }, timeout: 60e3 }); return { rc: r.status, s: Number(process.hrtime.bigint() - t) / 1e9 }; },
+    pasada: (mas = {}) => { const t = process.hrtime.bigint(); const r = spawnSync("bash", [path.join(H, "vigia-canal-timbre.sh"), "--ya"], { windowsHide: true, encoding: "utf8", env: { ...env, ...mas }, timeout: 60e3 }); return { rc: r.status, s: Number(process.hrtime.bigint() - t) / 1e9 }; },
     llamadas: () => lee(LL).split(/\r?\n/).filter(Boolean), borraLlamadas: () => fs.writeFileSync(LL, ""), huerfanos: () => lee(HU).split(/\r?\n/).filter(Boolean),
     log: () => lee(path.join(LOGS, "vigia-canal.log")), marca: () => lee(SP).trim(), estado: () => JSON.parse(lee(EST) || "{}"),
     atrasa: (min) => { const e = JSON.parse(lee(EST)); for (const x of Object.values(e)) x.t -= min * 60e3; fs.writeFileSync(EST, JSON.stringify(e)); },

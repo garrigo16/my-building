@@ -12,7 +12,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   const cfg = (nombre, obj) => { const f = path.join(T, nombre + ".json"); fs.writeFileSync(f, JSON.stringify(obj)); return f; };
   const SIN = cfg("sin", { slack: {} }), CON = cfg("con", { sandbox: "DEVPRUEBA" });
   const posix = (p) => p.replace(/\\/g, "/").replace(/^([A-Za-z]):/, (_, l) => `/${l.toLowerCase()}`);
-  const nodo = (config, codigo) => spawnSync(process.execPath, ["-e", codigo], { env: { ...process.env, EDIFICIO_CONFIG: config }, encoding: "utf8", cwd: HERR });
+  const nodo = (config, codigo) => spawnSync(process.execPath, ["-e", codigo], { windowsHide: true, env: { ...process.env, EDIFICIO_CONFIG: config }, encoding: "utf8", cwd: HERR });
   const alcance = (config, t) => { const r = nodo(config, `process.stdout.write(JSON.stringify(require(${JSON.stringify(path.join(HERR, "regla-ok.js"))}).alcanceDe(${JSON.stringify(t)})))`); try { return JSON.parse(r.stdout); } catch (e) { return "ERROR " + r.stderr; } };
   // guardia: prepara con el alcance dado y corre los comandos por el shim, con un sf falso que apunta lo que le llega
   const guardia = (config, alc, cmds) => {
@@ -21,12 +21,12 @@ module.exports = async ({ prueba, igual, casa }) => {
     const falso = path.join(d, "sf-falso.js");
     fs.writeFileSync(falso, 'require("fs").appendFileSync(process.env.LOG_FALSO, JSON.stringify({ org: process.env.SF_TARGET_ORG }) + "\\n");');
     const env = { ...process.env, HOME: home, USERPROFILE: home, LOG_FALSO: log, EDIFICIO_CONFIG: config, OFICINA_SF_REAL_PRUEBA: JSON.stringify([process.execPath, falso]) };
-    const p = spawnSync(process.execPath, [path.join(HERR, "guardia-sf.js"), "--preparar", dir, "1", alc], { env });
+    const p = spawnSync(process.execPath, [path.join(HERR, "guardia-sf.js"), "--preparar", dir, "1", alc], { windowsHide: true, env });
     if (p.status !== 0) return { preparado: false };
     delete env.OFICINA_SF_REAL_PRUEBA;
     return { preparado: true, r: cmds.map((c) => {
       fs.rmSync(log, { force: true });
-      const r = spawnSync("bash", ["-c", `export PATH="${posix(dir)}:$PATH"; ${c}`], { env, encoding: "utf8", timeout: 30e3 });
+      const r = spawnSync("bash", ["-c", `export PATH="${posix(dir)}:$PATH"; ${c}`], { windowsHide: true, env, encoding: "utf8", timeout: 30e3 });
       const l = fs.existsSync(log) ? fs.readFileSync(log, "utf8").trim().split("\n").map((x) => JSON.parse(x)) : [];
       return { llega: l.length, org: l[0] && l[0].org, bloqueado: /BLOQUEADO/.test(r.stderr) };
     }) };
@@ -34,7 +34,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   // atender-slack.sh: las líneas que leen la sandbox, tal cual, en bash
   const sh = fs.readFileSync(path.join(HERR, "atender-slack.sh"), "utf8");
   const lineas = sh.split("\n").filter((l) => /^SANDBOX_DEV=|^\[ -n "\$SANDBOX_DEV" \] && SANDBOX_TXT=/.test(l)).join("\n");
-  const atender = (config) => spawnSync("bash", ["-c", `AQUI="${posix(HERR)}"; ${lineas}\nprintf '%s|%s' "$SANDBOX_DEV" "$SANDBOX_TXT"`], { env: { ...process.env, EDIFICIO_CONFIG: config }, encoding: "utf8", timeout: 30e3 }).stdout;
+  const atender = (config) => spawnSync("bash", ["-c", `AQUI="${posix(HERR)}"; ${lineas}\nprintf '%s|%s' "$SANDBOX_DEV" "$SANDBOX_TXT"`], { windowsHide: true, env: { ...process.env, EDIFICIO_CONFIG: config }, encoding: "utf8", timeout: 30e3 }).stdout;
 
   try {
     await prueba("v750: sin clave «sandbox», todo como antes", () => {
@@ -64,7 +64,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     await prueba("v750: producción, QA o UAT como sandbox se rechazan (con aviso)", () => {
       for (const n of ["PRODOCA", "prod", "MiProdDev", "Produccion", "QA", "uat", "a b", "x;rm"]) {
         const f = cfg("mala-" + n.replace(/\W/g, "_"), { sandbox: n });
-        const r = spawnSync(process.execPath, [path.join(HERR, "sandbox-dev.js"), "--nombre"], { env: { ...process.env, EDIFICIO_CONFIG: f }, encoding: "utf8" });
+        const r = spawnSync(process.execPath, [path.join(HERR, "sandbox-dev.js"), "--nombre"], { windowsHide: true, env: { ...process.env, EDIFICIO_CONFIG: f }, encoding: "utf8" });
         igual([r.status, r.stdout], [0, ""], `${n}: no vale como sandbox`);
         casa(r.stderr, /rechazada/, `${n}: lo avisa`);
         igual(atender(f).split("|")[0], "", `${n}: atender-slack.sh no la usa`);

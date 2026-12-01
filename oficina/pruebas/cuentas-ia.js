@@ -76,7 +76,7 @@ module.exports = async ({ prueba, igual, casa, C, T, setAhora }) => {
     fs.writeFileSync(path.join(H, "cursor-apagado"), "x");
     const sl = (p) => p.replace(/\\/g, "/"), env = { ...process.env, HOME: home, USERPROFILE: home, CANAL_PRUEBAS: "1", CURSOR_APAGADO_PRUEBA: "1" };
     delete env.CURSOR_API_KEY; delete env.CURSOR_API_KEY_PERSONAL;
-    const corre = () => cp.spawnSync(process.env.CANAL_BASH || "bash", ["-c", `. '${sl(path.join(H, "cursor-cuenta.sh"))}'; CURSOR_API_KEY=team; if cursor_desviado '${sl(H)}'; then echo DESVIO; else echo "VA $CURSOR_API_KEY"; fi`], { env, encoding: "utf8", timeout: 20000 }).stdout.trim();
+    const corre = () => cp.spawnSync(process.env.CANAL_BASH || "bash", ["-c", `. '${sl(path.join(H, "cursor-cuenta.sh"))}'; CURSOR_API_KEY=team; if cursor_desviado '${sl(H)}'; then echo DESVIO; else echo "VA $CURSOR_API_KEY"; fi`], { windowsHide: true, env, encoding: "utf8", timeout: 20000 }).stdout.trim();
     try {
       fs.writeFileSync(path.join(home, ".config", "canal-slack.env"), "CURSOR_API_KEY=team\r\n");
       igual(corre(), "DESVIO", "solo Team y el interruptor: pasa a Claude");

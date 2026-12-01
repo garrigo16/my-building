@@ -35,7 +35,7 @@ async function repaso(desde, hasta, cada) {
   const [hs, git] = await Promise.all([S.leerSlack(), S.leerGit().catch(() => [])]);
   const L = S.leerLogs();
   const git0 = (S.CANALES || []).map((c) => {
-    const rama = `origin/${c.rama}`, sh = (args, max) => execFileSync("git", ["-C", S.REPO, ...args], { encoding: "utf8", maxBuffer: max || 64e6 });
+    const rama = `origin/${c.rama}`, sh = (args, max) => execFileSync("git", ["-C", S.REPO, ...args], { windowsHide: true, encoding: "utf8", maxBuffer: max || 64e6 });
     const commits = sh(["log", `--since=${new FechaReal(desde - 36 * 3600e3).toISOString()}`, "--format=%H", rama, "--", c.fichero]).trim().split("\n").filter(Boolean);
     const horas = horasDe(commits.length ? sh(["show", "--format=%x00%H %ct", "--unified=0", ...commits, "--", c.fichero], 512e6) : "");
     const raws = canal.partir(sh(["show", `${rama}:${c.fichero}`])).map((r) => ({ r, p: canal.parse(r) }));

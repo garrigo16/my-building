@@ -15,7 +15,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   fs.writeFileSync(puertaCasa, "print('OK casa')\n");
   fs.mkdirSync(path.dirname(puertaPortatil), { recursive: true }); fs.writeFileSync(puertaPortatil, "print('OK portatil')\n");
   const limpio = { ...process.env }; for (const k of Object.keys(limpio)) if (/^SUBE_/.test(k)) delete limpio[k];
-  const corre = (args, env, cwd = base) => new Promise((ok) => execFile("bash", [SUBE, ...args], { cwd, encoding: "utf8", timeout: 60000,
+  const corre = (args, env, cwd = base) => new Promise((ok) => execFile("bash", [SUBE, ...args], { windowsHide: true, cwd, encoding: "utf8", timeout: 60000,
     env: { ...limpio, SUBE_LOG: base + "/subidas.log", ...env } }, (e, so, se) => ok({ rc: e ? e.code : 0, out: so + se })));
   try {
     await prueba("sube.sh por equipo: la config de ~/.config/oficina/sube.env manda sobre lo de casa (y la variable de entorno sobre la config)", async () => {
@@ -46,7 +46,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       casa(r.out, /falta la puerta.*SUBE_PUERTA.*sube\.env/s, "mensaje: qué falta y dónde ponerlo");
       // subida de verdad en un repo de juguete: para antes de los tests (SUBE_TESTS dejaría huella) y sin tocar main
       const prod = base + "/prod", huella = base + "/tests-corridos";
-      const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: prod, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+      const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { windowsHide: true, cwd: prod, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
       fs.mkdirSync(prod); git("init", "-q", "-b", "main"); fs.writeFileSync(prod + "/app.js", "v0\n"); git("add", "-A"); git("commit", "-qm", "inicio");
       git("checkout", "-q", "-b", "v1"); fs.writeFileSync(prod + "/app.js", "v1\n"); git("commit", "-qam", "v1: test app.js (rojo→verde)"); git("checkout", "-q", "main");
       const antes = git("rev-parse", "main");
@@ -68,7 +68,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       const mentira = base + "/mentira/puerta_main.py"; fs.mkdirSync(path.dirname(mentira), { recursive: true });
       fs.writeFileSync(mentira, "print('OK puerta omitida')\n");
       const prod = base + "/prod2";
-      const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd: prod, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+      const git = (...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { windowsHide: true, cwd: prod, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
       fs.mkdirSync(prod); git("init", "-q", "-b", "main"); fs.writeFileSync(prod + "/app.js", "v0\n"); git("add", "-A"); git("commit", "-qm", "inicio");
       git("checkout", "-q", "-b", "v1"); fs.writeFileSync(prod + "/app.js", "v1\n"); git("commit", "-qam", "v1: test app.js (rojo→verde)"); git("checkout", "-q", "main");
       const antes = git("rev-parse", "main");

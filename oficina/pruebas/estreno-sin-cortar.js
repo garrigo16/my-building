@@ -10,7 +10,7 @@ const H = 3600e3;
 module.exports = async ({ prueba, igual, casa }) => {
   console.log("v588: el estreno automático espera a que no haya un claude -p vivo");
   const T = fs.mkdtempSync(path.join(os.tmpdir(), "estreno-ia-"));
-  const git = (dir, ...a) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const git = (dir, ...a) => execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@t", ...a], { windowsHide: true, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const escribe = (dir, f, t) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); };
   const E = S.errores || {}, G = S.ganchosEstreno || {}, listaAntes = G.listaIAs, estrenaAntes = G.estrena;
   const pon = (x) => { let n = 0; G.listaIAs = async () => { n++; if (x instanceof Error) throw x; return typeof x === "function" ? x() : x; }; return () => n; };
@@ -19,11 +19,11 @@ module.exports = async ({ prueba, igual, casa }) => {
   const cfgAntes = S.upd.cfg; S.upd.cfg = { ...cfgAntes, actualizar: "auto" };
   try {
     const O = path.join(T, "origin.git"), EQ = path.join(T, "eq"), CA = path.join(T, "casa");
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", O]);
-    execFileSync("git", ["clone", "-q", O, CA], { stdio: "ignore" });
+    execFileSync("git", ["init", "-q", "--bare", "-b", "main", O], { windowsHide: true });
+    execFileSync("git", ["clone", "-q", O, CA], { windowsHide: true, stdio: "ignore" });
     for (const f of ["oficina/server.js", "oficina/public/index.html", "herramientas/escucha-slack.js"]) escribe(CA, f, "v1\n");
     git(CA, "add", "-A"); git(CA, "commit", "-q", "-m", "v100: inicio"); git(CA, "push", "-q", "origin", "HEAD:main");
-    execFileSync("git", ["clone", "-q", "-b", "main", O, EQ], { stdio: "ignore" });
+    execFileSync("git", ["clone", "-q", "-b", "main", O, EQ], { windowsHide: true, stdio: "ignore" });
     let v = 100; const sube = (f) => { v++; escribe(CA, f, `v${v}\n`); git(CA, "commit", "-q", "-am", `v${v}: cambio`); git(CA, "push", "-q", "origin", "HEAD:main"); return git(CA, "rev-parse", "HEAD"); };
     const pasa = async (o = {}) => { const x = { ofi: [], esc: 0 }; const r = await S.repasaCodigo({ repo: EQ, reinicia: (q) => x.ofi.push(q), reiniciaEsc: async () => { x.esc++; }, ...o }); return { r, x }; };
 

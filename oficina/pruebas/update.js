@@ -5,7 +5,7 @@ const S = require("../server.js"), U = require("../update.js");
 module.exports = async ({ prueba, igual, casa }) => {
   console.log("v566: update en cocina, actualizar auto o manual y estreno en caliente");
   const Real = global.FechaReal || Date;
-  const git = (dir, ...a) => execFileSync("git", ["-C", dir, "-c", "user.name=Lola Prueba", "-c", "user.email=t@t", ...a], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const git = (dir, ...a) => execFileSync("git", ["-C", dir, "-c", "user.name=Lola Prueba", "-c", "user.email=t@t", ...a], { windowsHide: true, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const escribe = (dir, f, t) => { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); };
 
   await prueba("config: «manual» salvo que el fichero diga «auto»; OFICINA_ACTUALIZAR manda", async () => {
@@ -54,11 +54,11 @@ module.exports = async ({ prueba, igual, casa }) => {
   const T = fs.mkdtempSync(path.join(os.tmpdir(), "update-"));
   try {
     const O = path.join(T, "origin.git"), EQ = path.join(T, "eq"), CA = path.join(T, "casa");
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", O]);
-    execFileSync("git", ["clone", "-q", O, CA], { stdio: "ignore" });
+    execFileSync("git", ["init", "-q", "--bare", "-b", "main", O], { windowsHide: true });
+    execFileSync("git", ["clone", "-q", O, CA], { windowsHide: true, stdio: "ignore" });
     for (const f of ["oficina/server.js", "oficina/public/index.html", "herramientas/escucha-slack.js"]) escribe(CA, f, "v1\n");
     git(CA, "add", "-A"); git(CA, "commit", "-q", "-m", "v200: inicio"); git(CA, "push", "-q", "origin", "HEAD:main");
-    execFileSync("git", ["clone", "-q", "-b", "main", O, EQ], { stdio: "ignore" });
+    execFileSync("git", ["clone", "-q", "-b", "main", O, EQ], { windowsHide: true, stdio: "ignore" });
     const sube = (f, msg, ref = "HEAD:main") => { escribe(CA, f, msg + "\n"); git(CA, "commit", "-q", "-am", msg); git(CA, "push", "-q", "origin", ref); };
     const mira = (o = {}) => U.miraCocina({ ejecuta: S.run, repo: EQ, ahora: Real.now(), cfg: U.COCINA, memo: {}, ...o });
 

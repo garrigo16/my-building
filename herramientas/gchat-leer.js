@@ -156,7 +156,7 @@ async function leer({ tope = 30e3, volcado = false } = {}) {
 function login() {
   const nav = navegador(); if (!nav) { console.log("No hay Chrome ni Chromium en este equipo."); process.exitCode = 1; return; }
   fs.mkdirSync(perfil(), { recursive: true }); guardaSesion();
-  spawn(nav, ["--user-data-dir=" + perfil(), ...FLAGS, URL_CHAT], { detached: true, stdio: "ignore" }).unref();
+  spawn(nav, ["--user-data-dir=" + perfil(), ...FLAGS, URL_CHAT], { windowsHide: true, detached: true, stdio: "ignore" }).unref();
   console.log("Abierto Google Chat con el perfil de la oficina: inicia sesión con tu cuenta de Google del trabajo y, cuando veas tus chats, cierra esa ventana.");
 }
 

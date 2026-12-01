@@ -34,7 +34,7 @@ const nav = new Map(FICHS.map((f) => [f, conNavegador(f)]));
 const estima = (f) => tiempos[f] || (nav.get(f) ? 30000 : 3000);
 
 function mata(pr) {  // el árbol entero: correr.js lanza bash, navegadores…
-  if (process.platform === "win32") { try { execFileSync("taskkill", ["/T", "/F", "/PID", String(pr.pid)], { stdio: "ignore" }); } catch (_) {} }
+  if (process.platform === "win32") { try { execFileSync("taskkill", ["/T", "/F", "/PID", String(pr.pid)], { windowsHide: true, stdio: "ignore" }); } catch (_) {} }
   else { try { pr.kill("SIGKILL"); } catch (_) {} }
 }
 function uno(f, topeMs = TOPE) {

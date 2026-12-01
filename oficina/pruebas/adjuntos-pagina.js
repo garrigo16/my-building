@@ -96,7 +96,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     });
   } finally {
     if (ws) { try { ws.send(JSON.stringify({ id: 99999, method: "Browser.close" })); } catch (e) {} await espera(800); try { ws.close(); } catch (e) {} }
-    if (pr && process.platform === "win32") spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { stdio: "ignore" }); else if (pr) { try { pr.kill("SIGKILL"); } catch (e) {} }
+    if (pr && process.platform === "win32") spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }); else if (pr) { try { pr.kill("SIGKILL"); } catch (e) {} }
     O.cierra();
     for (let i = 0; i < 12; i++) { await espera(250); try { fs.rmSync(perfil, { recursive: true, force: true }); break; } catch (e) {} }
     fs.rmSync(W, { recursive: true, force: true });

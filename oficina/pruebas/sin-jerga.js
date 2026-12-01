@@ -25,7 +25,7 @@ module.exports = async ({ prueba, igual }) => {
     const antes = process.env.OFICINA_ESCALADOS_LOG; process.env.OFICINA_ESCALADOS_LOG = log;
     try {
       fs.writeFileSync(f, REAL);
-      const r = require("child_process").spawnSync(process.execPath, [path.join(HERR, "jerga.js"), "--anota", f, "slack C1 1.2"], { env: process.env, encoding: "utf8" });
+      const r = require("child_process").spawnSync(process.execPath, [path.join(HERR, "jerga.js"), "--anota", f, "slack C1 1.2"], { windowsHide: true, env: process.env, encoding: "utf8" });
       igual(r.status, 0, "código de salida");
       const l = fs.readFileSync(log, "utf8");
       if (!/\| jerga: Claude de la oficina, permiso denegado, se lo paso a un Claude \| slack C1 1\.2 \|/.test(l)) throw new Error("línea: " + l);

@@ -15,7 +15,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     igual(/Register-ScheduledTask -TaskName \$tunel|cloudflared|tunel-coo/.test(cod), false, "no crea el túnel ni la tarea");
   });
   await prueba("v691: git ignora .local/, Microsoft/ (también dentro de oficina/) y oficina-arranque.vbs", () => {
-    const ign = (p) => { try { execFileSync("git", ["-C", REPO, "check-ignore", "-q", "--no-index", p]); return true; } catch (e) { return false; } };
+    const ign = (p) => { try { execFileSync("git", ["-C", REPO, "check-ignore", "-q", "--no-index", p], { windowsHide: true }); return true; } catch (e) { return false; } };
     igual(["x/.local/informe.txt", ".local/a", "Microsoft/b", "oficina/Microsoft/c.log", "herramientas/oficina-arranque.vbs", "herramientas/escucha-slack.js"].map(ign),
       [true, true, true, true, true, false], "ignorados (y el código no)");
   });

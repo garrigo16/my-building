@@ -14,7 +14,7 @@ module.exports = async ({ prueba, igual }) => {
     res.writeHead(404); res.end("{}"); }); });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r));
   const env = { ...process.env, CANAL_PRUEBAS: "1", CURSOR_API_URL: `http://127.0.0.1:${srv.address().port}/v1/agents`, CURSOR_AGENTES_F: F, CURSOR_API_KEY: "clave-falsa" };
-  const corre = (...a) => new Promise((res) => { const p = spawn(process.execPath, [H, ...a], { env }); let o = ""; p.stdout.on("data", (d) => (o += d)); p.on("close", (c) => res({ c, o })); });
+  const corre = (...a) => new Promise((res) => { const p = spawn(process.execPath, [H, ...a], { windowsHide: true, env }); let o = ""; p.stdout.on("data", (d) => (o += d)); p.on("close", (c) => res({ c, o })); });
   try {
     await prueba("sin agente apuntado → no reutiliza; apuntado y LIBRE → follow-up con el mismo agente y su run nuevo", async () => {
       igual((await corre("reusa", "slack:1.2", BODY)).c, 1, "nada apuntado");

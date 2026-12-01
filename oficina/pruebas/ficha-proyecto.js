@@ -27,7 +27,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   await prueba("v761: elige la ficha por palabras clave del mapa (la de más coincidencias); sin config o sin carpeta no rompe", () => {
     const m = montaje();
     try {
-      const el = (t, extra = {}) => spawnSync("node", [path.join(m.H, "ficha-proyecto.js"), "--elige", t], { encoding: "utf8", env: { ...m.env, ...extra } });
+      const el = (t, extra = {}) => spawnSync("node", [path.join(m.H, "ficha-proyecto.js"), "--elige", t], { windowsHide: true, encoding: "utf8", env: { ...m.env, ...extra } });
       igual([el(TITULO).stdout.trim(), el("despliegue en UAT").stdout.trim(), el("charla sin tema").stdout.trim(), el("algo fantasma").stdout.trim()],
         ["portal", "uat", "", ""], "portal / uat / nada / ficha inexistente");
       const sin = el("portal", { OFICINA_FICHAS: path.join(m.T, "no-existe"), OFICINA_FICHAS_MAPA: path.join(m.T, "no-existe.json") });
@@ -45,7 +45,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       const lanza = (texto, titulo, hilo) => {
         const j = path.join(m.T, `m${n}.json`), ts = `1794950000.${String(100 + n).padStart(6, "0")}`;
         fs.writeFileSync(j, JSON.stringify({ text: texto, channel: "CCANAL00001", ts, thread_ts: hilo, quien: "Humano" }));
-        spawnSync("bash", [path.join(m.H, "atender-slack.sh"), j], { encoding: "utf8", timeout: 60e3, env: { ...m.env, CLAUDE_CLI: cli, TITULO_PRUEBA: titulo } });
+        spawnSync("bash", [path.join(m.H, "atender-slack.sh"), j], { windowsHide: true, encoding: "utf8", timeout: 60e3, env: { ...m.env, CLAUDE_CLI: cli, TITULO_PRUEBA: titulo } });
         let p = ""; try { p = fs.readFileSync(path.join(m.HOME, `prompt-${n}.txt`), "utf8"); } catch (e) {} n++; return p;
       };
       const con = lanza("@Claude ¿cómo va?", TITULO, "1794950000.000100");
@@ -56,7 +56,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   await prueba("v761: avisar-coo.sh solo nombra la ficha en la instrucción, nunca su contenido", () => {
     const m = montaje();
     try {
-      const r = spawnSync("bash", [path.join(m.H, "avisar-coo.sh"), "CCANAL00001", "1794950000.000100", "Humano"], { encoding: "utf8", timeout: 60e3, env: { ...m.env, TITULO_PRUEBA: TITULO } });
+      const r = spawnSync("bash", [path.join(m.H, "avisar-coo.sh"), "CCANAL00001", "1794950000.000100", "Humano"], { windowsHide: true, encoding: "utf8", timeout: 60e3, env: { ...m.env, TITULO_PRUEBA: TITULO } });
       let b = ""; try { b = fs.readFileSync(path.join(m.HOME, "body.json"), "utf8"); } catch (e) {}
       const ins = (() => { try { return JSON.parse(b).instruccion || ""; } catch (e) { return ""; } })();
       casa(ins, /\nFicha del proyecto: portal\.md/, "la línea con el nombre de la ficha" + (r.stderr ? " / " + r.stderr.slice(0, 200) : ""));

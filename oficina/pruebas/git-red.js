@@ -19,7 +19,7 @@ module.exports = async ({ prueba, igual }) => {
   await prueba("v371: 6 ls-remote a la vez → como mucho 2 corriendo, los 6 acaban bien", async () => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), "gitred-"));
     try {
-      execFileSync("git", ["init", "-q", "--bare", d]);
+      execFileSync("git", ["init", "-q", "--bare", d], { windowsHide: true });
       S.gitRed.max = 0;
       const rs = await Promise.all(Array.from({ length: 6 }, () => S.run("git", ["ls-remote", d], { timeout: 30e3 })));
       igual(rs.every((r) => r.ok), true, "los 6 bien");

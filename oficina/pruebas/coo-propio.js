@@ -25,7 +25,7 @@ module.exports = async ({ prueba, igual }) => {
     try {
       const f = path.join(T, "config.local.json"); fs.writeFileSync(f, JSON.stringify({ persona: { nombre: "X" } }));
       const env = { ...process.env, EDIFICIO_CONFIG: f, HOME: T, USERPROFILE: T }; delete env.SLACK_COO_ID;
-      const r = spawnSync("node", [path.join(HERR, "ids-slack.js"), "--sh"], { encoding: "utf8", env });
+      const r = spawnSync("node", [path.join(HERR, "ids-slack.js"), "--sh"], { windowsHide: true, encoding: "utf8", env });
       igual(/SLACK_COO_ID/.test(r.stdout || ""), false, "--sh no exporta Coo");
     } finally { fs.rmSync(T, { recursive: true, force: true }); }
   });

@@ -6,7 +6,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   console.log("Grok desde Slack (atender-grok.sh)");
   await prueba("v330: «@grok …» → 👀, encargo limpio a Grok, su bloque pegado en el hilo (con aviso si te necesita) y ✅; si no arranca o no contesta, lo dice", () => {
     const T = fs.mkdtempSync(path.join(os.tmpdir(), "atgrok-")), H = path.join(T, "herr"), HOME = path.join(T, "home");
-    const git = (cwd, ...a) => execFileSync("git", a, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const git = (cwd, ...a) => execFileSync("git", a, { windowsHide: true, cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
     const sl = (p) => p.replace(/\\/g, "/");
     try {
       for (const d of [H, path.join(HOME, ".canal-logs")]) fs.mkdirSync(d, { recursive: true });
@@ -31,7 +31,7 @@ exit 0
 `);
       const lanza = (hace, extra = {}) => { try { fs.unlinkSync(reg); } catch (e) {}
         const J = path.join(T, "evento.json"); fs.writeFileSync(J, JSON.stringify({ text: "<@U0BOT> @grok ¿quién tiene razón con el redondeo?", channel: "C0PRUEBA", ts: "1794960000.000700", thread_ts: "1794960000.000100" }));
-        const r = spawnSync("bash", [path.join(H, "atender-grok.sh"), J], { encoding: "utf8", timeout: 90e3,
+        const r = spawnSync("bash", [path.join(H, "atender-grok.sh"), J], { windowsHide: true, encoding: "utf8", timeout: 90e3,
           env: { ...process.env, HOME, GROK_HACE: hace, ESPERA_PASO_S: "0", ESPERA_GROK_S: "20", ...extra } });
         return { rc: r.status, ll: (fs.existsSync(reg) ? fs.readFileSync(reg, "utf8") : "").trim().split("\n"), quedaJ: fs.existsSync(J) }; };
 

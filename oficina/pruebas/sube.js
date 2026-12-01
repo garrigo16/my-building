@@ -11,7 +11,7 @@ const PUERTA = process.env.SUBE_PUERTA_PRUEBAS || path.join(__dirname, "..", "..
 module.exports = async ({ prueba, igual, casa }) => {
   console.log("sube.sh (v652: de rama lista a producción en un comando)");
   const base = fs.mkdtempSync(path.join(os.tmpdir(), "sube-")), remoto = path.join(base, "remoto.git"), prod = path.join(base, "prod");
-  const git = (cwd, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
+  const git = (cwd, ...a) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", ...a], { windowsHide: true, cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   const escribe = (cwd, f, t) => { fs.mkdirSync(path.dirname(path.join(cwd, f)), { recursive: true }); fs.writeFileSync(path.join(cwd, f), t); };
   let estadoHumo = 200; const REIN = path.join(base, "reinicios");
   const nRein = (f) => fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").length - 1 : 0;
@@ -24,7 +24,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     r.end(q.url.includes("/api/estado") ? (arrancando ? '{"listo":false}' : LISTA) : "ok"); });
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const LOG = path.join(base, "subidas.log"), RELEVO = path.join(base, "relevo.md");
-  const corre = (guion, args, extra = {}) => new Promise((ok) => execFile("bash", [guion, ...args], { cwd: prod, encoding: "utf8", timeout: 120000, env: { ...process.env,
+  const corre = (guion, args, extra = {}) => new Promise((ok) => execFile("bash", [guion, ...args], { windowsHide: true, cwd: prod, encoding: "utf8", timeout: 120000, env: { ...process.env,
     SUBE_REPO: prod, SUBE_TESTS: "true", SUBE_REINICIO: "true", SUBE_VIGILA: "0", SUBE_PUERTA: PUERTA, SUBE_LOG: LOG, SUBE_RELEVO: RELEVO,
     SUBE_HUMO_URL: "http://127.0.0.1:" + srv.address().port, SUBE_HUMO_SEG: "4", SUBE_HUMO_CADA: "1", SUBE_SUITE_FONDO: "0", SUBE_OK_TERCEROS: "0", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", ...extra } },
     (e, so, se) => ok({ rc: e ? e.code : 0, out: so + se })));
@@ -33,8 +33,8 @@ module.exports = async ({ prueba, igual, casa }) => {
   const rama = (n, f, t, msg, desde = "main") => { git(prod, "branch", n, desde); const wt = path.join(base, "wt-" + n); git(prod, "worktree", "add", "-q", wt, n);
     escribe(wt, f, t); git(wt, "add", "-A"); git(wt, "commit", "-qm", msg); git(prod, "worktree", "remove", "--force", wt); };
   try {
-    execFileSync("git", ["init", "-q", "--bare", "-b", "main", remoto]);
-    execFileSync("git", ["clone", "-q", remoto, prod], { stdio: "ignore" });
+    execFileSync("git", ["init", "-q", "--bare", "-b", "main", remoto], { windowsHide: true });
+    execFileSync("git", ["clone", "-q", remoto, prod], { windowsHide: true, stdio: "ignore" });
     git(prod, "checkout", "-q", "-b", "main"); escribe(prod, "app.js", "v0\n"); escribe(prod, ".gitignore", ".evidencia/\n"); git(prod, "add", "-A"); git(prod, "commit", "-qm", "inicio"); git(prod, "push", "-q", "origin", "main");
 
     await prueba("sube.sh: rama que hace ff → main y el remoto en la rama, marca PREPARADA sin reiniciar y UNA línea con segundos por paso; actualizar-ahora.sh con humo bien la estrena", async () => {

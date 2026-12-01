@@ -13,7 +13,7 @@ module.exports = async ({ prueba, igual }) => {
     igual(N.CAPAS.EMPRESA.length, 0);
     igual(N.texto("Claude"), "");
     igual(N.encargo("haz X\n\n", { de: "Coo", para: "Cursor" }), "haz X");
-    const r = spawnSync(process.execPath, [F, "Codex"], { encoding: "utf8" });
+    const r = spawnSync(process.execPath, [F, "Codex"], { windowsHide: true, encoding: "utf8" });
     igual(r.stdout, "");
   });
   await prueba("con una norma: cabecera, la norma y para quién", () => {

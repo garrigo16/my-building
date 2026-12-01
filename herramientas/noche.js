@@ -13,7 +13,7 @@ const RELEVO = process.env.NOCHE_RELEVO || path.join(os.homedir(), ".claude", "h
 const HORAS = Number(process.env.NOCHE_HORAS || 24);
 const SUBE = process.env.NOCHE_SUBE || path.join(__dirname, "sube.sh");
 const sh = { encoding: "utf8", windowsHide: true, maxBuffer: 64 * 1024 * 1024 };
-const git = (...a) => { const r = spawnSync("git", ["-C", REPO, ...a], sh); return (r.stdout || "").trim(); };
+const git = (...a) => { const r = spawnSync("git", ["-C", REPO, ...a], { ...(sh), windowsHide: true }); return (r.stdout || "").trim(); };
 const hora = () => new Date().toLocaleString("sv-SE", { timeZone: "Europe/Madrid" }).slice(0, 16);
 const T0 = Date.now();
 function linea(t) { fs.mkdirSync(path.dirname(LOG), { recursive: true }); fs.appendFileSync(LOG, `${hora()} | main=${git("rev-parse", "--short", "main")} | ${Math.round((Date.now() - T0) / 1000)} s | ${t}\n`); }
@@ -25,7 +25,7 @@ function bash() {
 // corre la suite (o solo los tests cuyo nombre lleva «filtro») en «dir»; devuelve { rc, bien, mal, fallan: [nombres] }
 function suite(dir, filtro) {
   const r = spawnSync(process.execPath, [path.join(dir, "oficina", "pruebas", "correr.js"), ...(filtro ? [filtro] : [])],
-    { ...sh, cwd: dir, timeout: 3 * 3600 * 1000, env: { ...process.env, OFICINA_PRUEBAS_APP: "" } });
+    { windowsHide: true, ...sh, cwd: dir, timeout: 3 * 3600 * 1000, env: { ...process.env, OFICINA_PRUEBAS_APP: "" } });
   const out = (r.stdout || "") + (r.stderr || ""), m = out.match(/(\d+) bien, (\d+) mal/g);
   const [bien, mal] = m ? m.pop().match(/\d+/g).map(Number) : [0, -1];
   const fallan = [...out.matchAll(/^\s*✘ (.+)$/gm)].map((x) => x[1].trim());
@@ -33,9 +33,9 @@ function suite(dir, filtro) {
 }
 function enCommit(c, filtro) {  // el test en un worktree temporal en el commit c: true = falla
   const wt = fs.mkdtempSync(path.join(os.tmpdir(), "noche-")) + path.sep + "wt";
-  spawnSync("git", ["-C", REPO, "worktree", "add", "-q", "--detach", wt, c], sh);
+  spawnSync("git", ["-C", REPO, "worktree", "add", "-q", "--detach", wt, c], { ...(sh), windowsHide: true });
   try { const r = suite(wt, filtro); return r.mal !== 0 || r.bien === 0; }
-  finally { spawnSync("git", ["-C", REPO, "worktree", "remove", "--force", wt], sh); }
+  finally { spawnSync("git", ["-C", REPO, "worktree", "remove", "--force", wt], { ...(sh), windowsHide: true }); }
 }
 function culpable(filtro) {  // primer commit (de las últimas HORAS, primera línea de padres) en el que el test falla; null si ya fallaba antes
   const lista = git("rev-list", "--first-parent", "--reverse", `--since=${HORAS} hours ago`, "main").split("\n").filter(Boolean);
@@ -57,7 +57,7 @@ function main() {
   const { c, por } = culpable(prim);
   if (!c) return aviso(`«${prim}» falla y no revierto: ${por}`);
   const asunto = git("log", "-1", "--format=%h %s", c).slice(0, 140);
-  const d = spawnSync(bash(), [SUBE, "--deshacer", c], { ...sh, cwd: REPO, timeout: 15 * 60 * 1000, env: { ...process.env, SUBE_REPO: REPO } });
+  const d = spawnSync(bash(), [SUBE, "--deshacer", c], { windowsHide: true, ...sh, cwd: REPO, timeout: 15 * 60 * 1000, env: { ...process.env, SUBE_REPO: REPO } });
   if (d.status === 0) aviso(`«${prim}» rojo desde ${asunto}: revertido (git revert, push, reinicio y humo bien). main ahora ${git("rev-parse", "--short", "main")}`);
   else aviso(`«${prim}» rojo desde ${asunto}: el revert/humo falla (código ${d.status}): mirar a mano. ${(d.stdout || "").trim().split("\n").pop()}`);
 }

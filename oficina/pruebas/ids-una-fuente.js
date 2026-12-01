@@ -31,7 +31,7 @@ module.exports = async ({ prueba, igual }) => {
     const T = fs.mkdtempSync(path.join(os.tmpdir(), "ids-"));
     try {
       const f = path.join(T, "config.local.json"); fs.writeFileSync(f, JSON.stringify({ persona: { slackId: "U0TEST2" } }));
-      const r = spawnSync("node", [path.join(HERR, "ids-slack.js"), "--sh"], { encoding: "utf8", env: { ...process.env, EDIFICIO_CONFIG: f, SLACK_HUMANO_ID: "U0TEST1" } });
+      const r = spawnSync("node", [path.join(HERR, "ids-slack.js"), "--sh"], { windowsHide: true, encoding: "utf8", env: { ...process.env, EDIFICIO_CONFIG: f, SLACK_HUMANO_ID: "U0TEST1" } });
       igual(/export SLACK_HUMANO_ID='U0TEST2'/.test(r.stdout || ""), true, "exporta el de config.local.json");
     } finally { fs.rmSync(T, { recursive: true, force: true }); }
   });

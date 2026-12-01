@@ -19,7 +19,7 @@ function Start-ScheduledTask([string]$TaskName) {
 . '${PS1.replace(/'/g, "''")}' -Repo '${dir.replace(/'/g, "''")}'
 $global:log | ForEach-Object { "LOG $_" }
 `);
-  return execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", doble], { encoding: "utf8" });
+  return execFileSync("powershell.exe", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", doble], { windowsHide: true, encoding: "utf8" });
 }
 
 module.exports = async ({ prueba, casa }) => {

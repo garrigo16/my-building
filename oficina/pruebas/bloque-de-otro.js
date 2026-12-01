@@ -9,16 +9,16 @@ const HERR = path.join(__dirname, "..", "..", "herramientas");
 const RAMA = "canal/humano/claude-cursor", FICH = "CANAL_CLAUDE_CURSOR.md";
 function canal() {
   const d = fs.mkdtempSync(path.join(os.tmpdir(), "v738-canal-")), wt = path.join(d, "wt"), origen = path.join(d, "origen.git");
-  const git = (...a) => { const r = spawnSync("git", a, { cwd: wt, encoding: "utf8" }); if (r.status) throw new Error(a.join(" ") + ": " + r.stderr); return r.stdout.trim(); };
-  spawnSync("git", ["init", "-q", "--bare", origen]); spawnSync("git", ["clone", "-q", origen, wt]);
+  const git = (...a) => { const r = spawnSync("git", a, { windowsHide: true, cwd: wt, encoding: "utf8" }); if (r.status) throw new Error(a.join(" ") + ": " + r.stderr); return r.stdout.trim(); };
+  spawnSync("git", ["init", "-q", "--bare", origen], { windowsHide: true }); spawnSync("git", ["clone", "-q", origen, wt], { windowsHide: true });
   git("config", "user.name", "Prueba"); git("config", "user.email", "prueba@example.invalid"); git("checkout", "-q", "-b", RAMA);
   fs.writeFileSync(path.join(wt, FICH), "# Canal\n\n"); git("add", "."); git("commit", "-q", "-m", "inicio");
   git("push", "-q", "origin", `HEAD:refs/heads/${RAMA}`); git("checkout", "-q", "--detach");
   const env = { ...process.env, WT: wt, HOME: d, REAPLICAR_SIN_LEER: "1", CANAL_PRUEBAS: "1", OFICINA_PORT: "", NOTA: "" };
   delete env.SLACK_BOT_TOKEN;
   const b = path.join(d, "bloque.md");
-  const publica = (texto, msg) => { if (texto) fs.writeFileSync(b, texto); return spawnSync("bash", [path.join(HERR, "publicar-canal.sh"), "principal", b, msg], { encoding: "utf8", timeout: 120e3, env }); };
-  const enCanal = () => spawnSync("git", ["show", `origin/${RAMA}:${FICH}`], { cwd: wt, encoding: "utf8" }).stdout;
+  const publica = (texto, msg) => { if (texto) fs.writeFileSync(b, texto); return spawnSync("bash", [path.join(HERR, "publicar-canal.sh"), "principal", b, msg], { windowsHide: true, encoding: "utf8", timeout: 120e3, env }); };
+  const enCanal = () => spawnSync("git", ["show", `origin/${RAMA}:${FICH}`], { windowsHide: true, cwd: wt, encoding: "utf8" }).stdout;
   return { publica, enCanal, fin: () => fs.rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }) };
 }
 const BLOQUE = "## Claude 2/3 BDXN-417 · 15:55 ·\n<!-- para: Coo, Cursor | responde-a: COO-BDXN417-PR5123-20260101 | id: CL-BDXN417-PR5123-20260101 | estado: hecho -->\n### CL-BDXN417-PR5123-20260101 · Claude · parte 2/3\n\n1. Verificado.\n";

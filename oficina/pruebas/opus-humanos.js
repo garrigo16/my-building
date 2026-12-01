@@ -31,7 +31,7 @@ module.exports = async ({ prueba, igual }) => {
     for (const f of ["args.txt", "prompt.txt"]) fs.rmSync(path.join(k.HOME, f), { force: true });
     fs.rmSync(path.join(k.HOME, ".canal-logs", "sesiones-slack"), { recursive: true, force: true });
     fs.writeFileSync(j, JSON.stringify(datos));
-    spawnSync("bash", [path.join(k.H, "atender-slack.sh"), j], { encoding: "utf8", timeout: 60e3,
+    spawnSync("bash", [path.join(k.H, "atender-slack.sh"), j], { windowsHide: true, encoding: "utf8", timeout: 60e3,
       env: { ...process.env, HOME: k.HOME, USERPROFILE: k.HOME, CLAUDE_CLI: k.cli, CANAL_REPO: path.join(k.D, "repo"), FALSO_TS: datos.ts,
         CLAUDES_A_LA_VEZ: "4", CANAL_PRUEBAS: "1", EDIFICIO_CONFIG: path.join(k.D, "config.local.json"),
         PERSONAS_SLACK: "Persona1 Persona2", TOPE_USD: "", TOPE_USD_OPUS: "", TOPE_USD_FIJO: "", MODELO_MIRADA: "", TOPE_USD_MIRADA: "" } });

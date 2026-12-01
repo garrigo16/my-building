@@ -10,7 +10,7 @@ const PUB = path.join(__dirname, "..", "public");
 const { NAVS, sinVentana } = require("./navegadores.js");   // v648: nunca Edge (sale en Alt+Tab aunque vaya headless)
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const Real = global.FechaReal || Date;
-const gitT = (cwd, ...a) => execFileSync("git", ["-C", cwd, "-c", "gc.auto=0", ...a], { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }).trim();
+const gitT = (cwd, ...a) => execFileSync("git", ["-C", cwd, "-c", "gc.auto=0", ...a], { windowsHide: true, encoding: "utf8", stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } }).trim();
 // hora de Madrid → ms (noviembre: UTC+1)
 const MAD = (s) => Real.parse(s + "+01:00");
 const MIER_12 = MAD("2026-11-25T12:00:00"), MIER_20 = MAD("2026-11-25T20:00:00"), VIER_16 = MAD("2026-11-27T16:00:00"), VIER_15 = MAD("2026-11-27T15:00:00");
@@ -79,7 +79,7 @@ module.exports = async ({ prueba, igual, casa: casaRe }) => {
     });
     await prueba("v634: latido viejo pero la escucha de AQUÍ no está viva (muerta o caída) → no se coge", async () => {
       hay("turnoAuto"); ponRemoto("portatil", VIER_15 - 40 * 60e3);
-      const muerto = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" }).stdout;
+      const muerto = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { windowsHide: true, encoding: "utf8" }).stdout;
       casa.escucha(+muerto, "turno de «portatil», no de «casa»: no escucho; lo vuelvo a mirar en 60 s");
       const a = await auto(casa, VIER_15, { escuchaViva: () => S.escuchaVivaAqui(casa.log, undefined, VIER_15) });
       casa.escucha(process.pid, "cerrado (1006); reconecto en 5 s");
@@ -217,7 +217,7 @@ module.exports = async ({ prueba, igual, casa: casaRe }) => {
       try { if (ws) ws.close(); } catch (e) {}
       web.closeAllConnections(); web.close();
       S.HOSTS.clear(); for (const h of hostAntes) S.HOSTS.add(h);
-      if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { stdio: "ignore" }); else { try { pr.kill("SIGKILL"); } catch (e) {} }
+      if (process.platform === "win32") spawnSync("taskkill", ["/PID", String(pr.pid), "/T", "/F"], { windowsHide: true, stdio: "ignore" }); else { try { pr.kill("SIGKILL"); } catch (e) {} }
       for (let i = 0; i < 12; i++) { await espera(250); try { fs.rmSync(perfil, { recursive: true, force: true }); break; } catch (e) {} }
     }
   } finally {
