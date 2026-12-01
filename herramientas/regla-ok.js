@@ -33,16 +33,34 @@ const BOTON = /^\s*(@[\w.-]+[\s,:]*)*ok,\s*opci[oó]n\s+[A-E](\+[A-E])?\s*:/i;
 
 // v589c: la última pregunta de una IA antes de este mensaje. Un mensaje de Humano o de otra persona por medio, o una IA que nombra
 // un entorno sin preguntar, es duda: sin alcance. Solo vale si nombra exactamente UN entorno no productivo.
+// v758: un OK sin entorno vale para (1) los entornos NO productivos que nombra la pregunta / «te toca» de la IA a la que responde
+// (uno o varios) y (2) los que el propio Humano escribió antes en el hilo (su último mensaje que nombra entornos, sin duda ni negación, y sin un «no/espera»
+// suyo después). PROD solo sale de (2): escrito por Humano; se marca «PROD(humano)». Un OK válido no se vuelve a pedir.
+const ES_COORD = /^\s*[_*]*(Coo|Cursor|Grok)\b[^:\n]{0,20}:/;
+const deHumano = (m, humanoId) => !!humanoId && m.user === humanoId && !m.subtype && !ES_COORD.test(String(m.text || ""))
+  && ((!m.app_id && !m.bot_id) || /humano/i.test((m.bot_profile && m.bot_profile.name) || m.username || ""));
 function alcanceDePregunta({ mensajes, ts, humanoId, idsIA }) {
   const antes = (mensajes || []).filter((m) => parseFloat(m.ts) < parseFloat(ts)).sort((a, b) => parseFloat(a.ts) - parseFloat(b.ts));
+  let deIA = [];
   for (let i = antes.length - 1; i >= 0; i--) {
-    const m = antes[i], esIA = !!(m.bot_id || m.app_id) || (idsIA || []).includes(m.user);
-    if (!esIA || (m.user === humanoId && !m.app_id && !m.bot_id)) return [];
+    const m = antes[i];
+    if (deHumano(m, humanoId)) break;
+    const esIA = !!(m.bot_id || m.app_id) || (idsIA || []).includes(m.user);
+    if (!esIA) break;
     const a = alcanceDe(m.text);
-    if (/[?¿]/.test(String(m.text || ""))) return a.length === 1 && a[0] !== "PROD" ? a : [];
-    if (a.length) return [];
+    if (/[?¿]/.test(String(m.text || ""))) { deIA = a.filter((x) => x !== "PROD"); break; }
+    if (a.length) break;
   }
-  return [];
+  let deJ = [];
+  for (let i = antes.length - 1; i >= 0; i--) {
+    const m = antes[i];
+    if (!deHumano(m, humanoId)) continue;
+    const l = String(m.text || "").replace(/<@[A-Z0-9]+>/g, " "), a = alcanceDe(l);
+    if (DUDA.test(l)) break;
+    if (a.length) { deJ = a; break; }
+  }
+  const t = [...new Set([...deIA, ...deJ])];
+  return t.map((x) => (x === "PROD" ? "PROD(humano)" : x));
 }
 
 function decideEscritura(d) {
@@ -59,9 +77,10 @@ function decideEscritura(d) {
     const falta = (causa) => ({ ok: false, alcance: [], pide: pide || avisa, causa, sinEntorno: true });
     if (alcance.length > 1) return falta(`el OK nombra varios entornos (${alcance.join(", ")})`);
     if (alcance.length === 1) return d.oficina && alcance[0] === "PROD" && BOTON.test(linea) ? falta("PROD lo tiene que escribir Humano en su mensaje, no vale un botón") : { ok: true, alcance, pide, causa: "", sinEntorno: false };
-    const p = alcanceDe(d.alcancePregunta);
-    if (p.length === 1 && p[0] !== "PROD") return { ok: true, alcance: p, pide, causa: "", sinEntorno: false };
-    return falta(d.preguntaFallida ? `el OK no dice en qué entorno y no he podido leer la pregunta (${d.preguntaFallida})` : "el OK no dice en qué entorno y la última pregunta de una IA no nombra exactamente uno no productivo");
+    // v758: el hilo puede dar varios (la pregunta de la IA + lo que Humano escribió antes). PROD, solo si lo escribió Humano.
+    const p = alcanceDe(d.alcancePregunta), prodJ = /PROD\(humano\)/.test(String(d.alcancePregunta || ""));
+    if (p.length && (!p.includes("PROD") || prodJ)) return { ok: true, alcance: p, pide, causa: "", sinEntorno: false };
+    return falta(d.preguntaFallida ? `el OK no dice en qué entorno y no he podido leer la pregunta (${d.preguntaFallida})` : "el OK no dice en qué entorno, la pregunta de la IA no nombra uno no productivo y Humano no lo ha escrito antes en el hilo");
   };
   if (d.oficina) return d.base && d.quien === "Humano" ? conAlcance() : no("la oficina no ha marcado este mensaje como OK de escritura");
   if (d.quien !== "Humano") {

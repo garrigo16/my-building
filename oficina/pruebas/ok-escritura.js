@@ -81,7 +81,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     const qa = con([ia("¿Doy el OK a desplegar el piloto en QA?")]);
     igual([qa.esc, qa.org], [true, "QA"], "pregunta con QA");
     igual(con([ia("¿OK a cambiarlo en UAT?")]).org, "UAT", "pregunta con UAT");
-    const niegan = [["PROD en la pregunta", [ia("¿Doy el OK a desplegar en PROD?")]], ["varios entornos", [ia("¿Lo subo a QA y UAT?")]], ["ninguno", [ia("¿Lo hago?")]],
+    const niegan = [["PROD en la pregunta", [ia("¿Doy el OK a desplegar en PROD?")]], ["ninguno", [ia("¿Lo hago?")]],
       ["sin pregunta", [ia("Listo para QA")]], ["hilo vacío", []], ["Humano por medio", [ia("¿OK en QA?", "1794950000.000800"), { ts: "1794950000.000900", user: HUMANO, text: "espera" }]],
       ["otra persona por medio", [ia("¿OK en QA?", "1794950000.000800"), { ts: "1794950000.000900", user: OTRO, text: "yo lo veo" }]],
       ["una IA nombra otro entorno después", [ia("¿OK en QA?", "1794950000.000800"), ia("Voy con UAT")]]];
