@@ -155,7 +155,12 @@ function comprobacionPendiente(h, { ahora = Date.now(), conj = {} } = {}) {
   const falta = new Set(); let hora = 0;
   const v = conj && h && conj[h.ts], lin = msgs.filter((x) => RE_LINEA.test(txt(x))).pop();
   const t0 = +(v && v.t) || tDe(lin);
-  if (t0 && !msgs.some((x) => tDe(x) > t0 && !esDeOficina(x) && RE_CONJUNTA_DADA.test(txt(x)))) {
+  // v767: Coo dio la conjunta «… (3/3). … Según Cursor…» sin decir «respuesta conjunta»
+  // y salía «⚠ comprobación sin llegar: falta Claude y Cursor» para siempre): un mensaje de Coo tras t0, no acuse, que cruza
+  // las partes («(n/n)», «n/n», «según Claude/Cursor», «cruzado») cuenta como conjunta dada (como respaldoConjunta). Una propuesta de Coo
+  // sin cruce (v703) no cuenta.
+  const cooConjunta = (x) => x.quien === "Coo" && !esAcuse(x) && /\(\s*\d\s*\/\s*\d\s*\)|\b\d\/\d\b|seg[uú]n (?:claude|cursor)\b|\bcruzad[oa]\b/i.test(txt(x));
+  if (t0 && !msgs.some((x) => tDe(x) > t0 && !esDeOficina(x) && (RE_CONJUNTA_DADA.test(txt(x)) || cooConjunta(x)))) {
     const ias = (v && v.ias && v.ias.length) ? v.ias : IAS.filter((x) => x !== "Coo" && new RegExp(`\\b${x}\\b`).test(txt(lin).split(/están en ello/i)[0]));
     for (const ia of (ias.length ? ias : ["Claude", "Cursor"])) if (!parte(ia, t0)) falta.add(ia);
     if (falta.size) hora = horaEn(t0, (v && v.hora) || (/hacia las (\d{1,2}:\d{2})/i.exec(txt(lin)) || [])[1]);
