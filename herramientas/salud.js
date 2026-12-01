@@ -171,8 +171,9 @@ if (require.main !== module) return;   // requerido (pruebas): solo la función,
   // con qué cuenta trabaja cada IA en ESTE equipo (Cursor: Team, personal o apagado → Claude; Grok Bot: encendido o apagado)
   {
     const env = (() => { try { return fs.readFileSync(path.join(CFG, "canal-slack.env"), "utf8"); } catch (e) { return ""; } })();
-    const personal = /^\s*CURSOR_API_KEY_PERSONAL=\s*\S/m.test(env), apagado = fs.existsSync(path.join(__dirname, "cursor-apagado"));
-    personal ? bien("Cursor: con tu cuenta personal (CURSOR_API_KEY_PERSONAL)")
+    const personal = /^\s*CURSOR_API_KEY_PERSONAL=\s*\S/m.test(env), apagado = fs.existsSync(path.join(__dirname, "cursor-apagado")), persApagada = fs.existsSync(path.join(__dirname, "cursor-personal-apagado"));
+    personal && apagado && !persApagada ? bien("Team agotada: Cursor con la cuenta personal (CURSOR_API_KEY_PERSONAL)")
+      : personal && !persApagada ? bien("Cursor: con la cuenta Team; la personal (CURSOR_API_KEY_PERSONAL) de respaldo")
       : apagado ? bien("Cursor: apagado en este equipo; su trabajo lo hace Claude. Para usar tu cuenta personal: CURSOR_API_KEY_PERSONAL en ~/.config/canal-slack.env")
       : bien("Cursor: con la cuenta del equipo (CURSOR_API_KEY)");
     fs.existsSync(path.join(__dirname, "grok-apagado")) ? bien("Grok Bot (Coo y Grok): apagado (herramientas/grok-apagado); su trabajo lo hace Claude")

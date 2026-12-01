@@ -1689,7 +1689,13 @@ const cursorApagadoRuta = () => process.env.OFICINA_CURSOR_APAGADO || path.join(
 // se le pase (nunca la del equipo).
 const cursorPersonal = (c) => !!((c || (PRUEBAS ? {} : cfg())).CURSOR_API_KEY_PERSONAL);
 // v640: `sinBloqueo` (la vuelta): si existe, de EXISTE_VUELTA (mirado hace 2 s como mucho, sin parar la oficina); sin él, en el momento
-const cursorApagado = (c, sinBloqueo = false) => { try { return (sinBloqueo ? existeSinBloqueo(cursorApagadoRuta()) : fs.existsSync(cursorApagadoRuta())) && !cursorPersonal(c); } catch (e) { return false; } };
+// v768: cursor-apagado solo significa «Team agotada → usa la personal». Cursor NO está
+// disponible solo con las DOS cuentas agotadas: Team (cursor-apagado) y personal (sin clave en este equipo, o herramientas/cursor-personal-apagado).
+const cursorPersonalApagadoRuta = () => process.env.OFICINA_CURSOR_PERSONAL_APAGADO || path.join(__dirname, "..", "herramientas", "cursor-personal-apagado");
+const existeMarca = (ruta, sinBloqueo) => (sinBloqueo ? existeSinBloqueo(ruta) : fs.existsSync(ruta));
+const cursorTeamAgotada = (sinBloqueo = false) => { try { return !!existeMarca(cursorApagadoRuta(), sinBloqueo); } catch (e) { return false; } };
+const cursorPersonalAgotada = (c, sinBloqueo = false) => { try { return !cursorPersonal(c) || !!existeMarca(cursorPersonalApagadoRuta(), sinBloqueo); } catch (e) { return true; } };
+const cursorApagado = (c, sinBloqueo = false) => cursorTeamAgotada(sinBloqueo) && cursorPersonalAgotada(c, sinBloqueo);
 // v580: Grok Bot (Coo y Grok) va con la cuenta de curro y tiene su propio interruptor (herramientas/grok-apagado)
 const grokApagadoRuta = () => process.env.OFICINA_GROK_APAGADO || path.join(__dirname, "..", "herramientas", "grok-apagado");
 const grokApagado = (sinBloqueo = false) => { try { return sinBloqueo ? existeSinBloqueo(grokApagadoRuta()) : fs.existsSync(grokApagadoRuta()); } catch (e) { return false; } };
@@ -3761,8 +3767,11 @@ async function refrescar() {
         proximo: L.lanz.length ? Math.max(0, Math.min(...L.lanz.map((x) => x.t)) + 60 * MIN - Date.now()) : 0,
         porQuien: L.lanz.reduce((a, x) => { a[x.quien] = (a[x.quien] || 0) + 1; return a; }, {}) },
       envio: { directo: !!tokenHumano(), k: CLAVE }, traerYa: { t: traerYaEst.t, hilo: traerYaEst.hilo, code: traerYaEst.code }, turno: { ...turno }, semana, historial, consumo: consumo.dias, gastoSes: gastoSesionesCada(Date.now(), gastoSesiones, gastoSesionesAsync),
-      cursorApagado: cursorApagado(undefined, true),   // true = herramientas/cursor-apagado puesto: la oficina no llama a la API de Cursor (sin bloquear)
-      cursorCuenta: cursorPersonal() ? "personal" : "team",   // v580: con qué cuenta va Cursor en este equipo
+      cursorApagado: cursorApagado(undefined, true),   // v576 (v640: sin bloquear; v768): true = Team Y personal agotadas: la oficina no llama a la API de Cursor
+      cursorTeamAgotada: cursorTeamAgotada(true),   // v768: herramientas/cursor-apagado = Team agotada → Cursor con la cuenta personal
+      cursorPersonalAgotada: cursorPersonalAgotada(undefined, true),   // v768: sin clave personal o herramientas/cursor-personal-apagado
+      cursorCuenta: cursorTeamAgotada(true) ? (cursorPersonalAgotada(undefined, true) ? "ninguna" : "personal") : "team",   // v580/v768: con qué cuenta va Cursor ahora
+      cursorTexto: cursorTeamAgotada(true) ? (cursorPersonalAgotada(undefined, true) ? "Cursor no disponible: Team y personal agotadas (lo hace Claude)" : "Team agotada: Cursor con la cuenta personal") : "Cursor con la cuenta Team",
       coordinador: COORDV.nombre(),   // v707: nombre visible del coordinador para index.html («Coo» por defecto)
       grokApagado: grokApagado(true),   // v580 (v640: sin bloquear): true = herramientas/grok-apagado puesto: lo de Coo y Grok lo hace Claude
       coordinadores: coordinadores(),
@@ -5455,3 +5464,4 @@ module.exports.quienTrabaja = quienTrabaja;   // v723
 if (PRUEBAS) module.exports.tituloHilo = tituloHilo;   // v734
 if (PRUEBAS) module.exports.versionAppPc = versionAppPc;   // v743
 if (PRUEBAS) Object.assign(module.exports, { traerYa, traerYaRuta, traerYaHilo, TEXTO_TRAER_YA });   // v755
+if (PRUEBAS) Object.assign(module.exports, { cursorTeamAgotada, cursorPersonalAgotada });   // v768

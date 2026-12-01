@@ -17,8 +17,8 @@ RAWTXT=$(leer text)   # v157: para saber si Humano escribió también a Coo
 # El encargo pasa tal cual llegó (la marca de la oficina, el ID de Slack), nunca con permiso de escritura: un encargo para Cursor no lo trae.
 . "$AQUI/cursor-cuenta.sh"
 if cursor_desviado "$AQUI"; then
-  echo "$(date -Is) DESVIO hilo $HILO a Claude (Cursor apagado)" >> "$HOME/.canal-logs/cursor-arranques.log"
-  J="$J" node -e 'const fs=require("fs"),f=process.env.J,j=JSON.parse(fs.readFileSync(f,"utf8"));delete j.escritura;j.text="[Encargo para Cursor que te pasa la oficina porque Cursor está apagado: hazlo tú y no se lo pases a Cursor.]\n"+String(j.text||"");fs.writeFileSync(f,JSON.stringify(j))' \
+  echo "$(date -Is) DESVIO hilo $HILO a Claude (Cursor: Team y personal agotadas)" >> "$HOME/.canal-logs/cursor-arranques.log"
+  J="$J" node -e 'const fs=require("fs"),f=process.env.J,j=JSON.parse(fs.readFileSync(f,"utf8"));delete j.escritura;j.text="[Encargo para Cursor que te pasa la oficina porque Cursor no está disponible (Team y personal agotadas): hazlo tú y no se lo pases a Cursor.]\n"+String(j.text||"");fs.writeFileSync(f,JSON.stringify(j))' \
     && exec bash "$AQUI/atender-slack.sh" "$J"
   echo "$(date -Is) no pude pasar el encargo a Claude (hilo $HILO)"; rm -f "$J"; exit 12
 fi

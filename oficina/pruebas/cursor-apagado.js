@@ -31,7 +31,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     await prueba("cursor apagado: atender-cursor pasa el encargo de Slack a Claude con el aviso", () => {
       const j = path.join(T, "j.json"); fs.writeFileSync(j, JSON.stringify({ text: "mira esto", channel: "C1", ts: "1.1", thread_ts: "1.0", quien: "Coo" }));
       const r = bash(sl(path.join(H, "atender-cursor-slack.sh")), sl(j));
-      const v = lee(); igual(r.status, 0); casa(v, /atender-slack\.sh/); casa(v, /Cursor está apagado/);
+      const v = lee(); igual(r.status, 0); casa(v, /atender-slack\.sh/); casa(v, /Cursor no está disponible .Team y personal agotadas./);
     });
     await prueba("con CURSOR_API_KEY_PERSONAL en este equipo, lanzar-cursor NO pasa a Claude aunque esté el interruptor", () => {
       const cf = path.join(home, ".config", "canal-slack.env"), antes = fs.readFileSync(cf, "utf8");

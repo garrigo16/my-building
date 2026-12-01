@@ -20,5 +20,7 @@ cursor_personal() {
 cursor_desviado() {
   [ -f "$1/cursor-apagado" ] || return 1
   { [ "${CANAL_PRUEBAS:-0}" != 1 ] || [ "${CURSOR_APAGADO_PRUEBA:-0}" = 1 ]; } || return 1
+  # v768: cursor-apagado = «Team agotada»; solo se desvía a Claude si la personal también está agotada (sin clave o cursor-personal-apagado)
+  [ -f "$1/cursor-personal-apagado" ] && return 0
   ! cursor_personal
 }

@@ -18,9 +18,9 @@ bash "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/validar-nota.sh" "$NOTA" || 
 AQUI_C="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$AQUI_C/cursor-cuenta.sh"
 if cursor_desviado "$AQUI_C"; then
-  mkdir -p "$HOME/.canal-logs"; echo "$(date -Is) DESVIO canal $CANAL ${SHA:0:10} a Claude (Cursor apagado)" >> "$HOME/.canal-logs/cursor-arranques.log"
+  mkdir -p "$HOME/.canal-logs"; echo "$(date -Is) DESVIO canal $CANAL ${SHA:0:10} a Claude (Cursor: Team y personal agotadas)" >> "$HOME/.canal-logs/cursor-arranques.log"
   # si la nota ya va para Claude, publicar-canal.sh o el vigía ya lo abren: no se abre otro
-  if grep -qiE '^para:.*claude' "$NOTA"; then echo "Cursor apagado: la nota ya va a Claude"; exit 0; fi
+  if grep -qiE '^para:.*claude' "$NOTA"; then echo "Cursor sin cuentas (Team y personal agotadas): la nota ya va a Claude"; exit 0; fi
   CANAL_DESVIO_CURSOR=1 exec bash "$AQUI_C/lanzar-claude.sh" "$CANAL" "$NOTA" "$SHA" "$DESDE"
 fi
 
