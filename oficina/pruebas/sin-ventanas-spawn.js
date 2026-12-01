@@ -7,6 +7,8 @@
 // quien lance sube.sh, o ninguna): la lanza herramientas/oculto.js, y el server.js lanza así actualizar-ahora.sh.
 // (3) oculto.js: el hijo sale sin ventana, con la salida en el log, y quien lo lanza no espera.
 // Antes: rojo (llamadas sin windowsHide). Después: verde.
+// (4) v798: toda creación por WMI pasa por server.js wmiOculto (node sin consola + oculto.js) y los tests que arrancan el server.js
+// de verdad no estrenan por WMI. Antes: rojo (5 de 10 sin el código). Después: verde.
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os");
 const RAIZ = path.join(__dirname, "..", "..");
@@ -121,6 +123,67 @@ module.exports = async ({ prueba, igual }) => {
     igual(Date.now() - t0 < 2000, true, "no espera al hijo");
     let txt = ""; for (let i = 0; i < 100 && !/fin \d+/.test(txt); i++) { await new Promise((r) => setTimeout(r, 100)); try { txt = fs.readFileSync(log, "utf8"); } catch (e) {} }
     igual([/hola v796/.test(txt), /error v796/.test(txt), /fin 0/.test(txt)], [true, true, true], "log: " + JSON.stringify(txt));
+  });
+  // v798 (Windows Terminal en cada estreno en caliente de una oficina de prueba): lo que
+  // crea WMI nace sin consola y, si es de consola (cmd, powershell, node), Windows le abre una nueva con ventana. Ahora toda creación
+  // por WMI pasa por server.js wmiOculto: node sin consola (CreateFlags=8) con oculto.js, que lanza la orden con windowsHide.
+  await prueba("v798: toda creación de procesos por WMI (Win32_Process Create) de herramientas/ y oficina/ pasa por wmiOculto", async () => {
+    const malos = [], ext = /\.(js|cjs|mjs|sh|ps1|cmd|bat)$/;
+    const anda = (dir) => { for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (e.name === "node_modules" || e.name === "pruebas" || e.name.startsWith(".")) continue;
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) anda(p); else if (ext.test(e.name)) {
+        const t = fs.readFileSync(p, "utf8"), ini = t.indexOf("function wmiOculto("), fin = ini < 0 ? -1 : t.indexOf("\n}", ini);
+        for (const m of t.matchAll(/-MethodName\s+Create\b|Invoke-WmiMethod[^\n]*-Name\s+Create\b|\[wmiclass\][^\n]*Win32_Process/gi))
+          if (!(ini >= 0 && m.index > ini && m.index < fin)) malos.push(path.relative(RAIZ, p).replace(/\\/g, "/") + ":" + t.slice(0, m.index).split("\n").length + "  " + m[0]);
+      } } };
+    anda(path.join(RAIZ, "herramientas")); anda(path.join(RAIZ, "oficina"));
+    igual(malos, [], "creaciones por WMI fuera de wmiOculto");
+  });
+  await prueba("v798: wmiOculto crea node SIN consola (CreateFlags 8, ShowWindow 0) con oculto.js --vigila", async () => {
+    const S = require("../server.js");
+    igual(typeof S.wmiOculto, "function", "server.js exporta wmiOculto");
+    igual(fs.existsSync(S.OCULTO_JS) && /herramientas[\\/]oculto\.js$/.test(S.OCULTO_JS), true, "OCULTO_JS es herramientas/oculto.js: " + S.OCULTO_JS);
+    const g = S.wmiOculto("C:\\x\\prog.exe", ["a b", "-c"], { log: "C:\\l\\err.log", soloErr: true, envF: "C:\\l\\ent.json", cwd: "C:\\o'k", node: "C:\\n\\node.exe", oculto: "C:\\h\\oculto.js" });
+    igual(/CreateFlags\s*=\s*\[uint32\]8\b/.test(g), true, "CreateFlags = [uint32]8 (Detached_Process): " + g);
+    igual(/ShowWindow\s*=\s*\[uint16\]0\b/.test(g), true, "ShowWindow = 0");
+    igual(/ProcessStartupInformation\s*=\s*\$si\b/.test(g), true, "con ProcessStartupInformation");
+    igual((g.match(/CommandLine = '([^']*)'/) || [])[1], '"C:\\n\\node.exe" "C:\\h\\oculto.js" --vigila "C:\\l\\err.log" --env "C:\\l\\ent.json" --solo-err -- "C:\\x\\prog.exe" "a b" "-c"', "CommandLine");
+    igual(/CurrentDirectory = 'C:\\o''k'/.test(g), true, "comillas simples dobladas para PowerShell");
+    igual(/(^|; )\$red = Invoke-CimMethod/.test(S.wmiOculto("powershell", [], { res: "$red" })), true, "res: la variable del resultado");
+  });
+  await prueba("v798: los tests que arrancan el server.js de verdad lo hacen sin ponerse al día y sin WMI (OFICINA_SIN_AL_DIA y OFICINA_RELEVO_LANZA=directo)", async () => {
+    const malos = [], dir = __dirname;
+    for (const f of fs.readdirSync(dir).filter((x) => /\.js$/.test(x))) {
+      const orig = fs.readFileSync(path.join(dir, f), "utf8");
+      for (const { fn, ini, a, b } of llamadasDe(orig)) {
+        const txt = orig.slice(a, b + 1);
+        if (!/^spawn/.test(fn) || !/process\.execPath/.test(txt) || !/path\.join\(__dirname,\s*"\.\.",\s*"server\.js"\)/.test(txt)) continue;
+        const ctx = orig.slice(Math.max(0, ini - 1500), b + 1);
+        if (!/OFICINA_SIN_AL_DIA\s*:\s*"1"/.test(ctx) || !/OFICINA_RELEVO_LANZA\s*:\s*"directo"/.test(ctx)) malos.push(f + ":" + orig.slice(0, ini).split("\n").length);
+      }
+    }
+    igual(malos, [], "server.js de prueba que podría estrenar por WMI");
+  });
+  await prueba("v798: oculto.js --vigila con --env (variables del fichero, que se borra) y --solo-err (solo los errores al log)", async () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "oculto-env-")), log = path.join(d, "err.log"), envF = path.join(d, "ent.json");
+    fs.writeFileSync(envF, JSON.stringify({ V798_X: "hola-env" }));
+    require("child_process").execFileSync(process.execPath, [path.join(RAIZ, "herramientas", "oculto.js"), "--vigila", log, "--env", envF, "--solo-err", "--",
+      process.execPath, "-e", "console.log('salida normal'); console.error('err:' + process.env.V798_X)"], { windowsHide: true, timeout: 20000, stdio: "ignore" });
+    let txt = ""; for (let i = 0; i < 50 && !/fin \d+/.test(txt); i++) { try { txt = fs.readFileSync(log, "utf8"); } catch (e) {} if (!/fin \d+/.test(txt)) await new Promise((r) => setTimeout(r, 100)); }
+    igual([/err:hola-env/.test(txt), /salida normal/.test(txt), /fin 0/.test(txt), fs.existsSync(envF)], [true, false, true, false], "log: " + JSON.stringify(txt));
+    try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {}
+  });
+  if (process.platform === "win32") await prueba("v798: wmiOculto de verdad (PowerShell + WMI) lanza la orden oculta, con su entorno y su log", async () => {
+    const S = require("../server.js");
+    igual(typeof S.wmiOculto, "function", "server.js exporta wmiOculto (sin él no se lanza nada)");
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "wmi-oculto-")), log = path.join(d, "err.log"), envF = path.join(d, "ent.json");
+    fs.writeFileSync(envF, JSON.stringify({ V798_W: "por-wmi" }));
+    const out = require("child_process").execFileSync("powershell", ["-NoProfile", "-Command", S.wmiOculto(process.execPath, ["-e", "console.error('wmi:' + process.env.V798_W)"], { log, soloErr: true, envF, cwd: d }) + '; "RV=$($r.ReturnValue)"'],
+      { windowsHide: true, timeout: 60000, encoding: "utf8" });
+    let txt = ""; for (let i = 0; i < 150 && !/fin \d+/.test(txt); i++) { try { txt = fs.readFileSync(log, "utf8"); } catch (e) {} if (!/fin \d+/.test(txt)) await new Promise((r) => setTimeout(r, 100)); }
+    igual([(String(out).match(/RV=(\d*)/) || [])[1], /wmi:por-wmi/.test(txt), /fin 0/.test(txt), fs.existsSync(envF)], ["0", true, true, false], "ReturnValue y log: " + JSON.stringify(txt));
+    try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {}
   });
   // huérfanos (suite-fondo.sh de pruebas que quedaban vivos): el timeout de execFile solo mata al primero
   // («bash» del PATH, como suite-fondo-cola.js y sube-rapido.js: el Git Bash que corre la suite; su ps -l ve a sus hijos)

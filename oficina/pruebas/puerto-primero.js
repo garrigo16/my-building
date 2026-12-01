@@ -16,7 +16,7 @@ for (const k of ["spawn", "execFile", "exec", "fork", "spawnSync", "execFileSync
     let salida = "";
     try {
       const p = spawn(process.execPath, ["--require", espia, path.join(__dirname, "..", "server.js")], { windowsHide: true,
-        env: { ...process.env, HOME: d, USERPROFILE: d, OFICINA_PORT: String(puerto), OFICINA_REPO: path.join(d, "no-hay-repo"), CANAL_LOGS: path.join(d, ".canal-logs") } });
+        env: { ...process.env, OFICINA_SIN_AL_DIA: "1", OFICINA_RELEVO_LANZA: "directo", HOME: d, USERPROFILE: d, OFICINA_PORT: String(puerto), OFICINA_REPO: path.join(d, "no-hay-repo"), CANAL_LOGS: path.join(d, ".canal-logs") } });
       p.stdout.on("data", (x) => salida += x); p.stderr.on("data", (x) => salida += x);
       const codigo = await new Promise((r) => { const t = setTimeout(() => { try { p.kill(); } catch (e) {} r("no sale"); }, 15000); p.on("exit", (c) => { clearTimeout(t); r(c); }); });
       igual(codigo, 0, "sale con 0 (" + salida.replace(/\s+/g, " ").slice(-200) + ")");

@@ -8,7 +8,7 @@ module.exports = async ({ prueba, igual }) => {
     const puerto = await new Promise((r) => { const s = http.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
     let salida = "", vivo = true;
     const p = spawn(process.execPath, [path.join(__dirname, "..", "server.js")], { windowsHide: true,
-      env: { ...process.env, HOME: d, USERPROFILE: d, OFICINA_PORT: String(puerto), OFICINA_REPO: path.join(d, "no-hay-repo"), CANAL_LOGS: path.join(d, ".canal-logs") } });
+      env: { ...process.env, HOME: d, USERPROFILE: d, OFICINA_PORT: String(puerto), OFICINA_REPO: path.join(d, "no-hay-repo"), CANAL_LOGS: path.join(d, ".canal-logs"), OFICINA_SIN_AL_DIA: "1", OFICINA_RELEVO_LANZA: "directo" } });   // (v566: y sin ponerse al día: es una oficina de prueba sobre este mismo repo)
     p.stdout.on("data", (x) => salida += x); p.stderr.on("data", (x) => salida += x); p.on("exit", () => { vivo = false; });
     try {
       await new Promise((r) => setTimeout(r, 8000));

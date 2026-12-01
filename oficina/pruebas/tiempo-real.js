@@ -76,7 +76,7 @@ module.exports = async ({ prueba, igual, C, T, setAhora }) => {
     const d = fs.mkdtempSync(path.join(os.tmpdir(), "tiempo-real-"));
     const puerto = await new Promise((r) => { const s = http.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
     const p = spawn(process.execPath, [path.join(__dirname, "..", "server.js")], { windowsHide: true, stdio: "ignore",
-      env: { ...process.env, HOME: d, USERPROFILE: d, OFICINA_PORT: String(puerto), OFICINA_REPO: path.join(d, "no-hay-repo"), CANAL_LOGS: path.join(d, ".canal-logs") } });
+      env: { ...process.env, OFICINA_SIN_AL_DIA: "1", OFICINA_RELEVO_LANZA: "directo", HOME: d, USERPROFILE: d, OFICINA_PORT: String(puerto), OFICINA_REPO: path.join(d, "no-hay-repo"), CANAL_LOGS: path.join(d, ".canal-logs") } });
     const pide = (metodo, ruta, cab = {}, cuerpo = "") => new Promise((r) => {
       const q = http.request({ host: "127.0.0.1", port: puerto, path: ruta, method: metodo, headers: { Host: `127.0.0.1:${puerto}`, ...cab } }, (x) => {
         let b = ""; const fin = () => r({ code: x.statusCode, tipo: x.headers["content-type"] || "", b });

@@ -27,8 +27,10 @@ globalThis.fetch = async (url, o = {}) => {
 };
 `);
   const puerto = await new Promise((r) => { const s = http.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
+  // v798 (cero ventanas): sin ponerse al día ni estrenar en caliente (como arranque.js, v566). Si no, cuando main iba por delante de la
+  // copia de la suite, la hija se relanzaba por WMI (cmd.exe sin consola -> Windows Terminal delante de Humano) y quedaba huérfana
   const p = spawn(process.execPath, [path.join(__dirname, "..", "server.js")], { windowsHide: true, stdio: "ignore",
-    env: { ...process.env, HOME: d, USERPROFILE: d, TEMP: TMP, TMP, OFICINA_PORT: String(puerto), OFICINA_REPO: path.join(d, "no-hay-repo"), CANAL_BASH: path.join(d, "no-existe", "bash.exe"), NODE_OPTIONS: `--require "${FF.replace(/\\/g, "/")}"` } });
+    env: { ...process.env, HOME: d, USERPROFILE: d, TEMP: TMP, TMP, OFICINA_SIN_AL_DIA: "1", OFICINA_RELEVO_LANZA: "directo", OFICINA_PORT: String(puerto), OFICINA_REPO: path.join(d, "no-hay-repo"), CANAL_BASH: path.join(d, "no-existe", "bash.exe"), NODE_OPTIONS: `--require "${FF.replace(/\\/g, "/")}"` } });
   // pide(metodo, ruta, cuerpo (objeto → JSON; Buffer → tal cual), cabeceras)
   const pide = (metodo, ruta, cuerpo, cab = {}) => new Promise((r) => {
     const bin = Buffer.isBuffer(cuerpo);

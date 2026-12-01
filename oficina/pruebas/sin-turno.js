@@ -22,7 +22,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       "};", ""].join("\n"));
     const puerto = await new Promise((r) => { const s = http.createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => r(p)); }); });
     const p = spawn(process.execPath, [path.join(__dirname, "..", "server.js")], { windowsHide: true, stdio: "ignore",
-      env: { ...process.env, HOME: d, USERPROFILE: d, OFICINA_PORT: String(puerto), OFICINA_REPO: path.join(d, "no-hay-repo"), CANAL_BASH: path.join(d, "no-existe", "bash.exe"),
+      env: { ...process.env, OFICINA_SIN_AL_DIA: "1", OFICINA_RELEVO_LANZA: "directo", HOME: d, USERPROFILE: d, OFICINA_PORT: String(puerto), OFICINA_REPO: path.join(d, "no-hay-repo"), CANAL_BASH: path.join(d, "no-existe", "bash.exe"),
         NODE_OPTIONS: `--require "${sl(FF)}"`, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${sl(path.join(d, "no-existe-repo"))}/.insteadOf`, GIT_CONFIG_VALUE_0: "https://github.com/" } });
     const pide = (metodo, ruta, cuerpo, cab = {}) => new Promise((r) => {
       const q = http.request({ host: "127.0.0.1", port: puerto, method: metodo, path: ruta, headers: { "Content-Type": "application/json", ...cab } }, (x) => {
