@@ -1916,6 +1916,9 @@ function quienTrabaja(hs, ctx) {
   });
   return [...out.values()];
 }
+// v756: corte de la regla v752 del [hecho] de una IA (los [hecho] anteriores cierran como siempre). OFICINA_CORTE_HECHO_IA (ms o fecha ISO) lo cambia.
+const corteHechoIA = () => { const v = process.env.OFICINA_CORTE_HECHO_IA; const n = v && (/^\d+$/.test(v) ? +v : Date.parse(v)); return n > 0 ? n : new Date(2026, 11, 1, 14, 30).getTime(); };
+
 function analizar(hilosSlack, L, P, agentes, git, previos) {
   const bloquesGit = (git || []).flatMap((g) => (g.todos || []).map((b) => ({ ...b, canal: g.canal })));
   const ahora = Date.now();
@@ -2639,7 +2642,16 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       if (ordenSe || (esOkHumano(ult.texto) && bo && bo.para && !NO_PERSONA.test(String(bo.para).split(/\s+/)[0])))
         avisoGrok = { ia: "Coo", t: tsMs(ult.ts), hasta: tsMs(ult.ts) + 30 * MIN };
     }
-    if (estado === "cerrado" && /^(Jira|Correo|Chat|Reuni)/i.test(origen0) && !/^✔ cerrado en el hilo/.test(motivo)) {
+    // v756 (v752 sin efecto retroactivo): un «[hecho]» de una IA no cierra un
+    // tema de fuera (📥 Jira/Correo/Chat/Reunión) SOLO si es posterior al corte (CORTE_HECHO_IA, el despliegue); los de
+    // antes cierran como siempre. «Ciérralo tú si está» va a «Esperando», no a «Te toca»; vuelve a «Te toca» si la otra persona
+    // escribe después del [hecho] (Charla trae su respuesta).
+    const hechoIA = estado === "cerrado" && /^✔ cerrado en el hilo \(hecho/.test(motivo) && mEtq && mEtq.quien !== "Humano" && tsMs(mEtq.ts) >= corteHechoIA();
+    const trasHecho = hechoIA ? conv.filter((m) => m.quien === "Charla" && tsMs(m.ts) > tsMs(mEtq.ts) && textoPlano(m.texto).trim()).pop() : null;
+    if (trasHecho && !/^(Jira|Correo|Chat|Reuni)/i.test(origen0)) {
+      estado = "humano"; espera = []; motivo = `💬 llegó respuesta después del [hecho] de ${mEtq.quien} (${hhmm(tsMs(trasHecho.ts))}): te toca`;
+    }
+    if (estado === "cerrado" && /^(Jira|Correo|Chat|Reuni)/i.test(origen0) && (hechoIA || !/^✔ cerrado en el hilo/.test(motivo))) {   // v155 (v756: tras el corte, ya no)
       const clave = claveJira(tituloHilo(raiz.texto));
       const contestado = clave && ((typeof jiraContestados === "object" && jiraContestados && jiraContestados[clave]) || 0) > tsMs(h.ts);
       const CIERRA_J = /\b(cerramos|cierra|cerrad|cierro)\s+(el\s+|este\s+)?(tema|hilo)\b|\bda(lo)?\s+por\s+(cerrado|hecho|resuelto)\b|\b(este\s+)?(tema|hilo)\s+cerrado\b|\b(queda|est[aá]|lo doy por)\s+cerrado\b/i;
@@ -2660,6 +2672,14 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
           esperaA = { quien: nombre0, que: `le preguntamos «${pq.trim().slice(0, 140)}»`, t: tsMs(enviado.ts), ts: enviado.ts, de: enviado.quien, ia: IAS.includes(enviado.quien) ? enviado.quien : "Coo" };
           estado = "espera_otro"; espera = []; motivo = `⏸ Esperando a ${nombre0} desde ${desdeCuando(esperaA.t, ahora)}: ${esperaA.que}`;
         } else motivo = `✔ enviado a ${nombre0} (${hhmm(tsMs(enviado.ts))})`;
+      }
+      else if (hechoIA && trasHecho) {   // v756
+        estado = "humano"; espera = []; pendExterno = true;
+        motivo = `💬 llegó respuesta después del [hecho] de ${mEtq.quien} (${hhmm(tsMs(trasHecho.ts))}): te toca`;
+      }
+      else if (hechoIA) {   // v756: a «Esperando» (caja por el «⏳»), no a «Te toca»
+        estado = "pausa"; espera = []; pendExterno = false;
+        motivo = `⏳ ✔ ${mEtq.quien} lo da por hecho (${hhmm(tsMs(mEtq.ts))}): ciérralo tú si está${obj0 ? ` · ${obj0}` : ""}`;
       }
       else {
         estado = "humano"; espera = []; pendExterno = true;
