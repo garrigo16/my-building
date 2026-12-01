@@ -16,6 +16,24 @@ const navegador = () => process.env.GCHAT_NAV || require("../oficina/pruebas/nav
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // ¿hay sesión guardada en el perfil? (sin ella ni se intenta: «sin-sesion» y el doble clic que toca)
 const haySesion = (p = perfil()) => ["Default/Network/Cookies", "Default/Cookies"].some((f) => { try { return fs.statSync(path.join(p, f)).size > 0; } catch (e) { return false; } });
+// v771 (login hasta chat.google.com/app/home y, en la lectura headless, «Sesión cerrada»: en el
+// perfil quedaban OSID/NID/ACCOUNT_CHOOSER pero NINGUNA cookie de sesión de Google, SID/HSID/SSID/__Secure-1PSID…):
+//  - login y lectura arrancan el MISMO navegador con los MISMOS flags; sin las credenciales ligadas al equipo (DBSC) de Google, que
+//    atan la sesión a una clave del navegador con ventana: si el headless no la renueva, Google cierra la sesión y borra las SID.
+//  - el perfil conserva las cookies de sesión al cerrar (restore_on_startup = 1): con SSO (SAML) Google puede darlas sin caducidad.
+//  - antes de abrir Chat se mira que estén las SID (solo nombres): sin ellas, «sin-sesion» con el motivo exacto y sin tocar Google.
+const FLAGS = ["--disable-features=EnableBoundSessionCredentials,DeviceBoundSessions,DeviceBoundSessionsRefreshQuota", "--no-first-run", "--no-default-browser-check"];
+const SID = ["SID", "HSID", "SSID", "__Secure-1PSID", "__Secure-3PSID"];
+const sidsDe = (cookies) => [...new Set((cookies || []).filter((c) => /(^|\.)google\.com$/.test(c.domain || "") && SID.includes(c.name)).map((c) => c.name))];
+function guardaSesion(p = perfil()) {   // Default/Preferences → session.restore_on_startup = 1 (sin tocar lo demás)
+  const f = path.join(p, "Default", "Preferences"); let j = {};
+  try { j = JSON.parse(fs.readFileSync(f, "utf8")) || {}; } catch (e) {}
+  if (j.session && j.session.restore_on_startup === 1) return false;
+  j.session = { ...(j.session || {}), restore_on_startup: 1 };
+  try { fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(j)); return true; } catch (e) { return false; }
+}
+const LOG_COOKIES = () => process.env.GCHAT_LOG || path.join(os.homedir(), ".oficina", "gchat-sesion.log");
+const anota = (s) => { try { fs.mkdirSync(path.dirname(LOG_COOKIES()), { recursive: true }); fs.appendFileSync(LOG_COOKIES(), `${new Date().toISOString()} ${s}\n`); } catch (e) {} };
 
 // Se ejecuta DENTRO de la página. No depende de clases (cambian): roles y aria-label de la lista de conversaciones; «sin leer» por la
 // etiqueta accesible (es/en) o porque el nombre va en negrita. Sin sesión: la página de cuentas de Google o un campo de correo.
@@ -57,7 +75,8 @@ async function leer({ tope = 30e3, volcado = false } = {}) {
   if (!nav) return { ok: false, motivo: "sin-navegador", error: "no hay Chrome ni Chromium en este equipo" };
   if (!haySesion(p)) return { ok: false, motivo: "sin-sesion", error: "falta iniciar sesión en Google: doble clic en herramientas\\gchat-login.cmd" };
   try { fs.rmSync(path.join(p, "DevToolsActivePort"), { force: true }); } catch (e) {}
-  const pr = spawn(nav, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + p, "--no-first-run", "--no-default-browser-check",
+  guardaSesion(p);
+  const pr = spawn(nav, ["--headless=new", "--remote-debugging-port=0", "--user-data-dir=" + p, ...FLAGS,
     "--disable-extensions", "--mute-audio", "--window-size=1400,900", "about:blank"], { stdio: "ignore", windowsHide: true });
   let ws = null;
   try {
@@ -67,7 +86,10 @@ async function leer({ tope = 30e3, volcado = false } = {}) {
     let id = 0; const pend = new Map();
     ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id && pend.has(m.id)) { const [ok, ko] = pend.get(m.id); pend.delete(m.id); m.error ? ko(new Error(JSON.stringify(m.error))) : ok(m.result); } };
     const manda = (method, params = {}, sessionId) => new Promise((ok, ko) => { const i = ++id; pend.set(i, [ok, ko]); ws.send(JSON.stringify({ id: i, method, params, sessionId })); });
-    const tid = (await manda("Target.createTarget", { url: "about:blank" })).targetId, S = (await manda("Target.attachToTarget", { targetId: tid, flatten: true })).sessionId;
+    const sids = sidsDe((await manda("Storage.getCookies")).cookies);
+    anota(`antes de leer: SID de Google ${sids.length ? sids.join(",") : "NINGUNA"}`);
+    if (!sids.length) return { ok: false, motivo: "sin-sesion", error: "Google cerró la sesión de este perfil (no quedan sus cookies SID): doble clic en herramientas\\gchat-login.cmd", diag: { sids: 0 } };
+    const tid = (await manda("Target.createTarget", { url: "about:blank" })).targetId, S =(await manda("Target.attachToTarget", { targetId: tid, flatten: true })).sessionId;
     const ua = (await manda("Browser.getVersion")).userAgent.replace(/HeadlessChrome/g, "Chrome");   // Google no sirve Chat a «HeadlessChrome»
     await manda("Network.setUserAgentOverride", { userAgent: ua }, S); await manda("Page.enable", {}, S);
     await manda("Page.navigate", { url: URL_CHAT }, S);
@@ -84,18 +106,23 @@ async function leer({ tope = 30e3, volcado = false } = {}) {
     if (!r.candidatos) return { ok: false, motivo: "sin-lista", error: "no encuentro la lista de conversaciones (¿cambió Google Chat?)", diag: { titulo: r.titulo, host: r.host } };
     return { ok: true, items: r.items, diag: { candidatos: r.candidatos, host: r.host } };
   } catch (e) { return { ok: false, motivo: "error", error: String(e.message || e).slice(0, 200) }; }
-  finally { try { ws && ws.close(); } catch (e) {} try { pr.kill(); } catch (e) {} }
+  finally {
+    // (v771: si una lectura le cierra la sesión a Google, aquí se ve: SID antes y después, solo nombres)
+    try { if (ws && ws.readyState === 1) { const r2 = await Promise.race([new Promise((ok) => { const i = 1e6; ws.onmessage = (e) => { const m = JSON.parse(e.data); if (m.id === i) ok(m.result); }; ws.send(JSON.stringify({ id: i, method: "Storage.getCookies" })); }), espera(3000)]);
+      if (r2) { const s2 = sidsDe(r2.cookies); anota(`después de leer: SID de Google ${s2.length ? s2.join(",") : "NINGUNA"}`); } } } catch (e) {}
+    try { ws && ws.close(); } catch (e) {} try { pr.kill(); } catch (e) {}
+  }
 }
 
 // Login: ventana normal con ese perfil (lo lanza Humano con doble clic; nunca la oficina ni las pruebas)
 function login() {
   const nav = navegador(); if (!nav) { console.log("No hay Chrome ni Chromium en este equipo."); process.exitCode = 1; return; }
-  fs.mkdirSync(perfil(), { recursive: true });
-  spawn(nav, ["--user-data-dir=" + perfil(), "--no-first-run", "--no-default-browser-check", URL_CHAT], { detached: true, stdio: "ignore" }).unref();
+  fs.mkdirSync(perfil(), { recursive: true }); guardaSesion();
+  spawn(nav, ["--user-data-dir=" + perfil(), ...FLAGS, URL_CHAT], { detached: true, stdio: "ignore" }).unref();
   console.log("Abierto Google Chat con el perfil de la oficina: inicia sesión con tu cuenta de Google del trabajo y, cuando veas tus chats, cierra esa ventana.");
 }
 
-module.exports = { leer, nuevos, haySesion, EXTRACTOR, perfil, login };
+module.exports = { leer, nuevos, haySesion, EXTRACTOR, perfil, login, sidsDe, guardaSesion, FLAGS };
 if (require.main === module) {
   if (process.argv.includes("--login")) login();
   else leer({ volcado: process.argv.includes("--volcado") }).then((r) => console.log(JSON.stringify(r)));
