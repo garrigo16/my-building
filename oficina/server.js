@@ -1379,6 +1379,21 @@ function revisionFuera(ahora) {
 }
 const aHumano = (causa) => ({ tipo: "humano", etiqueta: "Te toca revisarlo", causa, texto: causa });
 const aOtro = (quien, etiqueta) => ({ tipo: "otro", quien, ...(etiqueta ? { etiqueta } : {}) });
+// v774: el estado real de un tema que no es de Humano, dicho como lo diría él (para el rótulo de la sala)
+function estadoClaro(h) {
+  const tr = [...new Set([...(h.trabajan || []).filter((x) => !(x && x.soloLuz)).map((x) => x && x.ia), ...(h.enMarcha || []).map((x) => x && (x.quien || x))].filter((x) => typeof x === "string" && x))];
+  if (tr.length) return `En marcha: ${tr.join(" y ")}`;
+  if (h.latido && h.latido.quien) return `En marcha: ${h.latido.quien}`;
+  if (h.escalado && h.escalado.ia) return `Esperando a ${h.escalado.ia} (escalado)`;
+  const fc = h.comprobacion && (h.comprobacion.falta || []).length ? h.comprobacion.falta : null;
+  if (fc) return `Esperando a ${fc.join(" y ")}`;
+  if (h.esperaA && (h.esperaA.quien || h.esperaA.proceso)) return `Esperando a ${h.esperaA.proceso ? "un proceso" : h.esperaA.quien}`;
+  let bl = null; try { bl = ENC.bloqueaTeToca(h); } catch (e) {}
+  if (bl && bl.ia) return `Esperando a ${bl.ia}`;
+  const es = (h.espera || []).filter((x) => typeof x === "string" && x);
+  if (es.length) return `Esperando a ${es.join(" y ")}`;
+  return "Nada que hacer";
+}
 
 function duenoDe(h, ctx) {
   const { ahora, sinRespuesta = {} } = ctx;
@@ -1406,7 +1421,9 @@ function duenoBase(h, { ahora, guardianActivo = false, despertados = {}, humanoA
   if (h.delegado && h.delegado.quien) return aOtro("Delegado");   // v579c: sin el nombre del coordinador
   if (h.caja === "pausa" || h.marcaHumano === "pausa") return aOtro("tu pausa", "En pausa");
   // v661 (auditor de «Te toca»): lo que el auditor sacó de «Te toca» no vuelve hasta que el hilo se mueva
-  const fu = fuera[h.ts]; if (fu && ((h.ult && h.ult.t) || 0) <= (+fu.ultT || 0)) return { ...aOtro("el auditor de «Te toca»", "Fuera de «Te toca»"), texto: `el auditor lo sacó de «Te toca»: ${fu.causa}` };
+  // v774: el rótulo dice el estado real, como lo
+  // diría él («En marcha: Claude», «Esperando a Claude», «Nada que hacer»), no la jerga del auditor; «fuera» marca que no es suyo
+  const fu = fuera[h.ts]; if (fu && ((h.ult && h.ult.t) || 0) <= (+fu.ultT || 0)) return { ...aOtro("el auditor de «Te toca»", estadoClaro(h)), fuera: true, texto: `No te toca: ${fu.causa}` };
   if (h.estado === "humano") return { tipo: "humano" };
   // v618 (punto 4): retenido por una IA o por el jefe (sin decir que es tuyo): lo tiene la retención, ni Humano ni el guardián
   if (h.retenido && !h.retenido.tuyo) return { ...aOtro("la retención", "Retenido"), texto: String(h.motivo || "retenido") };
@@ -1486,7 +1503,7 @@ function fijaDuenos(a, ctx) {
   const lista = [];
   for (const h of a.hilos || []) {
     const d = h.dueno = duenoVisible(h, duenoDe(h, ctx), ctx);
-    if ((d.encargo || /^Fuera de/.test(d.etiqueta || "")) && (h.estado === "humano" || h.caja === "toca")) {   // v661: ni estado ni caja de «Te toca»
+    if ((d.encargo || d.fuera) && (h.estado === "humano" || h.caja === "toca")) {   // v661: ni estado ni caja de «Te toca»
       h.estadoReal = h.estado; h.cajaReal = h.caja; h.estado = "espera_ia"; h.caja = d.texto ? "esperando" : "trabajando"; h.cajaPor = d.texto || h.cajaPor; h.motivo = d.texto || h.motivo;
     }
     if (d.cooNoContesta) h.cooNoContesta = d.cooNoContesta;   // v661 b): para las IAs (estado y temas-sin-dueno.json); la página no lo enseña
@@ -1513,12 +1530,22 @@ function fijaDuenos(a, ctx) {
     if (!h || !(x.pideOk || (x.opciones && x.opciones.length)) || x.permisoCoo) continue;
     const c = ENC.comprobacionPendiente(h, { ahora: ctx.ahora, conj: ctx.conj || {} }); if (!c) continue;
     const falta = c.falta.join(" y ");
-    if (c.vencida) { const q = falta ? `⚠ comprobación sin llegar: falta ${falta}` : "⚠ comprobación sin llegar"; Object.assign(x, { texto: q, teToca: q, opciones: [], pideOk: null, comprobacion: c }); h.teToca = h.cajaPor = q; h.comprobacion = c; }
+    // v774 («🙋 te esperan» contaba «⚠ comprobación sin llegar: falta Cursor»): que una IA no entregue su comprobación es
+    // una IA parada, no una decisión de Humano (v772): sale de «Te toca» y se escala al coordinador como en v772
+    if (c.vencida) {
+      const sf = h.sf || COORD.detectaSF(h, (h.msgs && h.msgs[0] && h.msgs[0].texto) || ""), aQ = sf ? COORD.SF : "el jefe", tE = escaladosT.get(`${h.ts}:comp:${c.hora || 0}`) || ctx.ahora || Date.now();
+      escaladosT.set(`${h.ts}:comp:${c.hora || 0}`, tE);
+      x.fuera = true; h.estadoReal = h.estado; h.estado = "espera_ia"; h.caja = "esperando"; h.comprobacion = c; h.teToca = "";
+      h.cajaPor = h.motivo = `⏫ La comprobación de ${falta || "las IAs"} no ha llegado${c.hora ? ` (era para las ${hhmm(c.hora)})` : ""} · escalado al coordinador (${aQ}) ${hhmm(tE)}`;
+      h.escalado = { ia: falta || "las IAs", a: aQ, t: tE, desde: `comp:${c.hora || 0}`, n: 1, tema: h.titulo };
+      if (h.dueno && h.dueno.tipo !== "humano") h.dueno.etiqueta = estadoClaro(h);
+      anotaEscalado(h);
+    }
     else { x.fuera = true; h.estadoReal = h.estado; h.estado = "espera_ia"; h.caja = "esperando"; h.cajaPor = h.motivo = `Esperando la comprobación de ${falta}`; h.comprobacion = c; }
   }
   if (a.deTi) a.deTi = a.deTi.filter((x) => !x.fuera);
   // v661: lo que no es de Humano sale de «Te toca» aunque lo metiera analizar() (estado «humano»)
-  const noTuyo = new Set((a.hilos || []).filter((h) => h.dueno && h.dueno.tipo !== "humano" && h.dueno.tipo !== "cerrado" && (h.dueno.encargo || /^Fuera de/.test(h.dueno.etiqueta || ""))).map((h) => h.ts));
+  const noTuyo = new Set((a.hilos || []).filter((h) => h.dueno && h.dueno.tipo !== "humano" && h.dueno.tipo !== "cerrado" && (h.dueno.encargo || h.dueno.fuera)).map((h) => h.ts));
   if (noTuyo.size && a.deTi) a.deTi = a.deTi.filter((x) => x.comprobacion || !(x.tipo === "hilo" && noTuyo.has(x.hilo)));   // v703: el «⚠ comprobación sin llegar» sobrevive al encargo abierto
   return lista;
 }

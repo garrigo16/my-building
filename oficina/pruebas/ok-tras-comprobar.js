@@ -28,14 +28,15 @@ module.exports = async ({ prueba, igual }) => {
   await prueba("v703 (1) BDXN-417 a las 17:07 con las partes sin llegar: sin botón OK y con «⚠ comprobación sin llegar»", () => {
     const c = ENC.comprobacionPendiente(hilo(), { ahora: at("17:07") });
     igual([c && c.falta.sort(), c && c.hora, c && c.vencida], [["Claude", "Cursor"], at("16:56"), true], "pendiente y vencida (16:56 + 10 min)");
-    const a = corre("17:07"), x = a.deTi[0];
-    igual(a.deTi.length, 1, "sigue en «Te toca» (es el aviso)");
-    igual([x.opciones.length, x.pideOk], [0, null], "sin botones ni OK");
-    igual(/^⚠ comprobación sin llegar: falta (Claude y Cursor|Cursor y Claude)$/.test(x.texto), true, "el aviso: " + x.texto);
+    const a = corre("17:07"), h = a.hilos[0];
+    // (v774: que una IA no entregue su comprobación no es de Humano: sale de «Te toca» y se escala al coordinador, como v772)
+    igual(a.deTi.length, 0, "fuera de «Te toca» (v774; antes, el aviso en «Te toca»)");
+    igual([h.caja, h.pideOk || null], ["esperando", null], "sin botones ni OK");
+    igual(/^⏫ La comprobación de (Claude y Cursor|Cursor y Claude) no ha llegado \(era para las 16:56\) · escalado al coordinador/.test(h.cajaPor || ""), true, "el aviso: " + h.cajaPor);
   });
   await prueba("v729 (1b) el aviso no repite el título del tema (el menú y las salas ya lo muestran al lado)", () => {
-    const a = corre("17:07"), x = a.deTi[0];
-    igual([x.texto.includes("BDXN-417"), x.texto.includes("criterio Shop"), a.hilos[0].cajaPor.includes("BDXN-417")], [false, false, false], "sin título: " + x.texto);
+    const a = corre("17:07"), c = a.hilos[0].cajaPor || "";
+    igual([c.includes("BDXN-417"), c.includes("criterio Shop")], [false, false], "sin título: " + c);
   });
   await prueba("v703 (2) a las 17:03 (pasada la hora pero dentro de los 10 min): sin botón OK y sin aviso; el hilo espera a la IA", () => {
     igual(ENC.comprobacionPendiente(hilo(), { ahora: at("17:03") }).vencida, false, "no vencida");
@@ -63,6 +64,6 @@ module.exports = async ({ prueba, igual }) => {
   await prueba("v703 (5) el aviso sobrevive aunque el hilo siga con el encargo abierto a Coo (noTuyo de v661 no lo quita)", () => {
     const h = hilo({ msgs: msgs().slice(0, 4) }), a = corre("17:07", h);
     igual([h.dueno && h.dueno.quien, !!(h.dueno && h.dueno.encargo)], ["Coo", true], "encargo abierto a Coo");
-    igual([a.deTi.length, /⚠ comprobación sin llegar/.test((a.deTi[0] || {}).texto || "")], [1, true], "el aviso sigue en «Te toca»");
+    igual([a.deTi.length, /^⏫ La comprobación de .* no ha llegado/.test(h.cajaPor || "")], [0, true], "v774: escalado, no en «Te toca»");
   });
 };
