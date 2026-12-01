@@ -861,7 +861,10 @@ function rotulo(t,c,S){ const k=t+"|"+c+"|"+S; let o=rotulos.get(k); if(o) retur
   const m=document.createElement("canvas").getContext("2d"), F="700 9px 'Segoe UI',system-ui,sans-serif"; m.font=F; const w=m.measureText(t).width+7, q=(m.canvas.width=Math.ceil(w*S),m.canvas.height=Math.ceil(10.5*S),m); q.scale(S,S); q.font=F; B(q,c,0,0,w,10.5,2,null); q.fillStyle="#fff"; q.textAlign="center"; q.textBaseline="alphabetic"; q.fillText(t,w/2,8); o={c:q.canvas,w}; rotulos.set(k,o); return o; }
 // v714: la franja de arriba de cada sala es del título (.rv-placa: 5px + 2 líneas de 18px, crecen con --e): ningún nombre se pinta debajo
 const franjaTitulo=z=>(5+2*18+2)*clampN(z,ROT_MIN,ROT_MAX)/z;
-function etiqueta(x,y,t,c,s){ const e=Math.min(1,1.25/cam.z), o=rotulo(t,c,Math.min(4,Math.ceil(cam.z*e*dpr*2)/2)), w=o.w*e; if(s){ x=Math.max(s.x+w/2+2,Math.min(s.x+s.w-w/2-2,x)); y=Math.max(y,s.y+franjaTitulo(cam.z)+6*e); } g.drawImage(o.c,x-w/2,y-6*e,w,10.5*e); }
+// v737 (los nombres de los del comedor caían en la franja de la sala de abajo): la etiqueta (de y-6e
+// a y+4,5e) queda entera dentro de su sala: por los lados, bajo la franja del título y, ahora también, por encima del suelo de abajo
+function sitioEtiqueta(x,y,w,e,s,z){ return {x:Math.max(s.x+w/2+2,Math.min(s.x+s.w-w/2-2,x)),y:Math.min(s.y+s.h-4.5*e-1,Math.max(y,s.y+franjaTitulo(z)+6*e))}; }
+function etiqueta(x,y,t,c,s){ const e=Math.min(1,1.25/cam.z), o=rotulo(t,c,Math.min(4,Math.ceil(cam.z*e*dpr*2)/2)), w=o.w*e; if(s){ const p=sitioEtiqueta(x,y,w,e,s,cam.z); x=p.x; y=p.y; } g.drawImage(o.c,x-w/2,y-6*e,w,10.5*e); }
 // El ambiente del subsuelo: agua por los tubos, pilotos de válvula y ventiladores del rellano. Va siempre, también con todo parado.
 function ambiente(q,s,t,mov){
   const {x,y,w}=s, h=hash(s.id), px=x+(((mov?t*34:12)+h)%Math.max(1,w-16));
