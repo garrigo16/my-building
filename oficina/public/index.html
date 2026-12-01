@@ -7386,13 +7386,18 @@ let ultimoEsperan="";
 function pintaEsperan(j){
   const det=document.getElementById("det-esperan"), el=document.getElementById("esperan"), cab=document.getElementById("esperan-h"), n=document.getElementById("esperan-n"); if(!det||!el||!j) return;
   // v431 (servidor v474): la caja la decide el servidor (h.caja) y su porqué va tal cual (h.cajaPor); si no viene, como antes
-  const hs=(j.hilos||[]).filter(h=>h.caja?h.caja==="esperando":h.estado==="espera_otro").sort((a,b)=>((a.esperaA&&a.esperaA.t)||a.desde||0)-((b.esperaA&&b.esperaA.t)||b.desde||0));
+  // v733: lo aparcado fuera de horario que te toca ya sale en «🌙 Fuera de tu horario»: aquí no (regla del menú, v724)
+  const cajaM=window.menuUtil&&window.menuUtil.cajaMenu, cajaDe=h=>cajaM?cajaM(h).caja:h.caja;
+  const hs=(j.hilos||[]).filter(h=>cajaDe(h)?cajaDe(h)==="esperando":h.estado==="espera_otro").sort((a,b)=>((a.esperaA&&a.esperaA.t)||a.desde||0)-((b.esperaA&&b.esperaA.t)||b.desde||0));
   const ov=lineaOcultos(j,"esperando");   // v450: lo que quitaste o pausaste y sigue abierto con novedades
   det.hidden=!hs.length&&!ov; if(cab) cab.hidden=!hs.length&&!ov; if(n) n.textContent=hs.length?"· "+hs.length:""; if(!hs.length&&!ov) return;
   const inicio=h=>(h.esperaA&&h.esperaA.t)||h.tSlack||h.desde||0;
   const conFecha=s=>/\b(?:ayer|hoy|el \S+ \d{1,2}\/\d{1,2}|\d{1,2}\/\d{1,2})\b/i.test(s);
-  const nTema={}; hs.forEach(h=>{ const t=h.tema||h.titulo; nTema[t]=(nTema[t]||0)+1; });
-  const nombre=h=>{ const t=h.tema||h.titulo||""; if(nTema[t]<2||!h.titulo||h.titulo===t) return t; const ti=llano(h.titulo).replace(/<@[^>]+>/g,"").trim(); return ti?`${t} · ${ti.length>50?ti.slice(0,50).replace(/\s+\S*$/,"")+"…":ti}`:t; };
+  // v733: si el tema es el título viejo del hilo y el servidor lo cambió (v715),
+  // el título actual; si el tema agrupa hilos (v567), el tema como antes
+  const base=h=>{ if(h.titulo&&(!h.tema||h.tema===h.tituloOriginal)){ const ti=llano(h.titulo).replace(/<@[^>]+>/g,"").trim(); if(ti) return ti; } return h.tema||h.titulo||""; };
+  const nTema={}; hs.forEach(h=>{ const t=base(h); nTema[t]=(nTema[t]||0)+1; });
+  const nombre=h=>{ const t=base(h); if(nTema[t]<2||!h.titulo||h.titulo===t||t!==(h.tema||h.titulo)) return t; const ti=llano(h.titulo).replace(/<@[^>]+>/g,"").trim(); return ti?`${t} · ${ti.length>50?ti.slice(0,50).replace(/\s+\S*$/,"")+"…":ti}`:t; };
   const fila=h=>{ const e=h.esperaA||{};
     const de=IAS.includes(e.de)?e.de+" ":"", t0=inicio(h), viejo=difDias(t0)>=1;
     const luego=e.que&&!e.proceso&&!/^\s*«[^»]*»\s*$/.test(e.que)?`<span class="es-q">Luego: ${esc(llano(e.que).slice(0,110))}</span>`:"";
@@ -7410,7 +7415,7 @@ function pintaEsperan(j){
   let html=hoy.map(fila2).join("");
   if(viejos.length){ const pleg=viejos.length>3, abre=!pleg||guarda.get("oficina-es-viejos")==="1";
     const cab=`De otros días <span class="es-vn">· ${viejos.length}</span>`;
-    const mas=`<span class="es-vdesde">el más antiguo, desde ${esc(desdeCuandoP(inicio(viejos[0])).replace(/ a las \d{1,2}:\d{2}$/,""))}</span><span class="es-vtemas">${esc((()=>{ const c=new Map(); viejos.forEach(h=>{ const n=String(h.tema||h.titulo||"").slice(0,40); c.set(n,(c.get(n)||0)+1); }); return [...c].map(([n,k])=>k>1?`${n} ×${k}`:n).join(", "); })())}</span>`;
+    const mas=`<span class="es-vdesde">el más antiguo, desde ${esc(desdeCuandoP(inicio(viejos[0])).replace(/ a las \d{1,2}:\d{2}$/,""))}</span><span class="es-vtemas">${esc((()=>{ const c=new Map(); viejos.forEach(h=>{ const n=String(base(h)).slice(0,40); c.set(n,(c.get(n)||0)+1); }); return [...c].map(([n,k])=>k>1?`${n} ×${k}`:n).join(", "); })())}</span>`;
     html+=pleg?`<details class="es-viejos"${abre?" open":""}><summary>${cab}${mas}</summary>${viejos.map(fila2).join("")}</details>`
       :`<div class="es-viejos"><div class="es-vcab">${cab}</div>${viejos.map(fila2).join("")}</div>`; }
   html+=ov;
