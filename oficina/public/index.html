@@ -1799,7 +1799,7 @@ html body #panel .p-resp>.para .para-nota{min-width:0;white-space:nowrap;overflo
       <dt><kbd>J</kbd> <kbd>K</kbd></dt><dd>Bajar / subir por los temas</dd>
       <dt><kbd>Enter</kbd></dt><dd>Abrir el tema marcado</dd>
       <dt><kbd>R</kbd></dt><dd>Responder (abre el tema y pone el cursor en la caja)</dd>
-      <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Con un tema abierto: despertar a Coo / Claude / Cursor</dd>
+      <dt><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></dt><dd>Con un tema abierto: despertar a <span class="nombre-coo">Coo</span> / Claude / Cursor</dd>
       <dt><kbd>Ctrl</kbd>+<kbd>Enter</kbd></dt><dd>Enviar la respuesta</dd>
       <dt><kbd>Esc</kbd></dt><dd>Cerrar el panel o esta ayuda</dd>
       <dt><kbd>G</kbd></dt><dd>Plegar / desplegar el Refugio</dd>
@@ -1846,6 +1846,10 @@ function marcaDelegados(j){ if(!j||!Array.isArray(j.hilos)) return j;
     h.motivo=quitaCoord(`⚙️ Lo lleva ${q}${repite?"":` (${n})`}: no te toca a ti desde aquí`); });
   if(Array.isArray(j.deTi)) j.deTi=j.deTi.filter(d=>{ const h=d.hilo&&j.hilos.find(x=>x.ts===d.hilo); return !delegadoA(h); });
   return j; }
+// v708: el coordinador se llama como diga /api/estado (coordinador); «Coo» sigue siendo la clave interna
+var estadoOficina={coordinador:null};
+function nombreVisible(k){ return k==="Coo"?((estadoOficina&&estadoOficina.coordinador)||"Coo"):k; }
+function pintaNombreCoo(){ document.querySelectorAll(".nombre-coo").forEach(e=>{ e.textContent=nombreVisible("Coo"); }); }
 function estDe(h){ if(!h) return ""; if(h.delegado&&h.delegado.quien&&h.estado!=="cerrado") return "Delegado";   /* v579c: sin el nombre del coordinador (el panel 🧭 sí lo dice) */   /* v458 (sin ayudantes: las pruebas sacan esta función suelta) */
   if(h.radar) return "📡 En el radar"; if(h.caducado) return "⌛ Caducado"; if(h.dueno&&h.dueno.etiqueta) return h.dueno.etiqueta; if(h.nadieHace) return "Nadie lo está haciendo";   // v422: radar y caducado; v585: lo que fija el servidor (DUENOS)
   if(h.estado==="espera_otro"&&h.esperaA&&(h.esperaA.proceso||h.esperaA.quien)) return h.esperaA.proceso?"Esperando a un proceso":"Esperando a "+h.esperaA.quien;   // (v561: sin a quién, abajo: quién lo tiene)   // v399 (v402: procesos)
@@ -1853,8 +1857,8 @@ function estDe(h){ if(!h) return ""; if(h.delegado&&h.delegado.quien&&h.estado!=
   if(["pausa","espera_ia","espera_otro"].includes(h.estado)){ const I3=["Coo","Claude","Cursor"];
     const tr=[...new Set((h.trabajan||[]).map(x=>x&&x.ia).filter(Boolean))]; if(tr.length) return tr.join(" y ")+" trabajando";
     if(h.enCola) return "En cola: Claude";
-    const es=(h.espera||[]).filter(x=>I3.includes(x)); if(es.length) return "Le toca a "+es.join(" y ");
-    const m=String(h.motivo||"").match(/ahora le toca a (Coo|Claude|Cursor)\b|^⚙️\s*(Coo|Claude|Cursor)\b/); if(m) return "Le toca a "+(m[1]||m[2]);
+    const es=(h.espera||[]).filter(x=>I3.includes(x)); if(es.length) return "Le toca a "+es.map(x=>typeof nombreVisible==="function"?nombreVisible(x):x).join(" y ");
+    const m=String(h.motivo||"").match(/ahora le toca a (Coo|Claude|Cursor)\b|^⚙️\s*(Coo|Claude|Cursor)\b/); if(m){ const k=m[1]||m[2]; return "Le toca a "+(typeof nombreVisible==="function"?nombreVisible(k):k); }
     if(h.estado==="espera_ia"&&!(h.enMarcha||[]).length) return "Nadie lo lleva";
     return "Te toca revisarlo"; }   // v585 (pedido 21): un tema abierto nunca dice «Nada pendiente»
   return EST[h.estado]; }
@@ -2504,7 +2508,7 @@ function pintaEnvio(){
 let para=new Set(), paraTocado=false;   // v63: si los quitas todos a mano, no se despierta a nadie
 function pintaPara(){
   document.getElementById("p-para").innerHTML=`<span class="para-et">Despiertas a:</span>`+
-    ["Coo","Claude","Cursor"].map(ia=>`<button type="button" class="ia-chip ${para.has(ia)?"on":""}" data-para="${ia}" aria-pressed="${para.has(ia)}" style="--c:var(--${ia.toLowerCase()})"><i></i>${ia}</button>`).join("")+
+    ["Coo","Claude","Cursor"].map(ia=>`<button type="button" class="ia-chip ${para.has(ia)?"on":""}" data-para="${ia}" aria-pressed="${para.has(ia)}" style="--c:var(--${ia.toLowerCase()})"><i></i>${esc(nombreVisible(ia))}</button>`).join("")+
     `<span class="para-nota">${para.size?"":"nadie: solo lo verá quien entre al hilo"}</span>`;
 }
 document.getElementById("p-para").addEventListener("click",e=>{
@@ -2567,8 +2571,8 @@ function botonesOK(P){
     const porque=P.porque&&rec?(/^(si|porque|para|ya que|as[ií])\b/i.test(P.porque)?`Recomiendan la ${rec} ${P.porque}`:`Recomiendan la ${rec}: ${P.porque}`):"";
     return `<div class="dec-j"><div class="dec-t">${esc(P.pregunta||"Elige una")}${P.bloque?` <span class="dec-id">bloque ${esc(P.bloque)}</span>`:""}</div>`+(porque?`<div class="dec-nota">${esc(porque)}</div>`:"")
       +(P.borrador?tarjetaBorrador(P):"")+opcionesOk(P,"o")
-      +`<div class="dec-fila"><button type="button" class="btn" data-o="${esc("@"+(P.de||"Coo")+" cámbialo: ")}">Cámbialo…</button></div></div>`; }
-  const a=`@${P.de||"Coo"} `;
+      +`<div class="dec-fila"><button type="button" class="btn" data-o="${esc("@"+nombreVisible(P.de||"Coo")+" cámbialo: ")}">Cámbialo…</button></div></div>`; }
+  const a=`@${nombreVisible(P.de||"Coo")} `;
   const deElegir=esDeElegir(P.pregunta);
   const sinTexto=!P.borrador&&/\b(el (correo|mensaje|texto|borrador)( de abajo| siguiente)?|este (texto|correo|mensaje)|lo de (abajo|arriba)|esto|eso|ese (texto|correo|mensaje|borrador))\b/i.test(P.pregunta||"");
   const deDato=!deElegir&&pideDato(P.pregunta);
@@ -7870,6 +7874,7 @@ function quitaCaida(){
     catch(e){ if(!aguantaHueco()){ marcaCaida(navigator.onLine===false?"red":"reinicio"); if(hueco&&caida) caida.desde=Math.min(caida.desde,hueco.desde); } return; }   // v441 (v566: los primeros segundos, sin apagar la página)
     if(!j.listo){ if(!aguantaHueco()) marcaCaida("arranca"); if(!reintentoCarga) reintentoCarga=setTimeout(()=>{ reintentoCarga=null; carga(); },2000); return; }
     clearTimeout(reintentoCarga); reintentoCarga=null;
+    if(j.coordinador&&j.coordinador!==estadoOficina.coordinador){ estadoOficina.coordinador=j.coordinador; try{ pintaNombreCoo(); pintaPara(); }catch(e){} }   // v708
     quitaCaida();   // v441: ha vuelto (si estaba caída, fuerza el repintado)
     finHueco(); try{ pintaUpdate(j); }catch(e){}   // v566
     const clave=tx.replace(/^\{"listo":true,"t":\d+,/,"{").replace(/"proximo":\d+/g,"").replace(/,"version":[\d.]+\}$/,"}");

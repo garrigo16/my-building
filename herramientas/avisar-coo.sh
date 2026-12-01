@@ -23,8 +23,8 @@ a_humano() {
   Q=$(Q="$QUIEN" node -e 'let t=process.env.Q;try{t=require(process.argv[1]).llano(t)}catch(e){}process.stdout.write(t)' "$AQUI/llano.js" 2>/dev/null); Q=${Q:-$QUIEN}
   M=${1:-fallo del webhook}
   case "$M" in freno*) M="ya se le había avisado varias veces en la última hora";; esac
-  printf '<@%s> %s le ha pedido algo a Coo en este hilo y no he podido despertarlo (%s). Cuando puedas, menciónalo tú.' \
-    "${SLACK_HUMANO_ID:?}" "${Q^}" "$M" > "$F"
+  printf '<@%s> %s le ha pedido algo a %s en este hilo y no he podido despertarlo (%s). Cuando puedas, menciónalo tú.' \
+    "${SLACK_HUMANO_ID:?}" "${Q^}" "${COORDINADOR_NOMBRE:-Coo}" "$M" > "$F"   # v708: nombre configurado
   bash "$AQUI/responder-slack.sh" "$CH" "$HILO" "$F"; rm -f "$F"
 }
 # Miquel punto 3: Coo es el bot Grok; GROK_* manda y COO_* sigue valiendo como alias (si no hay GROK_X, COO_X).

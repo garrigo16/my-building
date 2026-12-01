@@ -1351,7 +1351,7 @@ function duenoDe(h, ctx) {
   // v669 (PRJB-1483, 26/11 21:51-22:20): Coo despertado (webhook bien) y más de 3 min callado: casi seguro espera una aprobación de
   // permiso en la app de Claude. Eso SÍ es de Humano, y concreto: «apruébalo allí» (heurística: la oficina no ve el permiso)
   const pe = ENC.esperaPermiso(h, ahora, undefined, !!ctx.cooEnGrok);   // v677: con Grok Bot, sin «app de Claude»
-  if (pe) return { tipo: "humano", etiqueta: pe.grok ? "Mira si Coo contestó" : "Aprueba el permiso de Coo", causa: pe.texto, texto: pe.texto, permiso: pe };   // v677: con Grok no hay permiso en Claude
+  if (pe) return { tipo: "humano", etiqueta: COORDV.visible(pe.grok ? "Mira si Coo contestó" : "Aprueba el permiso de Coo"), causa: pe.texto, texto: pe.texto, permiso: pe };   // v677: con Grok no hay permiso en Claude
   // v661 (PRJB-1483, 26/11 19:19-19:39: «¿por qué me toca si no me toca realmente?»): con un encargo abierto a una IA («[lo hace: Coo — …]»,
   // «Encargado a Coo: …») o la última pregunta o respuesta de Humano a una IA sin contestar (v669: «@Coo respuesta: OK, adelante»), el
   // siguiente paso es de esa IA: nunca «Te toca», aunque el revisor de temas sin dueño haya dejado antes su «siguiente paso».
@@ -1487,7 +1487,7 @@ function avisoPermisoJsonl(h, f = AVISOS_JSONL) {
   const t = h.permisoCoo.t, d = new Date(), off = -d.getTimezoneOffset(), p2 = (n) => String(Math.abs(n)).padStart(2, "0");
   const iso = `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}T${p2(d.getHours())}:${p2(d.getMinutes())}:${p2(d.getSeconds())}${off >= 0 ? "+" : "-"}${p2(Math.trunc(off / 60))}:${p2(off % 60)}`;
   const tit = String(h.titulo || h.ts).replace(/\s+/g, " ").slice(0, 80);
-  const linea = { ts: iso, id: `oficina-permiso-coo-${h.ts}-${t}`, de: "oficina", prioridad: "alta", texto: h.permisoCoo.grok ? `Coo (Grok) no ha contestado en «${tit}»: mira si te pide permiso en Grok o si contestó fuera del hilo.` : `Coo puede estar esperando tu permiso en la app de Claude para seguir con «${tit}»: apruébalo allí.` };   // v677
+  const linea = { ts: iso, id: `oficina-permiso-coo-${h.ts}-${t}`, de: "oficina", prioridad: "alta", texto: h.permisoCoo.grok ? `${COORDV.visible("Coo")} (Grok) no ha contestado en «${tit}»: mira si te pide permiso en Grok o si contestó fuera del hilo.` : `${COORDV.visible("Coo")} puede estar esperando tu permiso en la app de Claude para seguir con «${tit}»: apruébalo allí.` };   // v677; v707b: nombre visible
   fs.mkdirSync(path.dirname(f), { recursive: true }); fs.appendFileSync(f, JSON.stringify(linea) + "\n"); return true;
 }
 function avisaPermisos(a, { logs, lee, escribe, avisa }) {
@@ -2110,9 +2110,9 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       .flatMap((m) => textoPlano(m.texto).replace(/\s+/g, " ").split(/(?<=[.!?])\s+/).map((s) => ({ s, q: m.quien })))
       .filter((x) => PIDE_HUMANO.test(x.s) || ESPERA_TU.test(x.s) || /¿[^?¿]{3,200}\?/.test(x.s)).pop();
     const SIG = /siguiente:?\s*[*_]*\s*(Claude|Cursor|Coo)\b|le toca a (Claude|Cursor|Coo)\b|(?:^|[\s(*_])@(claude|cursor|coo)\b/gi;
-    const enTexto = [...String(plano).matchAll(SIG)].map((m) => { const n = (m[1] || m[2] || m[3]).toLowerCase(); return n[0].toUpperCase() + n.slice(1); });
+    const enTexto = [...COORDV.aCoo(plano).matchAll(SIG)].map((m) => { const n = (m[1] || m[2] || m[3]).toLowerCase(); return n[0].toUpperCase() + n.slice(1); });   // v707b: «siguiente: <nombre>» / «@<nombre>» valen por Coo
     const otras = [...new Set([...ult.menc, ...enTexto])].filter((x) => x !== ult.quien && x !== "Humano" && IAS.includes(x));
-    const sigFrase = ((plano.replace(/\s+/g, " ").match(/siguiente:?\s*[*_]*\s*(?:Claude|Cursor|Coo)\b[^.\n]{0,120}/i) || [])[0] || "").trim();
+    const sigFrase = COORDV.visible((COORDV.aCoo(plano).replace(/\s+/g, " ").match(/siguiente:?\s*[*_]*\s*(?:Claude|Cursor|Coo)\b[^.\n]{0,120}/i) || [])[0] || "").trim();
     if (enMarcha.length) { estado = "marcha"; motivo = enMarcha.join(" y ") + " trabajando"; }
     else if (ult.privJ) {
       if (ahora - tUlt > 24 * 3600e3) { estado = "cerrado"; motivo = `↩ contestaste a ${ult.privJ} por privado (hace más de 24 h)`; }
@@ -2456,7 +2456,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       const dec = delTema.filter((b) => b.t > tJTema && b.decJ && esDeAqui(b, h.ts)).sort((a, b) => a.t - b.t).pop();
       if (dec) {
         const ultB = delTema.filter((b) => b.t > tJTema).sort((a, b) => a.t - b.t).pop();
-        const falta = ((ultB && ultB.tit.match(/falta (?:el CONFORME de )?(Claude|Cursor|Coo|Grok)/i)) || [])[1] || "";
+        const falta = ((ultB && COORDV.aCoo(ultB.tit).match(/falta (?:el CONFORME de )?(Claude|Cursor|Coo|Grok)/i)) || [])[1] || "";
         const borr = delTema.filter((b) => b.t > tJTema && b.borrador).sort((a, b) => a.t - b.t).pop();   // v152
         // v618: una opción que es una acción de seguridad en PROD va marcada y sin botón (ni aquí ni en la página)
         const segOp = (o) => SEG_PROD_ACCION.test(o.t) && SEG_PROD_ENTORNO.test(`${o.t} ${dec.tit || ""} ${dec.decision || ""}`);
@@ -2531,10 +2531,10 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     // v585: OK de Humano a Coo para enviar algo a una persona y Coo aún no ha contestado: hasta 30 min, un
     // aviso informativo. La oficina NO sabe si hay aprobación (Grok Bot no tiene API): no cambia caja, ni despierta, ni manda nada.
     let avisoGrok = null;
-    if (ult.quien === "Humano" && !ult.privJ && ((ult.menc || []).includes("Coo") || /(^|\s)@coo\b/i.test(ult.texto || "")) && ahora - tsMs(ult.ts) < 30 * MIN) {
+    if (ult.quien === "Humano" && !ult.privJ && ((ult.menc || []).includes("Coo") || /(^|\s)@coo\b/i.test(COORDV.aCoo(ult.texto || ""))) && ahora - tsMs(ult.ts) < 30 * MIN) {
       const tx = textoPlano(ult.texto).replace(/<@[A-Z0-9]+>|(^|\s)@[\w.-]+/g, " ");
       const ordenSe = /(?<!\p{L})(?:m[aá]nd|env[ií])[aá]?sel[oa](?!\p{L})/iu.test(tx) && !/(?<!\p{L})(?:no|espera|todav[ií]a|a[uú]n)(?!\p{L})|\?/iu.test(tx)
-        && !/(?<!\p{L})a\s+(?:claude|cursor|coo|grok)(?!\p{L})/iu.test(tx);
+        && !/(?<!\p{L})a\s+(?:claude|cursor|coo|grok)(?!\p{L})/iu.test(COORDV.aCoo(tx));
       const previa = [...conv].reverse().find((m) => m.quien !== "Humano" && tsMs(m.ts) < tsMs(ult.ts));
       const pv = previa && previa.quien === "Coo" ? textoPlano(previa.texto) : "", bo = pv && (chatDe(pv) || borradorDe(pv));
       if (ordenSe || (esOkHumano(ult.texto) && bo && bo.para && !NO_PERSONA.test(String(bo.para).split(/\s+/)[0])))
@@ -2783,7 +2783,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     if (enMarcha.length && conjunta[h.ts]) {   // v643: aunque una IA ya haya dicho «lo miro» en el hilo
       const cj = conjunta[h.ts], otras = cj.ias.filter((x) => x !== "Coo"), y = (xs) => xs.length > 1 ? xs.slice(0, -1).join(", ") + " y " + xs[xs.length - 1] : xs.join("");
       motivo = cj.ias.includes("Coo") && otras.length
-        ? `⚙️ ${y(otras)} ${otras.length > 1 ? "están" : "está"} en ello, respuesta conjunta de Coo hacia las ${cj.hora}`
+        ? `⚙️ ${y(otras)} ${otras.length > 1 ? "están" : "está"} en ello, respuesta conjunta de ${COORDV.visible("Coo")} hacia las ${cj.hora}`
         : `⚙️ ${y(cj.ias)} en ello, respuesta hacia las ${cj.hora}`;
     }
     // v638 (punto 4): una IA dice que lo ha juntado o delegado y no hay registro: no se da por hecho
@@ -2875,7 +2875,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
   const cooTimbre = (L.avisosCoo || []).filter((a) => timbreTs && a.hilo === timbreTs && ahora - a.t < 15 * MIN
     && !bloquesGit.some((b) => b.de === "Coo" && b.t > a.t)).pop();
   if (cooTimbre) cooHilos.push(`canal git (lo despertó el timbre a las ${hhmm(cooTimbre.t)})`);
-  monis.push({ id: "coo", nombre: "Coo", rol: "coordinador jefe", ia: "Coo",
+  monis.push({ id: "coo", nombre: COORDV.nombre(), rol: "coordinador jefe", ia: "Coo",
     estado: cooHilos.length ? "trabaja" : frenadoIA("Coo") ? "frenado" : "libre",
     tarea: cooHilos.length ? cooHilos.join(" · ") : frenadoIA("Coo") ? "frenado en algún hilo" : "esperando recados", ult: ultMsg("Coo"), url: cooTs[0] ? urlDe(cooTs[0]) : null });
   monis.push({ id: "claude-portero", nombre: "Claude", rol: "escucha de Slack", ia: "Claude",
@@ -3167,7 +3167,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     else if (/^💬 .+? te contestó por privado/.test(mot)) { const a = mot.match(/^💬 (.+?) te contestó por privado/)[1]; x = { posible: true, canal: "slack", a, de: ult.t || 0, persona: a }; }
     else { const r = mot.match(/^💬 (.+?) te ha escrito \(lo trae (Charla|Gus)\)/);
       if (r) x = { posible: false, canal: r[2] === "Gus" ? "correo" : "google-chat", a: r[1], de: ult.t || 0,
-        motivo: `La oficina no puede escribir por ${r[2] === "Gus" ? "correo" : "Google Chat"}: ${r[2]} solo envía cuando Coo se lo pide. Copia el texto y mándaselo tú.` }; }
+        motivo: `La oficina no puede escribir por ${r[2] === "Gus" ? "correo" : "Google Chat"}: ${r[2]} solo envía cuando ${COORDV.visible("Coo")} se lo pide. Copia el texto y mándaselo tú.` }; }
     if (!x) continue;
     const ya = (L.estoyEnEllo || {})[`${h.ts}|${sinTildes(x.a)}|${x.de}`];
     h.estoyEnEllo = { ...x, texto: TEXTO_EN_ELLO, yaEnviado: ya ? { t: ya.t } : null };
@@ -3250,7 +3250,7 @@ async function leerSemana() {
         if (IAS.includes(prev.q) && q === "Humano") (d.respTu = d.respTu || []).length < 300 && d.respTu.push(min);
       }
       if (d && (q === "Humano" || IAS.includes(q))) {
-        const a = new Set([...menciones(m.text), ...[...(m.text || "").matchAll(/@(Coo|Claude|Cursor|Humano)\b/gi)].map((x) => x[1][0].toUpperCase() + x[1].slice(1).toLowerCase())]);
+        const a = new Set([...menciones(m.text), ...[...COORDV.aCoo(m.text || "").matchAll(/@(Coo|Claude|Cursor|Humano)\b/gi)].map((x) => x[1][0].toUpperCase() + x[1].slice(1).toLowerCase())]);
         for (const to of a) if (to !== q && (to === "Humano" || IAS.includes(to))) { d.menc = d.menc || {}; d.menc[q + ">" + to] = (d.menc[q + ">" + to] || 0) + 1; }
       }
       if (q === "Humano" || IAS.includes(q)) prev = { q, t };
@@ -4265,12 +4265,13 @@ function etiquetaDe(m) {
     else if (k === "te toca") toca = v || "te toca a ti";
     // v630: «[lo hace: Charla — …]» no contaba como
     // encargo y el tema seguía en «te toca a ti»): Charla y Gus también son IAs a las que se encarga
-    else if (k === "lo hace") { const ia = (v.match(/^(Claude|Cursor|Coo|Charla|Gus)\b/i) || [])[1]; const cap = (s) => s[0].toUpperCase() + s.slice(1).toLowerCase();
-      const lista = (v.match(/^(?:(?:Claude|Cursor|Coo|Charla|Gus)\s*(?:,|\by\b|\be\b|\+|&|\/)?\s*)+/i) || [""])[0];
+    else if (k === "lo hace") { const va = COORDV.aCoo(v);   // v708: «[lo hace: <nombre> — …]» vale por Coo
+      const ia = (va.match(/^(Claude|Cursor|Coo|Charla|Gus)\b/i) || [])[1]; const cap = (s) => s[0].toUpperCase() + s.slice(1).toLowerCase();
+      const lista = (va.match(/^(?:(?:Claude|Cursor|Coo|Charla|Gus)\s*(?:,|\by\b|\be\b|\+|&|\/)?\s*)+/i) || [""])[0];
       const ias = [...new Set([...lista.matchAll(/Claude|Cursor|Coo|Charla|Gus/gi)].map((x) => cap(x[0])))];
       // v682 («[lo hace: Claude — búsqueda…] [lo hace: Cursor — búsqueda independiente]»: solo contaba la última y Claude
       // se perdía): varias etiquetas «lo hace» en un mensaje se suman; la primera sigue siendo hace.ia/hace.que (como antes)
-      if (ia) { const que = v.replace(/^(?:(?:Claude|Cursor|Coo|Charla|Gus)\s*(?:,|\by\b|\be\b|\+|&|\/)?\s*)+[—–:-]?\s*/i, "").slice(0, 140);
+      if (ia) { const que = COORDV.visible(va.replace(/^(?:(?:Claude|Cursor|Coo|Charla|Gus)\s*(?:,|\by\b|\be\b|\+|&|\/)?\s*)+[—–:-]?\s*/i, "")).slice(0, 140);
         const enc = ias.map((x) => ({ ia: x, que }));
         if (!hace) hace = { ia: cap(ia), ias, que, encargos: enc };
         else { for (const x of ias) if (!hace.ias.includes(x)) hace.ias.push(x); for (const x of enc) if (!hace.encargos.some((y) => y.ia === x.ia)) hace.encargos.push(x); } } }
@@ -4321,7 +4322,7 @@ const sinNegadas = (d) => String(d).replace(/\b(sin|ni|nada de)\s+(\S+\s+){0,2}?
 function sinEncargos(t) {
   const out = []; let dentro = false;
   for (const l of String(t).replace(/\s+(?=\d{1,2}[.)]\s+Encargos?\s+(?:a|para)\s)/gi, "\n").split("\n")) {
-    if (/^\s*(?:\d{1,2}[.)]\s*|[-•]\s*)?(?:#+\s*)?Encargos?\s+(?:a|para)\s+(?:Claude|Cursor|Coo|Grok|Criba)\b/i.test(l)) { dentro = true; continue; }
+    if (/^\s*(?:\d{1,2}[.)]\s*|[-•]\s*)?(?:#+\s*)?Encargos?\s+(?:a|para)\s+(?:Claude|Cursor|Coo|Grok|Criba)\b/i.test(COORDV.aCoo(l))) { dentro = true; continue; }
     if (dentro && (/^\s*\d{1,2}[.)]\s/.test(l) || /^\s*#/.test(l) || /^\s*(?:Para|Decisi[oó]n(?: de)?|Pregunta (?:a|para)) Humano\b/i.test(l))) dentro = false;
     if (!dentro) out.push(l);
   }
@@ -4468,7 +4469,7 @@ function porEntregarDe(bloques, conv, tJ, esIA) {
   for (const m of conv || []) {
     const t = tsMs(m.ts); if (t <= tJ || !(m.quien === "Humano" || esIA(m.quien))) continue;
     const x = String(m.texto || "");
-    for (const r of x.matchAll(/\b(Claude|Cursor|Coo)\b/gi)) { const ia = r[1].charAt(0).toUpperCase() + r[1].slice(1).toLowerCase(); if (ia !== m.quien) enc.push({ ia, t }); }
+    for (const r of COORDV.aCoo(x).matchAll(/\b(Claude|Cursor|Coo)\b/gi)) { const ia = r[1].charAt(0).toUpperCase() + r[1].slice(1).toLowerCase(); if (ia !== m.quien) enc.push({ ia, t }); }
   }
   if (!enc.length) return null;
   const b = (bloques || []).filter((x) => x.t > tJ && esIA(x.de) && enc.some((e) => e.ia === (x.de === "Grok" ? "Coo" : x.de) && x.t >= e.t - 60e3)
