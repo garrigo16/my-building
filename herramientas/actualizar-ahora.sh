@@ -90,10 +90,20 @@ revertir() {  # git revert (nunca reset) de los commits de main entre $1 (exclui
     else g revert --no-edit "$c" >/dev/null || { g revert --abort; return 1; }; fi
   done
 }
+AUDITOR="-"
+audita_ya() {  # v808: el auditor de «Te toca» justo tras estrenar un
+  # deshecho o una vuelta atrás, como proceso aparte (si el deshecho quita la regla del servidor, él sigue): apunta en fuera-de-ti.json y
+  # espera a que el servidor lo saque de «Te toca» antes de medir «toca». SUBE_AUDITOR (pruebas) en vez del de herramientas/.
+  local r
+  if [ -n "${SUBE_AUDITOR+x}" ]; then r=$(bash -c "$SUBE_AUDITOR" 2>&1)
+  else r=$(OFICINA_URL="$HUMO_URL/api/estado" node "$AQUI/auditor-toca.js" --aplica --espera "${SUBE_AUDITOR_SEG:-30}" 2>&1); fi
+  AUDITOR=$(printf '%s\n' "$r" | sed -n 's/^apuntadas: \([0-9]*\).*/\1/p' | tail -1); AUDITOR="${AUDITOR:-?}"
+  echo "auditor de «Te toca» tras $1: $(printf '%s' "$r" | tr '\n' ' ' | cut -c1-300)"
+}
 atras() {  # g) y --atras: revert, push, reinicio, humo
   revertir "$1" || { aviso "el revert de $1..main tiene conflicto: main se queda como está, hay que mirarlo a mano"; return 1; }
   g push "$REMOTO" main >/dev/null 2>&1 || aviso "push del revert a $REMOTO falló"
-  reinicio; humo
+  reinicio; humo || return 1; audita_ya "la vuelta atrás"
 }
 toma_cerrojo() {  # v791: noclobber = creación atómica. Pid que ya no vive, o cerrojo de hace > 30 min, se limpia
   local p="" i
@@ -126,6 +136,7 @@ echo "f3) cierres: ${CIERRES_N:-0} temas abiertos antes del reinicio"
 reinicio; paso reinicio
 MOTIVO=""
 if humo; then HUMO_OK=1; else HUMO_OK=0; fi; paso humo   # v791: humo=NN en subidas.log = lo que tardó en estar lista (o en rendirse)
+case "$RAMA" in --deshacer|--atras) [ "$HUMO_OK" = 1 ] && { audita_ya "el deshecho ($RAMA)"; paso auditor; };; esac   # v808: antes de medir «toca»
 if [ "$HUMO_OK" = 1 ]; then
   if [ "$TOCA_ANTES" != "-" ]; then   # f2) v759 guardia de «toca»
     if TOCA_DESPUES=$(toca_espera); then echo "f2) «toca» $TOCA_ANTES→$TOCA_DESPUES (máximo +$TOCA_MAX)"

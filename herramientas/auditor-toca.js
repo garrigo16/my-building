@@ -84,11 +84,29 @@ function padresComoHumano(mensajes, ids = {}) {
 }
 module.exports = { audita, aplica, padresComoHumano, esperaTuOk };
 if (require.main === module) {
+  // v808: actualizar-ahora.sh lo corre justo tras estrenar un deshecho («--aplica --espera N»): con --espera, tras
+  // apuntar, mira /api/estado hasta que ningún hilo sacado siga en «Te toca» (el servidor lee fuera-de-ti.json en cada vuelta) o N s.
+  // AUDITOR_LOGS / AUDITOR_LOG: carpeta de fuera-de-ti.json y log (pruebas); sin ellas, ~/.canal-logs y .evidencia/auditor-toca.log.
+  const URL_EST = process.env.OFICINA_URL || "http://127.0.0.1:4317/api/estado";
+  const lee = async () => (await fetch(URL_EST, { signal: AbortSignal.timeout(20e3) })).json();
   (async () => {
-    const r = await fetch(process.env.OFICINA_URL || "http://127.0.0.1:4317/api/estado", { signal: AbortSignal.timeout(20e3) });
-    const fallos = audita(await r.json());
+    const fallos = audita(await lee());
     for (const x of fallos) console.log(`${x.hilo} · ${x.titulo} · ${x.causas.join("; ")}`);
     if (!fallos.length) console.log("«Te toca» limpio");
-    if (process.argv.includes("--aplica")) console.log(`apuntadas: ${aplica(fallos)}`);
+    if (process.argv.includes("--aplica")) {
+      const op = {}; if (process.env.AUDITOR_LOGS) op.logs = process.env.AUDITOR_LOGS; if (process.env.AUDITOR_LOG) op.log = process.env.AUDITOR_LOG;
+      console.log(`apuntadas: ${aplica(fallos, op)}`);
+      const i = process.argv.indexOf("--espera"), seg = i > 0 ? Number(process.argv[i + 1]) || 0 : 0;
+      if (seg > 0 && fallos.length) {
+        const sacar = new Set(fallos.map((x) => x.hilo)), fin = Date.now() + seg * 1e3;
+        let quedan = sacar.size;
+        while (Date.now() < fin) {
+          try { const j = await lee(); quedan = ((j && j.deTi) || []).filter((d) => (!d.tipo || d.tipo === "hilo") && sacar.has(d.hilo)).length; } catch (e) {}
+          if (!quedan) break;
+          await new Promise((ok) => setTimeout(ok, 2e3));
+        }
+        console.log(quedan ? `siguen en «Te toca» tras ${seg} s: ${quedan}` : `fuera de «Te toca»: ${sacar.size}`);
+      }
+    }
   })().catch((e) => { console.error(e.message); process.exit(1); });
 }
