@@ -1,7 +1,7 @@
 {
  "notas": {},
  "recordatorios": [],
- "ver": 27,
+ "ver": 28,
  "ajustes": {
   "cumple": "",
   "aniversario": "",
@@ -60,6 +60,10 @@
    },
    "@Coo estás¿?": {
     "t": 1796128177611,
+    "caja": "toca"
+   },
+   "Me recibes¿?": {
+    "t": 1796128187769,
     "caja": "toca"
    }
   },
