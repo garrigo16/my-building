@@ -5584,9 +5584,14 @@ let reintentoCarga=null;
 const cargaV1=carga;
 carga=async function(){
   let j;
-  try{ const r=await fetch("/api/estado",{cache:"no-store"}); j=await r.json(); }
+  // v717: con ETag (If-None-Match) el servidor contesta 304 si nada cambió y no se repinta; cada 60 s se pide entero igualmente
+  // para refrescar «hace X min», la hora y lo que dependa del reloj.
+  try{ const cond=window.etagEstado&&Date.now()-(window.pintadoT||0)<60e3;
+    const r=await fetch("/api/estado",{cache:"no-store",headers:cond?{"If-None-Match":window.etagEstado}:{}});
+    if(r.status===304){ const p=document.getElementById("p-act"); if(p&&p.className==="sub caido"){ p.className="sub"; } return; }
+    window.etagEstado=r.headers.get("ETag")||""; j=await r.json(); }
   catch(e){ const p=document.getElementById("p-act"); p.textContent="⚠️ el servidor no responde"; p.className="sub caido"; return; }
-  if(j.listo){ clearTimeout(reintentoCarga); reintentoCarga=null;
+  if(j.listo){ clearTimeout(reintentoCarga); reintentoCarga=null; window.pintadoT=Date.now();
     try{ pinta(j); }
     catch(err){ console.error("oficina: fallo al pintar",err); const p=document.getElementById("p-act"); p.textContent="⚠️ fallo al pintar la oficina (F12 → consola)"; p.className="sub caido"; try{ quizaRecarga(j); }catch(e2){} } }
   else{ document.getElementById("p-act").textContent="leyendo Slack, Cursor y el canal…"; if(!reintentoCarga) reintentoCarga=setTimeout(()=>{ reintentoCarga=null; carga(); },2000); }

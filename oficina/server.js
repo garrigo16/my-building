@@ -610,8 +610,11 @@ function cuerpoEstado(est, ver, acepta, zlib = require("zlib"), ahora = Date.now
   if (est.listo) { try { est = HORARIO.aplica(est, ahora, horarioAhora()); } catch (e) {} }
   if (est.listo) { try { est = { ...est, relevosAuto: RELEVO_AUTO.paraPagina(relevoReg, ahora) }; } catch (e) {} }   // v639: la línea «relevado → enlace»
   const txt = JSON.stringify(est.listo ? { ...est, version: ver } : est);
-  if (!est.listo || !/\bgzip\b/i.test(acepta || "")) return { buf: Buffer.from(txt), gzip: false };
-  return { buf: zlib.gzipSync(txt, { level: 1 }), gzip: true };
+  // v717: ETag = hash del cuerpo SIN la hora de la vuelta («t» cambia en cada vuelta): con If-None-Match igual, el handler da 304.
+  const gz = !!est.listo && /\bgzip\b/i.test(acepta || "");
+  const etag = est.listo ? '"' + require("crypto").createHash("md5").update(est.t != null ? txt.replace('"t":' + est.t + ",", "") : txt).digest("hex") + (gz ? "-g" : "") + '"' : "";
+  if (!gz) return { buf: Buffer.from(txt), gzip: false, etag };
+  return { buf: zlib.gzipSync(txt, { level: 1 }), gzip: true, etag };
 }
 // v504: ¿hay código que esta oficina o la escucha no han estrenado? Solo si el cambio tiene más de 2 min (alguien puede estar subiendo
 // varias cosas seguidas) y, la escucha, como mucho una vez cada 30 min (si no arrancara, no se reinicia en bucle).
@@ -5154,7 +5157,10 @@ const servidor = PRUEBAS ? null : http.createServer((req, res) => {
     const dormida = Date.now() - ultimaVista > 3 * MIN; ultimaVista = Date.now(); if (dormida) { tic(true).catch(() => {}); miraInforme(); }
     const ver = versionPagina();   // v660: todo public/. v640: sin bloquear (lo mirado hace 2 s como mucho)
     const c = cuerpoEstado(estado, ver, req.headers["accept-encoding"]);   // v505
-    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...(c.gzip ? { "Content-Encoding": "gzip", Vary: "Accept-Encoding" } : {}) });
+    // v717: si quien lo pide ya tiene este cuerpo, 304 sin cuerpo
+    const inm = String(req.headers["if-none-match"] || "");
+    if (c.etag && inm && inm.split(",").some((x) => x.trim().replace(/^W\//, "") === c.etag)) { res.writeHead(304, { ETag: c.etag, "Cache-Control": "no-store", Vary: "Accept-Encoding" }); return res.end(); }
+    res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...(c.etag ? { ETag: c.etag } : {}), ...(c.gzip ? { "Content-Encoding": "gzip", Vary: "Accept-Encoding" } : {}) });
     return res.end(c.buf);
   }
   const ruta = req.url.split("?")[0];
