@@ -220,7 +220,7 @@ g push -q "$REMOTO" main 2>&1 || aviso "push de main ($NUEVO) a $REMOTO falló: 
 paso ff_push
 # v781: la suite completa, DESPUÉS y en segundo plano (nohup): si sale en rojo, suite-fondo.sh hace sube.sh --deshacer y escalados.log
 if [ "${SUBE_SUITE_FONDO:-1}" = "1" ]; then
-  nohup bash "$AQUI/suite-fondo.sh" "$REPO" "$NUEVO" > "$REPO/.evidencia/suite-fondo-$NUEVO.log" 2>&1 < /dev/null &
+  nohup bash "$AQUI/suite-fondo.sh" "$REPO" "$NUEVO" "$ANTES" > "$REPO/.evidencia/suite-fondo-$NUEVO.log" 2>&1 < /dev/null &
   echo "d2) suite completa en segundo plano (lentos: ${LENTOS:-ninguno}): .evidencia/suite-fondo-$NUEVO.log"; TESTS="$TESTS fondo=suite"
 fi
 

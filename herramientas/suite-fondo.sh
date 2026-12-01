@@ -4,7 +4,7 @@
 # de main lanza esto con nohup. Corre la suite entera (oficina/pruebas/*.js con correr-lotes.js, en paralelo) en un worktree aparte
 # del commit subido y, si sale en rojo, hace la vuelta atrás que ya existe (sube.sh --deshacer <commit>: git revert, push, reinicio
 # y humo) y deja UNA línea en .evidencia/escalados.log («!! suite en rojo …»), que lee el parte del jefe.
-# Uso: suite-fondo.sh <repo> <commit>      (log: .evidencia/suite-fondo-<commit>.log)
+# Uso: suite-fondo.sh <repo> <commit> [base]      (log: .evidencia/suite-fondo-<commit>.log; base: el main de antes, v793)
 # v790 (meta de Humano: «subida ≤5 min y que no se pare por nada»): dos subidas seguidas dejaron cada una
 # su suite completa a la vez y la siguiente subida se paró por tests de zona en rojo bajo esa carga; peor: una suite en rojo por
 # carga deshace un commit bueno. Ahora: 1) UNA suite a la vez: cerrojo .evidencia/suite-fondo.cerrojo («pid-windows commit inicio»); la
@@ -12,6 +12,7 @@
 # prioridad baja (nice -n 10 = BelowNormal en Windows, y sus hijos: node, bash, navegadores); 3) antes de deshacer, los ficheros en rojo
 # (lista LOTES_FALLAN de correr-lotes.js) se repiten solos, uno a uno, con prioridad normal y aún con el cerrojo; solo si vuelven a
 # fallar se deshace. Lo que pasó, una línea en escalados.log (con «!!» solo si se deshace).
+# v793: y lo que sigue en rojo se corre en la base (paso 4): si ya fallaba allí, no es de esta subida y no se deshace.
 # Variables (pruebas): SUITE_CMD (en vez de correr-lotes; si escribe la lista en rojo en $LOTES_FALLAN, se repite igual), SUITE_DESHACER
 # (en vez de sube.sh --deshacer), OFICINA_ESCALADOS_LOG, SUITE_CERROJO, SUITE_ESPERA_SEG (15), SUITE_NICE (10), SUITE_REPITE_MAX (40).
 set -u
@@ -50,9 +51,33 @@ if [ "$RC" != 0 ] && [ -n "$FALLAN" ]; then
     SIGUEN=$(tr ',\n' '  ' < "$FALLAN_F.2" | xargs echo)
     if [ "$RC2" = 0 ]; then RC=0
       echo "$(date '+%d/%m %H:%M') suite de fondo de $C: $N en rojo con carga ($FALLAN) pasan al repetirlos solos; sin vuelta atrás; log .evidencia/suite-fondo-$C.log" >> "$ESC"
-    else RAZON="repetidos solos, siguen en rojo: ${SIGUEN:-$FALLAN}"; fi
+    else SIGUEN="${SIGUEN:-$FALLAN}"; RAZON="repetidos solos, siguen en rojo: $SIGUEN"; fi
   else RAZON="$N ficheros en rojo, más de ${SUITE_REPITE_MAX:-40}: sin repetir"; fi
 elif [ "$RC" != 0 ]; then RAZON="sin lista de ficheros en rojo"; fi
+# 4) v793: dos subidas se deshicieron por ficheros que ya fallaban en el commit de antes. Lo que sigue en rojo se corre también en la base (3.er argumento, el main de antes
+# del ff que pasa sube.sh; sin él, el padre de <commit>), en otro worktree y uno a uno: solo se deshace si alguno pasa allí o no
+# existía (test nuevo). Si todos fallaban ya en la base: una línea en escalados.log, sin «!!» y sin vuelta atrás.
+if [ "$RC" != 0 ] && [ -n "${SIGUEN:-}" ] && [ "${RC2:-0}" != 0 ]; then
+  BASE="${3:-$(git -C "$REPO" rev-parse --short "$C^" 2>/dev/null)}"; WTB="$D/base"; YA=""; NUEVOS=""; EN_BASE=""
+  if [ -z "$BASE" ]; then :   # primer commit del repo: sin base con la que comparar, se deshace como antes
+  elif ! git -C "$REPO" worktree add -q --detach "$WTB" "$BASE" 2>/dev/null; then RAZON="$RAZON; sin worktree de la base $BASE"
+  else
+    for f in $SIGUEN; do if [ -f "$WTB/oficina/pruebas/$f" ]; then EN_BASE="$EN_BASE $f"; else NUEVOS="$NUEVOS $f"; fi; done
+    if [ -n "$EN_BASE" ]; then
+      echo "suite-fondo: se corren en la base $BASE (el commit de antes), uno a uno:$EN_BASE"; : > "$FALLAN_F.b"
+      (cd "$WTB" && OFICINA_PRUEBAS_FICHEROS="$(echo $EN_BASE | tr ' ' ',')" LOTES_N=1 LOTES_REINTENTOS=0 LOTES_TOPE_SEG="${SUITE_TOPE_SEG:-400}" \
+        LOTES_FALLAN="$FALLAN_F.b" node "$AQUI/correr-lotes.js"); RCB=$?
+      BF=" $(tr ',\n' '  ' < "$FALLAN_F.b" | xargs echo) "; [ "$RCB" = 0 ] && BF=""   # base en verde (o sin lista): todos pasan allí
+      for f in $EN_BASE; do case "$BF" in *" $f "*) YA="$YA $f";; *) NUEVOS="$NUEVOS $f";; esac; done
+    fi
+    git -C "$REPO" worktree remove --force "$WTB" 2>/dev/null
+    YA=$(echo $YA); NUEVOS=$(echo $NUEVOS)
+    if [ -z "$NUEVOS" ]; then RC=0; NY=$(echo $YA | wc -w); [ "$NY" = 1 ] && FX="fichero" || FX="ficheros"
+      echo "suite-fondo: los $NY en rojo ya fallaban en $BASE: no son de esta subida, sin vuelta atrás"
+      echo "$(date '+%d/%m %H:%M') suite: $NY $FX ya en rojo antes de $C (no es de esta subida): ${YA// /, }" >> "$ESC"
+    else RAZON="$RAZON; de esta subida, pasan en $BASE o son nuevos: $NUEVOS${YA:+; ya en rojo en $BASE: $YA}"; fi
+  fi
+fi
 git -C "$REPO" worktree remove --force "$WT" 2>/dev/null; rm -rf "$D"
 echo "suite-fondo: $C fin rc=$RC en $(( $(date +%s) - T0 )) s"
 [ "$RC" = 0 ] && exit 0
