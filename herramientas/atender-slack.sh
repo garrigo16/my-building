@@ -3,7 +3,7 @@ set -uo pipefail
 _cfg="$(dirname "${BASH_SOURCE[0]}")/config.sh"; [ -f "$_cfg" ] && . "$_cfg"   # identidad: config.local.json (ver config.js)
 J=${1:?json}
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO=${CANAL_REPO:-"$HOME/Documents/Oca Global Repository/oca-salesforce"}
+REPO=${CANAL_REPO:-"$HOME/Documents/TuEmpresa/tu-repo"}
 mkdir -p "$HOME/.canal-logs"
 leer() { J="$J" K="$1" node -e 'const j=JSON.parse(require("fs").readFileSync(process.env.J,"utf8"));process.stdout.write(String(j[process.env.K]||""))'; }
 CH=$(leer channel); TS=$(leer ts); HILO=$(leer thread_ts); QUIEN=$(leer quien); QUIEN=${QUIEN:-Humano}
@@ -297,7 +297,7 @@ $( [ -n "$RELACIONADOS" ] && printf '2b. %s' "$RELACIONADOS" )
 $( [ -n "$CTX_HILO" ] && printf '2c. %s' "$CTX_HILO" )
 $( [ -n "$FICHA" ] && printf '2d. %s' "$FICHA" )
 3. Si el mensaje no es para ti (charla, va para otra IA, o ya lo está resolviendo otra), escribe exactamente NADA en el fichero de respuesta y no envíes nada.
-4. Tienes Bash (Git Bash) y PowerShell. Los orgs se tocan con sf SOLO desde PowerShell (en Git Bash no funciona); alias: QA, UAT, PRODOCA (PROD).${SANDBOX_TXT} Las lecturas (sf data query, retrieve a una carpeta temporal, sf org list metadata) son libres. Las escrituras en un org (deploy, DML, apex anónimo, asignar permisos) están BLOQUEADAS en este turno: prepara el comando exacto, explica en una línea qué cambia y pide a Humano que conteste en el hilo empezando por «ok». Con ese ok, el siguiente turno se abre con las escrituras habilitadas y ejecutas exactamente lo propuesto, nada más. Nunca cambios en PROD en viernes. La MISMA lectura en varios orgs: `node "$AQUI/sf-varios.js" [--orgs QA,UAT,PRODOCA] data query -q "..."` (sin -o; va en paralelo y saca un bloque por org), no un foreach.
+4. Tienes Bash (Git Bash) y PowerShell. Los orgs se tocan con sf SOLO desde PowerShell (en Git Bash no funciona); alias: QA, UAT, ${SF_ORG_PROD:-PRODORG} (PROD).${SANDBOX_TXT} Las lecturas (sf data query, retrieve a una carpeta temporal, sf org list metadata) son libres. Las escrituras en un org (deploy, DML, apex anónimo, asignar permisos) están BLOQUEADAS en este turno: prepara el comando exacto, explica en una línea qué cambia y pide a Humano que conteste en el hilo empezando por «ok». Con ese ok, el siguiente turno se abre con las escrituras habilitadas y ejecutas exactamente lo propuesto, nada más. Nunca cambios en PROD en viernes. La MISMA lectura en varios orgs: `node "$AQUI/sf-varios.js" [--orgs QA,UAT,${SF_ORG_PROD:-PRODORG}] data query -q "..."` (sin -o; va en paralelo y saca un bloque por org), no un foreach.
 5. $REGLA_CANAL$REGLA_IA
 6. Prohibido sin un OK literal de HUMANO (no vale el de Coo ni el de Cursor): escribir en orgs, desplegar, crear, aprobar o mergear PRs, push a ramas que no sean del canal, y secretos.
 4d. $INSTR_PR$( [ "$OK_PR" = 1 ] && printf ' En este mensaje Humano da su OK para ABRIR la PR que pide (solo abrirla).' )
@@ -351,7 +351,7 @@ if [ "$ESCRITURA" = 1 ]; then
       NO_ESCRIBIR+=( "PowerShell(*$V* $SANDBOX_DEV*)" "PowerShell(*$V*=$SANDBOX_DEV*)" "PowerShell(*$V*\"$SANDBOX_DEV*)" "PowerShell(*$V*'$SANDBOX_DEV*)" )
     done
   fi
-  case "$OK_ALCANCE" in PROD) export SF_TARGET_ORG=PRODOCA ;; QA) export SF_TARGET_ORG=QA ;; UAT) export SF_TARGET_ORG=UAT ;; *) export SF_TARGET_ORG=SIN-ORG-INDICA-TARGET-ORG ;; esac
+  case "$OK_ALCANCE" in PROD) export SF_TARGET_ORG="${SF_ORG_PROD:-PRODORG}" ;; QA) export SF_TARGET_ORG=QA ;; UAT) export SF_TARGET_ORG=UAT ;; *) export SF_TARGET_ORG=SIN-ORG-INDICA-TARGET-ORG ;; esac
   [ -n "$SANDBOX_DEV" ] && [ "$OK_ALCANCE" = "$SANDBOX_DEV" ] && export SF_TARGET_ORG="$SANDBOX_DEV"
   printf '\nAlcance de este OK: %s. Las escrituras en cualquier otro org siguen bloqueadas%s. Si lo aprobado necesita otro entorno, dilo en el hilo y no lo intentes.\n' \
     "$OK_ALCANCE" "" >> "$PROMPTF"
@@ -364,7 +364,7 @@ prepara_guarda() { [ -n "$SF_GUARDA" ] && node "$AQUI/guardia-sf.js" --preparar 
 if prepara_guarda "$([ "$MIRADA" = 1 ] && echo 0 || echo "$ESCRITURA")"; then
   export PATH="$SF_GUARDA:$PATH"
   [ "$ESCRITURA" = 1 ] && printf '
-Escrituras con sf: siempre con --target-org <alias> separado (PRODOCA, QA o UAT${SANDBOX_DEV:+ o $SANDBOX_DEV}, solo el de este OK). Cualquier otra forma, el usuario o sfdx se bloquea; si te bloquea, no busques otro camino: dilo en el hilo.
+Escrituras con sf: siempre con --target-org <alias> separado (${SF_ORG_PROD:-PRODORG}, QA o UAT${SANDBOX_DEV:+ o $SANDBOX_DEV}, solo el de este OK). Cualquier otra forma, el usuario o sfdx se bloquea; si te bloquea, no busques otro camino: dilo en el hilo.
 ' >> "$PROMPTF"
 else
   NO_ESCRIBIR+=( "PowerShell(sf *)" "PowerShell(*sf *)" "PowerShell(*sf.cmd*)" )
@@ -494,7 +494,7 @@ if [ -n "$REGLA_UNA" ] && [ -s "$RESPF" ] && [ "$(tr -d '[:space:]' < "$RESPF")"
     RESPF="$RESPF" CH="$CH" HILO="$HILO" OUT="$PUBD" node -e '
       const fs=require("fs"), e=process.env, t=fs.readFileSync(e.RESPF,"utf8").replace(/\r/g,"").trim();
       const hoy=new Date().toLocaleDateString("es-ES",{day:"numeric",month:"numeric",timeZone:"Europe/Madrid"}).split("/").map((x)=>x.padStart(2,"0")).join("/"), id="Claude-una-"+Date.now().toString(36);
-      const url="https://ocaglobal-grupo.slack.com/archives/"+e.CH+"/p"+e.HILO.replace(".","");
+      const url=(e.SLACK_WS_URL||"https://tuempresa.slack.com")+"/archives/"+e.CH+"/p"+e.HILO.replace(".","");
       const linea=(s)=>s.replace(/[|<>]/g," ").replace(/\s+/g," ").trim().slice(0,90);
       fs.writeFileSync(e.OUT+"/bloque.md",[`<!-- para: Coo | cc: JJ | responde-a: Slack (hilo ${e.HILO}) | id: ${id} | accion: informa | estado: hecho -->`,
         `### Claude · ${hoy} · HORA · [SLACK→CANAL] Parte de Claude para la respuesta única de Coo`,`Hilo de Slack: ${url}`,``,t,``,`— Claude (lo publica la oficina: Claude lo dejó en su fichero de respuesta) ·`,``].join("\n"));

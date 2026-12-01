@@ -72,7 +72,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     igual([seco.esc, seco.args.includes("PowerShell(sf project deploy*)")], [false, true], "ok a secas: sin escritura");
     casa(seco.slack, /sin permiso de escritura porque el OK no dice en qué entorno/, "ok a secas: lo dice en el hilo");
     const prod = lanza(m, { text: "ok en PROD" }, "hecho");
-    igual([prod.esc, prod.args.includes("PowerShell(*sf project deploy* PROD*)"), prod.org], [true, false, "PROD".replace("PROD", "PRODOCA")], "PROD nombrado");
+    igual([prod.esc, prod.args.includes("PowerShell(*sf project deploy* PROD*)"), prod.org], [true, false, "PROD".replace("PROD", "PRODORG")], "PROD nombrado");
   }));
 
   await prueba("v589c: un «ok» sin entorno solo vale si responde a una pregunta de una IA con UN entorno no productivo", () => conMontaje(async (m) => {
@@ -91,7 +91,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     const sinHilo = lanza(m, { text: "ok" }); igual(sinHilo.esc, false, "sin token ni hilo");
     igual(con([ia("¿OK en QA?")], { text: "ok en UAT" }).org, "UAT", "manda el entorno que escribe Humano");
     igual(con([ia("¿OK en QA?")], { text: "ok en QA y UAT" }).esc, false, "su OK con dos entornos");
-    igual(con([ia("¿OK en QA?")], { text: "ok en PROD" }).org, "PRODOCA", "PROD escrito por él");
+    igual(con([ia("¿OK en QA?")], { text: "ok en PROD" }).org, "PRODORG", "PROD escrito por él");
   }));
 
   await prueba("v589c: el botón de la oficina abre su entorno, pero nunca PROD ni un OK sin entorno", () => conMontaje(async (m) => {
@@ -100,7 +100,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     const a = of("@Claude ok, opción A: desplegar en QA"); igual([a.esc, a.org], [true, "QA"], "botón con QA");
     igual(of("@Claude ok, opción A: desplegar en PROD").esc, false, "botón con PROD");
     igual(of("@Claude ok, opción A: desplegarlo").esc, false, "botón sin entorno");
-    const e = of("@Claude ok en PROD"); igual([e.esc, e.org], [true, "PRODOCA"], "PROD escrito a mano en la oficina");
+    const e = of("@Claude ok en PROD"); igual([e.esc, e.org], [true, "PRODORG"], "PROD escrito a mano en la oficina");
   }));
 
   await prueba("v589: el reenvío de Coo hereda solo un OK real, suyo, del hilo y del mismo alcance", () => {

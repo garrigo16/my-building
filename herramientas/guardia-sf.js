@@ -13,7 +13,7 @@ const LECTURAS = new Set(["org list", "org list metadata", "org list metadata-ty
 const ESCRITURAS = new Set(["project deploy start", "project deploy validate", "project deploy quick", "project deploy resume", "project deploy cancel",
   "data create record", "data update record", "data delete record", "data upsert bulk", "data delete bulk", "data update bulk",
   "data import tree", "data import bulk", "apex run", "apex run test", "org assign permset", "org assign permsetlicense", "package install"]);
-const ALIAS = { PROD: "PRODOCA", QA: "QA", UAT: "UAT" };
+const ALIAS = { PROD: (() => { try { return require("./config.js").orgProd(); } catch (e) { return process.env.SF_ORG_PROD || "PRODORG"; } })(), QA: "QA", UAT: "UAT" };   // PROD: salesforce.orgProd de config.local.json
 
 function decidir(args, permitidos) {
   const no = (motivo) => ({ ok: false, motivo });

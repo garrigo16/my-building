@@ -4051,6 +4051,7 @@ async function refrescar() {
       cursorPersonalAgotada: cursorPersonalAgotada(undefined, true),   // v768: sin clave personal o herramientas/cursor-personal-apagado
       cursorCuenta: cursorTeamAgotada(true) ? (cursorPersonalAgotada(undefined, true) ? "ninguna" : "personal") : "team",   // v580/v768: con qué cuenta va Cursor ahora
       cursorTexto: cursorTeamAgotada(true) ? (cursorPersonalAgotada(undefined, true) ? "Cursor no disponible: Team y personal agotadas (lo hace Claude)" : "Team agotada: Cursor con la cuenta personal") : "Cursor con la cuenta Team",
+      orgProd: CONF.salesforce.orgProd,   // alias del org de producción (config.local.json) para segProd() de index.html
       coordinador: COORDV.nombre(),   // v707: nombre visible del coordinador para index.html («Coo» por defecto)
       grokApagado: grokApagado(true),   // v580 (v640: sin bloquear): true = herramientas/grok-apagado puesto: lo de Coo y Grok lo hace Claude
       coordinadores: coordinadores(),
@@ -4894,7 +4895,7 @@ let orgsAqui = new Set();
 async function leeOrgs() { try { const j = JSON.parse(await fs.promises.readFile(path.join(HOME, ".sfdx", "alias.json"), "utf8")); orgsAqui = new Set(Object.keys(j.orgs || j).map((x) => String(x).toLowerCase())); } catch (e) {} }
 alAbrir(() => { leeOrgs(); setInterval(leeOrgs, 10 * MIN); });
 const ORGS_NOMBRE = [[/\buat[-\s]?prod\b|\buat\s?full\b/i, "UAT-PROD", ["uat-prod", "uatprod", "uatfull"]], [/\buat\b/i, "UAT", ["uat"]],
-  [/\bqa\b/i, "QA", ["qa", "ocaqa"]], [/\bprod(?:oca)?\b|\bproducci[oó]n\b/i, "PROD", ["prodoca", "ocaprod", "prod"]], [/\bsgag\b/i, "SGAG", ["sgag"]]];
+  [/\bqa\b/i, "QA", ["qa"]], [new RegExp(`\\bprod\\b|\\b${require(path.join(__dirname, "..", "herramientas", "config.js")).reTexto(CONF.salesforce.orgProd)}\\b|\\bproducci[oó]n\\b`, "i"), "PROD", [String(CONF.salesforce.orgProd).toLowerCase(), "prod"]], [/\bsgag\b/i, "SGAG", ["sgag"]]];
 const TAREA_A_MANO = /\b(?:abr(?:e|ir|as)|lanza(?:r|s)?|ejecuta(?:r|s)?|arranca(?:r|s)?|corre(?:r)?|inicia(?:r)?|entra(?:r)?(?:\s+en)?|log(?:u[eé]a(?:r|te)?|in))\b[^.?¿]{0,50}\b(?:sesi[oó]n|terminal|PowerShell|consola|CLI|cmd|navegador|Anypoint)\b|\bsf\s+org\s+login\b|\biniciar?\s+sesi[oó]n\b/i;
 const FALTA_ORG = /\b(?:no\s+tiene|sin|necesita(?:s)?|hace\s+falta|requiere)\b[^.]{0,30}\bacceso\s+(?:al?\s+|a\s+la\s+)?(?:org|sandbox|humano\s?dev|QA|UAT|PROD)\b/i;
 function tareaManual(pregunta, fuente, titulo, hace, url, aqui0) {
@@ -4927,7 +4928,7 @@ function tareaManual(pregunta, fuente, titulo, hace, url, aqui0) {
 // activar o desactivar usuarios, permisos, perfiles, permission sets, tokens, rangos de IP, sesiones, MFA…) en PROD sale como botón:
 // la tarjeta deja la pregunta y el aviso, sin OK ni opciones que respondan solas (pideOk.manual.tipo «seguridad», opciones []); solo
 // «No». La página tiene la MISMA regla como segunda barrera (SEG_PROD en public/index.html; pruebas/prod-seguridad.js las compara).
-const SEG_PROD_ENTORNO = /(^|[^\p{L}\d])(prod|prodoca|producci[oó]n)(?![\p{L}\d])/iu;
+const SEG_PROD_ENTORNO = require(path.join(__dirname, "..", "herramientas", "config.js")).prodEntornoRe(CONF.salesforce.orgProd);
 const SEG_PROD_ACCION = /(des)?congel|unfreeze|freeze|desbloque|bloque[ao]r|contrase[nñ]a|password|reset|restablec|(des)?activ\p{L}*\s+(?:a\s+|al\s+|el\s+|la\s+|los\s+|las\s+)?(?:usuari|cuenta)|usuari\p{L}*\s+(?:in)?activ|permis|perfil|permission\s*sets?|profile|(^|[^\p{L}])tokens?(?!\p{L})|revoc|regener|rangos?\s+de\s+ip|ip\s+ranges?|login\s+ip|sesi[oó]n|sesiones|session|(^|[^\p{L}])(?:mfa|2fa|sso|saml)(?!\p{L})|doble\s+factor|autenticaci[oó]n|certificad|credencial/iu;
 const AVISO_SEG_PROD = "Acción de seguridad en PROD: escríbelo tú en el hilo con una frase explícita (qué, a quién y en PROD). Desde aquí no hay botón de sí.";
 function seguridadProd(t) { const s = String(t || ""); return SEG_PROD_ENTORNO.test(s) && SEG_PROD_ACCION.test(s); }

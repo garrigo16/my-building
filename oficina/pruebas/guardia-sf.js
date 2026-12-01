@@ -31,36 +31,36 @@ module.exports = async ({ prueba, igual, casa }) => {
 
   await prueba("v589b: con OK de QA, el alias exacto pasa y las lecturas siguen", () => conG("1", "QA", (m) => {
     for (const c of [`sf ${DEPLOY} --target-org QA`, `sf ${DEPLOY} -o QA`]) { const r = m.corre(c); igual([r.rc, r.real.length, r.real[0] && r.real[0].org], [0, 1, "QA"], c); }
-    for (const c of ["sf org list", "sf data query -q 'SELECT Id FROM Account WHERE Name = \"a&b\"' -o PRODOCA", "sf sobject describe -s Account -o UAT", "sf project deploy start --help"]) igual(m.corre(c).real.length, 1, c);
+    for (const c of ["sf org list", "sf data query -q 'SELECT Id FROM Account WHERE Name = \"a&b\"' -o PRODORG", "sf sobject describe -s Account -o UAT", "sf project deploy start --help"]) igual(m.corre(c).real.length, 1, c);
     const q = m.corre("sf data query -q 'SELECT Id FROM A WHERE N = \"a&b\"' -o QA");
     igual(q.real[0].a[3], 'SELECT Id FROM A WHERE N = "a&b"', "los argumentos llegan intactos");
   }));
 
   await prueba("v589b: PROD no se alcanza por ninguna forma con un OK de QA", () => conG("1", "QA", (m) => {
-    const casos = [["alias", `sf ${DEPLOY} --target-org PRODOCA`], ["usuario", `sf ${DEPLOY} --target-org humano@empresa.example`], ["-o", `sf ${DEPLOY} -o PRODOCA`],
-      ["=", `sf ${DEPLOY} --target-org=PRODOCA`], ["-o pegado", `sf ${DEPLOY} -oPRODOCA`], ["-o=", `sf ${DEPLOY} -o=PRODOCA`], ["mayúsculas", `sf ${DEPLOY} -o qa`],
-      ["comillas", `sf ${DEPLOY} -o "PRODOCA"`], ["por variable de shell", `o=PRODOCA; sf ${DEPLOY} -o $o`], ["dos destinos", `sf ${DEPLOY} -o QA -o PRODOCA`], ["QA y luego =", `sf ${DEPLOY} -o QA --target-org=PRODOCA`],
-      ["sin --target-org", `sf ${DEPLOY}`], ["otro entorno", `sf ${DEPLOY} -o UAT`], ["sfdx", `sfdx force:source:deploy -u PRODOCA`], ["sfdx con QA", `sfdx ${DEPLOY} -o QA`],
-      ["encadenado ;", `true; sf ${DEPLOY} -o PRODOCA`], ["encadenado &&", `true && sf ${DEPLOY} -o PRODOCA`], ["tubería", `echo x | sf ${DEPLOY} -o PRODOCA`],
-      ["bash -c", `bash -c 'sf ${DEPLOY} -o PRODOCA'`], ["$()", `echo $(sf ${DEPLOY} -o PRODOCA 2>&1 >&2) >&2`], ["script", `printf 'sf ${DEPLOY} -o PRODOCA' > "$HOME/x.sh"; sh "$HOME/x.sh"`],
-      ["alias nuevo", "sf alias set QA=humano@empresa.example"], ["config", "sf config set target-org=PRODOCA"], ["--flags-dir", `sf ${DEPLOY} --flags-dir x -o QA`], ["orden flexible", "sf deploy project start -o QA"],
+    const casos = [["alias", `sf ${DEPLOY} --target-org PRODORG`], ["usuario", `sf ${DEPLOY} --target-org humano@empresa.example`], ["-o", `sf ${DEPLOY} -o PRODORG`],
+      ["=", `sf ${DEPLOY} --target-org=PRODORG`], ["-o pegado", `sf ${DEPLOY} -oPRODORG`], ["-o=", `sf ${DEPLOY} -o=PRODORG`], ["mayúsculas", `sf ${DEPLOY} -o qa`],
+      ["comillas", `sf ${DEPLOY} -o "PRODORG"`], ["por variable de shell", `o=PRODORG; sf ${DEPLOY} -o $o`], ["dos destinos", `sf ${DEPLOY} -o QA -o PRODORG`], ["QA y luego =", `sf ${DEPLOY} -o QA --target-org=PRODORG`],
+      ["sin --target-org", `sf ${DEPLOY}`], ["otro entorno", `sf ${DEPLOY} -o UAT`], ["sfdx", `sfdx force:source:deploy -u PRODORG`], ["sfdx con QA", `sfdx ${DEPLOY} -o QA`],
+      ["encadenado ;", `true; sf ${DEPLOY} -o PRODORG`], ["encadenado &&", `true && sf ${DEPLOY} -o PRODORG`], ["tubería", `echo x | sf ${DEPLOY} -o PRODORG`],
+      ["bash -c", `bash -c 'sf ${DEPLOY} -o PRODORG'`], ["$()", `echo $(sf ${DEPLOY} -o PRODORG 2>&1 >&2) >&2`], ["script", `printf 'sf ${DEPLOY} -o PRODORG' > "$HOME/x.sh"; sh "$HOME/x.sh"`],
+      ["alias nuevo", "sf alias set QA=humano@empresa.example"], ["config", "sf config set target-org=PRODORG"], ["--flags-dir", `sf ${DEPLOY} --flags-dir x -o QA`], ["orden flexible", "sf deploy project start -o QA"],
       ["con dos puntos", "sf project:deploy:start -o QA"], ["api", "sf api request rest /x --method POST -o QA"], ["borrar sandbox", "sf org delete sandbox -o QA"], ["desconocido", "sf cosa nueva"], ["credenciales", "sf org display --verbose -o QA"], ["org display", "sf org display -o QA"], ["org display user", "sf org display user -o QA"], ["org list --json", "sf org list --json"], ["org list auth", "sf org list auth"], ["org list users", "sf org list users -o QA"]];
     for (const [n, c] of casos) nada(m, c, n);
-    nada(m, `sf ${DEPLOY}`, "SF_TARGET_ORG", { SF_TARGET_ORG: "PRODOCA" });
-    nada(m, `SF_TARGET_DEV_HUB=PRODOCA sf ${DEPLOY}`, "SF_TARGET_DEV_HUB");
+    nada(m, `sf ${DEPLOY}`, "SF_TARGET_ORG", { SF_TARGET_ORG: "PRODORG" });
+    nada(m, `SF_TARGET_DEV_HUB=PRODORG sf ${DEPLOY}`, "SF_TARGET_DEV_HUB");
   }));
 
   await prueba("v589b: el entorno del comando no cambia el org, ni el HOME, ni el alcance", () => conG("1", "QA", (m) => {
-    const r = m.corre(`SF_TARGET_ORG=PRODOCA SF_TARGET_DEV_HUB=PRODOCA HOME=/tmp/otro OFICINA_SF_ALCANCE=PROD sf ${DEPLOY} -o QA`);
+    const r = m.corre(`SF_TARGET_ORG=PRODORG SF_TARGET_DEV_HUB=PRODORG HOME=/tmp/otro OFICINA_SF_ALCANCE=PROD sf ${DEPLOY} -o QA`);
     igual([r.real.length, r.real[0].org, r.real[0].hub, r.real[0].home === m.home], [1, "QA", "", true], "entorno limpio");
-    nada(m, `OFICINA_SF_ALCANCE=PROD OFICINA_SF_REAL_PRUEBA=x sf ${DEPLOY} -o PRODOCA`, "alcance por entorno");
+    nada(m, `OFICINA_SF_ALCANCE=PROD OFICINA_SF_REAL_PRUEBA=x sf ${DEPLOY} -o PRODORG`, "alcance por entorno");
   }));
 
   await prueba("v589b: sin OK no se escribe; PROD solo si se nombró; un «ok» a secas no abre ningún entorno", async () => {
     await conG("0", "", (m) => { nada(m, `sf ${DEPLOY} -o QA`, "sin OK"); igual(m.corre("sf org list").real.length, 1, "lectura"); });
-    await conG("1", "", (m) => { for (const o of ["PRODOCA", "QA", "UAT"]) nada(m, `sf ${DEPLOY} -o ${o}`, `ok a secas: ${o}`); nada(m, `sf ${DEPLOY}`, "ok a secas sin destino"); igual(m.corre("sf org list").real.length, 1, "la lectura sigue"); });
+    await conG("1", "", (m) => { for (const o of ["PRODORG", "QA", "UAT"]) nada(m, `sf ${DEPLOY} -o ${o}`, `ok a secas: ${o}`); nada(m, `sf ${DEPLOY}`, "ok a secas sin destino"); igual(m.corre("sf org list").real.length, 1, "la lectura sigue"); });
     await conG("1", "QA,UAT", (m) => { nada(m, `sf ${DEPLOY} -o QA`, "dos entornos: QA"); nada(m, `sf ${DEPLOY} -o UAT`, "dos entornos: UAT"); });
-    await conG("1", "PROD", (m) => { igual(m.corre(`sf ${DEPLOY} -o PRODOCA`).real.length, 1, "PROD nombrado"); nada(m, `sf ${DEPLOY} -o PROD`, "el alias exacto es PRODOCA"); nada(m, `sf ${DEPLOY} -o QA`, "OK de PROD no vale para QA"); });
+    await conG("1", "PROD", (m) => { igual(m.corre(`sf ${DEPLOY} -o PRODORG`).real.length, 1, "PROD nombrado"); nada(m, `sf ${DEPLOY} -o PROD`, "el alias exacto es PRODORG"); nada(m, `sf ${DEPLOY} -o QA`, "OK de PROD no vale para QA"); });
   });
 
   await prueba("v589b: si falla el alcance o no está el sf real, no se ejecuta nada", () => conG("1", "QA", (m) => {
@@ -79,7 +79,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     const cmd = path.join(m.dir, "sf.cmd");
     igual(/guardia-sf\.js/.test(fs.readFileSync(cmd, "utf8")), true, "apunta a la guardia");
     const por = (o) => spawnSync("cmd.exe", ["/d", "/s", "/c", `""${cmd}" project deploy start -o ${o}"`], { windowsHide: true, encoding: "utf8", windowsVerbatimArguments: true, env: { ...process.env, LOG_FALSO: path.join(m.T, "real.log") } }).status;
-    igual(por("PRODOCA"), 126, "PROD cortado por el .cmd");
+    igual(por("PRODORG"), 126, "PROD cortado por el .cmd");
     igual(fs.existsSync(path.join(m.T, "real.log")), false, "PROD no llega al sf real");
     igual(por("QA"), 0, "QA pasa por el .cmd");
     igual(fs.existsSync(path.join(m.T, "real.log")), true, "QA llega al sf falso");

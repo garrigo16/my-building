@@ -17,20 +17,23 @@ const fs = require("fs"), path = require("path"), os = require("os");
 const EJEMPLO = {
   persona: { nombre: "Humano", slackId: "UHUMANO0001" },
   slack: {
-    espacio: "https://ocaglobal-grupo.slack.com", canalId: "CCANAL00001", canalNombre: "canal-humano",
+    espacio: "https://tuempresa.slack.com", canalId: "CCANAL00001", canalNombre: "canal-humano",
     ias: { claude: "UCLAUDE0001", coo: "UCOO0000001", cursor: "UCURSOR0001" },
+    cooCompartido: "",   // ID de miembro del bot Coo compartido del equipo, si lo hay (vacío: no hay)
   },
+  // alias del org de producción en tu `sf` (sf org login … --alias <este>); QA y UAT van por su nombre
+  salesforce: { orgProd: "PRODORG" },
   canalGit: {
-    repoLocal: "~/Documents/Oca Global Repository/oca-salesforce",
-    repoUrl: "https://bitbucket.org/oca-global/oca-salesforce",
-    bitbucket: "oca-global/oca-salesforce",
+    repoLocal: "~/Documents/TuEmpresa/tu-repo",
+    repoUrl: "https://bitbucket.org/tuempresa/tu-repo",
+    bitbucket: "tuempresa/tu-repo",
     // el primero es el canal principal (el tuyo); el segundo, si lo hay, un canal compartido de proyecto
     canales: [
       { nombre: "principal", rama: "canal/humano/claude-cursor", fichero: "CANAL_CLAUDE_CURSOR.md" },
       { nombre: "proyecto", rama: "canal/proyecto/compartido", fichero: "CANAL_PROYECTO.md" },
     ],
   },
-  jira: { sitio: "https://ocaglobal.atlassian.net" },
+  jira: { sitio: "https://tuempresa.atlassian.net" },
   codex: { activo: false, modelo: "" },   // Codex como IA del canal git (herramientas/lanzar-codex.sh)
 };
 
@@ -79,6 +82,7 @@ function paraBash(c) {
     CANAL_RAMA: p.rama, CANAL_FICHERO: p.fichero, CANAL2_NOMBRE: s.nombre, CANAL2_RAMA: s.rama || "-", CANAL2_FICHERO: s.fichero,
     CODEX_ACTIVO: c.codex.activo ? "1" : "", CODEX_MODELO: c.codex.modelo,
     CANAL_REPO: c.canalGit.repoLocalPuesto ? c.canalGit.repoLocal : "", CANAL_REPO_URL: c.canalGit.repoUrl, BB_REPO: c.canalGit.bitbucket, JIRA_SITE: c.jira.sitio,
+    SF_ORG_PROD: c.salesforce.orgProd,
   };
   // los IDs de Slack, solo si alguien los ha puesto (los de ejemplo no se exportan: los scripts miran si faltan)
   const ids = { SLACK_HUMANO_ID: [c.persona.slackId, EJEMPLO.persona.slackId], SLACK_CANAL_ID: [c.slack.canalId, EJEMPLO.slack.canalId],
@@ -110,7 +114,12 @@ function vault(c, o = {}) {
   return path.resolve(casa(crudo.trim()).replace(/^\/([a-zA-Z])(?=\/|$)/, "$1:"));
 }
 
-module.exports = { config, paraBash, vault, EJEMPLO };
+// alias del org de producción (salesforce.orgProd; sin config, el de ejemplo) y su regex de texto: «prod», «producción» o el alias
+function orgProd(o) { let v = ""; try { v = config(o).salesforce.orgProd; } catch (e) {} return String(v || EJEMPLO.salesforce.orgProd).trim(); }
+const reTexto = (x) => String(x).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const prodEntornoRe = (alias = orgProd()) => new RegExp(`(^|[^\\p{L}\\d])(prod|${reTexto(alias)}|producci[oó]n)(?![\\p{L}\\d])`, "iu");
+
+module.exports = { config, paraBash, vault, EJEMPLO, orgProd, prodEntornoRe, reTexto };
 
 if (require.main === module) {
   const c = config();
@@ -124,6 +133,9 @@ if (require.main === module) {
     if (c.persona.slackId === EJEMPLO.persona.slackId) falta.push("persona.slackId (tu ID de Slack)");
     if (c.slack.canalId === EJEMPLO.slack.canalId) falta.push("slack.canalId (el ID de tu canal)");
     for (const k of ["claude", "coo", "cursor"]) if (c.slack.ias[k] === EJEMPLO.slack.ias[k]) falta.push(`slack.ias.${k} (ID de Slack de ese bot; déjalo si no usas esa IA)`);
+    if (c.salesforce.orgProd === EJEMPLO.salesforce.orgProd) falta.push("salesforce.orgProd (tu alias del org de producción en sf)");
+    if (c.slack.espacio === EJEMPLO.slack.espacio) falta.push("slack.espacio (la URL de tu Slack)");
+    if (c.jira.sitio === EJEMPLO.jira.sitio) falta.push("jira.sitio (la URL de tu Atlassian)");
     if ((c.canalGit.canales[0] || {}).rama === EJEMPLO.canalGit.canales[0].rama) falta.push("canalGit.canales[0].rama (tu rama canal/<usuario>/…)");
     if (falta.length) console.log("\nSiguen con el valor de ejemplo:\n - " + falta.join("\n - "));
   }

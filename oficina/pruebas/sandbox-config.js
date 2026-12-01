@@ -1,6 +1,6 @@
 // sandbox-config.js - v750: la sandbox de desarrollo propia va en config.local.json ("sandbox": "<ALIAS>"),
 // no en el código. Sin clave, todo como antes; con ella, regla-ok.js, guardia-sf.js y atender-slack.sh la usan con las reglas de QA/UAT;
-// nunca producción (PRODOCA, prod…, QA, UAT se rechazan). Con un sf FALSO y config temporal; el sf real no se ejecuta nunca.
+// nunca producción (PRODORG, prod…, QA, UAT se rechazan). Con un sf FALSO y config temporal; el sf real no se ejecuta nunca.
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os"), { spawnSync } = require("child_process");
 const HERR = path.join(__dirname, "..", "..", "herramientas");
@@ -49,10 +49,10 @@ module.exports = async ({ prueba, igual, casa }) => {
     await prueba("v750: con «sandbox»: \"DEVPRUEBA\", las tres piezas la usan con las reglas de QA/UAT", () => {
       igual(alcance(CON, "ok, despliega en DEVPRUEBA"), ["DEVPRUEBA"], "regla-ok: el OK nombra la sandbox");
       igual(alcance(CON, "ok en devprueba2"), [], "regla-ok: palabra exacta");
-      const g = guardia(CON, "DEVPRUEBA", [`sf ${DEPLOY} -o DEVPRUEBA`, `sf ${DEPLOY} --target-org DEVPRUEBA`, `sf ${DEPLOY} -o PRODOCA`, `sf ${DEPLOY} -o QA`]);
+      const g = guardia(CON, "DEVPRUEBA", [`sf ${DEPLOY} -o DEVPRUEBA`, `sf ${DEPLOY} --target-org DEVPRUEBA`, `sf ${DEPLOY} -o PRODORG`, `sf ${DEPLOY} -o QA`]);
       igual(g.preparado, true, "guardia: se prepara con alcance DEVPRUEBA");
       igual([g.r[0].llega, g.r[0].org, g.r[1].llega], [1, "DEVPRUEBA", 1], "guardia: -o / --target-org DEVPRUEBA pasan");
-      igual([g.r[2].llega, g.r[2].bloqueado, g.r[3].llega], [0, true, 0], "guardia: PRODOCA y QA bloqueados con OK de DEVPRUEBA");
+      igual([g.r[2].llega, g.r[2].bloqueado, g.r[3].llega], [0, true, 0], "guardia: PRODORG y QA bloqueados con OK de DEVPRUEBA");
       const q = guardia(CON, "QA", [`sf ${DEPLOY} -o DEVPRUEBA`]);
       igual(q.r[0].llega, 0, "guardia: con OK de QA, DEVPRUEBA bloqueada");
       igual(guardia(CON, "DEVPRUEBA,QA", [`sf ${DEPLOY} -o DEVPRUEBA`]).r[0].llega, 0, "guardia: dos entornos, ninguna escritura");
@@ -62,16 +62,16 @@ module.exports = async ({ prueba, igual, casa }) => {
     });
 
     await prueba("v750: producción, QA o UAT como sandbox se rechazan (con aviso)", () => {
-      for (const n of ["PRODOCA", "prod", "MiProdDev", "Produccion", "QA", "uat", "a b", "x;rm"]) {
+      for (const n of ["PRODORG", "prod", "MiProdDev", "Produccion", "QA", "uat", "a b", "x;rm"]) {
         const f = cfg("mala-" + n.replace(/\W/g, "_"), { sandbox: n });
         const r = spawnSync(process.execPath, [path.join(HERR, "sandbox-dev.js"), "--nombre"], { windowsHide: true, env: { ...process.env, EDIFICIO_CONFIG: f }, encoding: "utf8" });
         igual([r.status, r.stdout], [0, ""], `${n}: no vale como sandbox`);
         casa(r.stderr, /rechazada/, `${n}: lo avisa`);
         igual(atender(f).split("|")[0], "", `${n}: atender-slack.sh no la usa`);
       }
-      const P = cfg("prodoca", { sandbox: "PRODOCA" });
-      igual(alcance(P, "ok en PRODOCA"), ["PROD"], "regla-ok: PRODOCA sigue siendo PROD, no una sandbox");
-      igual(guardia(P, "PRODOCA", []).preparado, false, "guardia: PRODOCA no es alcance");
+      const P = cfg("prodorg", { sandbox: "PRODORG" });
+      igual(alcance(P, "ok en PRODORG"), ["PROD"], "regla-ok: PRODORG sigue siendo PROD, no una sandbox");
+      igual(guardia(P, "PRODORG", []).preparado, false, "guardia: PRODORG no es alcance");
       const MP = cfg("miprod", { sandbox: "MiProdDev" });
       igual(guardia(MP, "MiProdDev", []).preparado, false, "guardia: un nombre con prod no es alcance");
     });

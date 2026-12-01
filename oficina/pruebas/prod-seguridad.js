@@ -33,7 +33,7 @@ module.exports = async ({ prueba, igual, casa, distinto, C, T, setAhora }) => {
     const d = a.deTi.find((x) => x.hilo === h.ts); casa(d && d.teToca, /Descongelo/, "y en «Te toca»");
   });
   await prueba("v618 (1): la regla: seguridad en PROD sí; lo mismo en QA, o un despliegue en PROD, no", () => {
-    igual(["¿Descongelo a Ana Inventada en PROD?", "¿Le reseteo la contraseña en producción?", "¿Desactivo al usuario de pruebas en PROD?", "¿Le asigno el permission set en PRODOCA?",
+    igual(["¿Descongelo a Ana Inventada en PROD?", "¿Le reseteo la contraseña en producción?", "¿Desactivo al usuario de pruebas en PROD?", "¿Le asigno el permission set en PRODORG?",
       "¿Revoco los tokens de la integración en PROD?", "¿Amplío el rango de IP en PROD?", "¿Cierro sus sesiones en PROD?", "¿Le quito el MFA en PROD?"].map(S.seguridadProd), [true, true, true, true, true, true, true, true], "seguridad en PROD");
     igual(["¿Descongelo a Ana Inventada en QA?", "¿Despliego el piloto en PROD?", "¿Lo mando a Eva?", "¿Productos nuevos en el catálogo?"].map(S.seguridadProd), [false, false, false, false], "lo demás no");
     const { h } = ver([raiz("09:00:00", "Piloto inventado"), m("09:05:00", "Humano", "@Claude prepara el piloto"), m("09:30:00", "Claude", "Claude: listo. [te toca: ¿OK a desplegar el piloto en QA?]")]);
@@ -55,7 +55,13 @@ module.exports = async ({ prueba, igual, casa, distinto, C, T, setAhora }) => {
   // ---------- 1. página (segunda barrera) ----------
   const HTML = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8"), SRV = fs.readFileSync(path.join(__dirname, "..", "server.js"), "utf8");
   await prueba("v618 (1): la página tiene la MISMA regla que el servidor", () => {
-    for (const n of ["SEG_PROD_ENTORNO", "SEG_PROD_ACCION", "AVISO_SEG_PROD"]) {
+    // el entorno lleva el alias de la org de producción de config.local.json: el servidor lo arma con prodEntornoRe y la página
+    // parte del de ejemplo (PRODORG) y lo cambia con el que trae /api/estado (ponOrgProd)
+    const ent = (HTML.match(/^let SEG_PROD_ENTORNO=(\/.*\/[a-z]*);/m) || [])[1];
+    igual(String(ent || "").toLowerCase(), String(require("../../herramientas/config.js").prodEntornoRe("PRODORG")).toLowerCase(), "SEG_PROD_ENTORNO de la página = prodEntornoRe del servidor con el alias de ejemplo");
+    casa(SRV, /^const SEG_PROD_ENTORNO = require\(.*config\.js"\)\)\.prodEntornoRe\(CONF\.salesforce\.orgProd\);$/m);
+    casa(HTML, /ponOrgProd\(/);
+    for (const n of ["SEG_PROD_ACCION", "AVISO_SEG_PROD"]) {
       const s = (SRV.match(new RegExp(`^const ${n} = (.*);$`, "m")) || [])[1], p = (HTML.match(new RegExp(`^const ${n}=(.*);$`, "m")) || [])[1];
       igual(!!s && s === p, true, `${n} igual en server.js y en index.html`);
     }

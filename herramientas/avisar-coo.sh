@@ -52,7 +52,7 @@ fi
 FICHA_L=$(SLACK_HUMANO_ID="${SLACK_HUMANO_ID:-}" node "$AQUI/contexto-hilo.js" "$CH" "$HILO" 2>/dev/null | node "$AQUI/ficha-proyecto.js" --linea 2>/dev/null) || FICHA_L=""
 CH="$CH" HILO="$HILO" TS="$TS" QUIEN="$QUIEN" VARIAS="$VARIAS" ADJ="$ADJ" VARIAS_IAS="$VARIAS_IAS" HORA_CONJUNTA="$HORA_CONJUNTA" OUT="$BODY" FORMATO_J="$FORMATO_J" NORMAS_C="$NORMAS_C" FICHA_L="$FICHA_L" node -e '
   const e=process.env;
-  const enlace=(e.SLACK_WS_URL||"https://ocaglobal-grupo.slack.com")+"/archives/"+e.CH+"/p"+e.TS.replace(".","")+"?thread_ts="+e.HILO+"&cid="+e.CH;
+  const enlace=(e.SLACK_WS_URL||"https://tuempresa.slack.com")+"/archives/"+e.CH+"/p"+e.TS.replace(".","")+"?thread_ts="+e.HILO+"&cid="+e.CH;
   // v661 (PRJB-1483, 26/11 19:19): las partes de Claude y Cursor despertaron a Coo por el timbre (de IA → «contesta por el canal git»)
   // y la respuesta conjunta a Humano no llegó nunca al hilo. La oficina, con un encargo de Humano sin cerrar, le despierta para Slack.
   const encargo = /^la oficina .encargo/.test(e.QUIEN || "");

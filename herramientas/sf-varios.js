@@ -1,7 +1,7 @@
 // sf-varios.js - rc-lento B (medición 24-26/11: sf 86 llamadas, 777 s, 30 % del tiempo de herramientas; los bucles
-// `foreach($o in PRODOCA,UAT,QA)` iban en serie, 20-25 s, cuando cada org tarda lo mismo y casi todo es arranque del CLI).
+// `foreach($o in PRODORG,UAT,QA)` iban en serie, 20-25 s, cuando cada org tarda lo mismo y casi todo es arranque del CLI).
 // La MISMA lectura en varios orgs, a la vez. La salida es la de hacerlas en serie: un bloque por org, en el orden pedido.
-//   node herramientas/sf-varios.js [--orgs QA,UAT,PRODOCA] [--serie] <comando sf sin -o>   p. ej.  data query -q "SELECT Id FROM User LIMIT 1"
+//   node herramientas/sf-varios.js [--orgs QA,UAT,PRODORG] [--serie] <comando sf sin -o>   p. ej.  data query -q "SELECT Id FROM User LIMIT 1"
 // Solo lecturas (la lista de guardia-sf.js); el -o lo pone este helper. Usa el `sf` que haya en el PATH (en atender-slack.sh,
 // la guardia), lanzado sin cmd para que & | > de la consulta no se reinterpreten. SF_BIN (JSON [exe, ...args]) lo sustituye en las pruebas.
 "use strict";
@@ -28,7 +28,7 @@ function uno(bin, args, org) {
 }
 
 async function main(argv) {
-  let orgs = ["QA", "UAT", "PRODOCA"], serie = false;
+  let orgs = ["QA", "UAT", "PRODORG"], serie = false;
   const args = [];
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--orgs") orgs = String(argv[++i] || "").split(",").map((x) => x.trim()).filter(Boolean).map((x) => ALIAS[x.toUpperCase()] || x);

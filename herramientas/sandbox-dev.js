@@ -2,7 +2,7 @@
 // regla-ok.js, guardia-sf.js ni atender-slack.sh (al actualizar se pisaba): va en config.local.json, como los IDs de Slack (ids-slack.js):
 //   { "sandbox": "<ALIAS>" }
 // Con ella, un OK que nombra ese alias abre las escrituras SOLO en esa sandbox, con las mismas reglas que QA/UAT (OK de Humano, un único
-// entorno, --target-org exacto). Nunca producción: un nombre con «prod» (PRODOCA, PROD, PRODUCCION…), QA, UAT o algo que no sea un alias
+// entorno, --target-org exacto). Nunca producción: un nombre con «prod» (PRODORG, PROD, PRODUCCION…), QA, UAT o algo que no sea un alias
 // simple se rechaza con aviso y queda como si no hubiera clave. Sin clave (o sin fichero): todo exactamente como antes.
 // Uso en shell: eval "$(node sandbox-dev.js --sh)"  ->  export SANDBOX_DEV='<ALIAS>' (vacío si no hay o no vale).
 "use strict";

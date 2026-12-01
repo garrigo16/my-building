@@ -38,7 +38,7 @@ cursor_personal || true   # v580: con clave personal en este equipo, esa manda
 # para que una variable de entorno suelta no se lleve la key a otro sitio.
 API=https://api.cursor.com/v1/agents
 if [ "${CANAL_PRUEBAS:-0}" = 1 ] && [ -n "${CURSOR_API_URL:-}" ]; then API=$CURSOR_API_URL; fi
-REPO=${CURSOR_REPO_URL:-${CANAL_REPO_URL:-https://bitbucket.org/oca-global/oca-salesforce}}
+REPO=${CURSOR_REPO_URL:-${CANAL_REPO_URL:-https://bitbucket.org/tuempresa/tu-repo}}
 
 # Windows: un -e de node con tildes llega mal (code page). El JS va a un fichero y la nota se lee con fs.
 JSF=$(mktemp --suffix=.js)

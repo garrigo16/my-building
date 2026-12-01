@@ -11,7 +11,7 @@ function esOk(t) {
     && !/(^|[^\p{L}])(no|espera|cancela|todav[ií]a|a[uú]n)(?!\p{L})/iu.test(sin);
 }
 // v589 (informe 23/11, punto 1): quién, dónde y para qué vale un OK de ESCRITURA. Ante cualquier duda, no vale.
-const ENTORNOS = [["PROD", /(^|[^\p{L}\d])(prod|prodoca|producci[oó]n)(?![\p{L}\d])/iu], ["QA", /(^|[^\p{L}\d])qa(?![\p{L}\d])/iu], ["UAT", /(^|[^\p{L}\d])uat(?![\p{L}\d])/iu]];
+const ENTORNOS = [["PROD", (() => { try { return require("./config.js").prodEntornoRe(); } catch (e) { return new RegExp(`(^|[^\\p{L}\\d])(prod|${String(process.env.SF_ORG_PROD || "PRODORG").replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}|producci[oó]n)(?![\\p{L}\\d])`, "iu"); } })()], ["QA", /(^|[^\p{L}\d])qa(?![\p{L}\d])/iu], ["UAT", /(^|[^\p{L}\d])uat(?![\p{L}\d])/iu]];
 // v750: más la sandbox de desarrollo propia de config.local.json ("sandbox", sandbox-dev.js); nunca producción. Sin clave, como antes.
 // (sandbox-dev.js solo admite letras, números, _ y -: nada que escapar en la expresión)
 let entornosCache = null;

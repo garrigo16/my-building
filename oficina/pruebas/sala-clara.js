@@ -17,7 +17,7 @@ module.exports = async ({ prueba, igual }) => {
   const ctx = (hhmm, o = {}) => ({ ahora: at(hhmm), guardianActivo: true, despertados: {}, humanoActivo: true, ...o });
 
   await prueba("el auditor lo sacó de «Te toca» por un encargo abierto a Claude: el chip dice «Esperando a Claude», no «Fuera de «Te toca»»", () => {
-    const ms = [m("16:30", "Humano", "@Claude revoca los tokens de DocGen", { ofi: true }), m("16:36", "Coo", "Claude sigue con PRODOCA. [lo hace: Claude — revocar tokens y parar el job]")];
+    const ms = [m("16:30", "Humano", "@Claude revoca los tokens de DocGen", { ofi: true }), m("16:36", "Coo", "Claude sigue con PRODORG. [lo hace: Claude — revocar tokens y parar el job]")];
     const a = { hilos: [hilo(ms)], deTi: [{ tipo: "hilo", hilo: TS, titulo: TIT, texto: "algo" }] };
     D.fijaDuenos(a, ctx("17:30", { fuera: { [TS]: { ultT: at("23:00"), causa: "b) encargo abierto a Claude" } } }));
     const d = a.hilos[0].dueno || {};
@@ -46,10 +46,10 @@ module.exports = async ({ prueba, igual }) => {
     igual(a3.hilos[0].dueno.etiqueta, "Esperando a Cursor", "varias causas");
   });
   await prueba("una comprobación de las IAs que no llega NO cuenta en «🙋 te esperan»: se escala al coordinador", () => {
-    const ms = [m("16:30", "Humano", "@Coo @Claude @Cursor ¿revocamos los tokens de DocGen en PRODOCA?", { ofi: true }),
+    const ms = [m("16:30", "Humano", "@Coo @Claude @Cursor ¿revocamos los tokens de DocGen en PRODORG?", { ofi: true }),
       m("16:36", "Humano", "🤖 Oficina: Claude y Cursor están en ello, respuesta conjunta hacia las 16:56 [lo hace: Coo — juntar la respuesta]", { ofi: true }),
       m("16:38", "Coo", "Les paso a Claude y Cursor que comprueben los tokens.\n[lo hace: Claude y Cursor — comprobar]"),
-      m("16:48", "Coo", "Propuesta: revocar los 45 tokens en PRODOCA.\n[te toca: ¿OK a revocar los tokens de DocGen en PRODOCA?]")];
+      m("16:48", "Coo", "Propuesta: revocar los 45 tokens en PRODORG.\n[te toca: ¿OK a revocar los tokens de DocGen en PRODORG?]")];
     const a = { hilos: [hilo(ms)], deTi: [{ tipo: "hilo", hilo: TS, titulo: TIT, pideOk: { pregunta: "¿OK a revocar?" }, opciones: [{ l: "a", t: "OK" }] }] };
     D.fijaDuenos(a, ctx("17:30"));
     const h = a.hilos[0];

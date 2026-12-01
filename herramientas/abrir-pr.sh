@@ -6,7 +6,7 @@ for a in "$@"; do [ "$a" = "--prueba" ] && PRUEBA=1 || ARGS+=("$a"); done
 [ ${#ARGS[@]} -ge 3 ] || { sed -n 2,13p "$0" >&2; exit 2; }
 ORI=${ARGS[0]}; DES=${ARGS[1]}; TIT=${ARGS[2]}; DESC=${ARGS[3]:-}
 [ -z "$DESC" ] || [ -f "$DESC" ] || { echo "no existe el fichero de descripción: $DESC" >&2; exit 2; }
-ORI="$ORI" DES="$DES" TIT="$TIT" DESC="$DESC" PRUEBA="$PRUEBA" SOLO_TITULO="${SOLO_TITULO:-0}" REPO="${BB_REPO:-oca-global/oca-salesforce}" node -e '
+ORI="$ORI" DES="$DES" TIT="$TIT" DESC="$DESC" PRUEBA="$PRUEBA" SOLO_TITULO="${SOLO_TITULO:-0}" REPO="${BB_REPO:-tuempresa/tu-repo}" node -e '
 const fs=require("fs"),os=require("os"),path=require("path"),e=process.env;
 const conf={}; try{ for(const l of fs.readFileSync(path.join(os.homedir(),".config","canal-slack.env"),"utf8").split("\n")){ const x=l.replace("\r","").trim(),i=x.indexOf("="); if(i>0&&!x.startsWith("#")) conf[x.slice(0,i)]=x.slice(i+1).trim().replace(/^["\x27]|["\x27]$/g,""); } }catch(err){}
 const sal=(c,m)=>{ (c?console.error:console.log)(m); process.exit(c); };

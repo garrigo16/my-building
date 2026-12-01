@@ -17,7 +17,7 @@ if (-not (Get-Command git -ErrorAction SilentlyContinue)) { $falta += 'Git for W
 $gitExe = (Get-Command git -ErrorAction SilentlyContinue).Source
 $bashJunto = ''; if ($gitExe) { $d = Split-Path $gitExe; for ($k = 0; $k -lt 3 -and $d -and -not $bashJunto; $k++) { $d = Split-Path $d; if ($d -and (Test-Path (Join-Path $d 'bin\bash.exe'))) { $bashJunto = Join-Path $d 'bin\bash.exe' } } }
 if (-not (Test-Path "$env:LOCALAPPDATA\Programs\Git\bin\bash.exe") -and -not (Test-Path "$env:ProgramFiles\Git\bin\bash.exe") -and -not ($bashJunto -and (Test-Path $bashJunto))) { $falta += 'Git Bash' }
-if (-not (Get-Command sf -ErrorAction SilentlyContinue)) { $falta += 'Salesforce CLI (sf) con login a QA, UAT y PRODOCA' }
+if (-not (Get-Command sf -ErrorAction SilentlyContinue)) { $falta += 'Salesforce CLI (sf) con login a QA, UAT y PRODORG' }
 if (-not (Get-ChildItem "$env:APPDATA\Claude\claude-code\*\*\claude.exe" -ErrorAction SilentlyContinue)) { $falta += 'Claude (app de escritorio, pestaña Code abierta al menos una vez)' }
 if (-not (Test-Path (Join-Path $cfg 'canal-slack.env'))) { $falta += '~/.config/canal-slack.env (ver .env.example)' }
 # v167: las claves que tiene que llevar canal-slack.env (solo se miran los NOMBRES, nunca los valores) y los otros ficheros

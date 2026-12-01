@@ -16,8 +16,8 @@ module.exports = async ({ prueba, igual, C, T, setAhora }) => {
   const { m } = C;
   const L0 = (x = {}) => ({ arranquesCursor: [], frenos: [], avisosCoo: [], sesionHilo: {}, lanzHilo: {}, cursorSlack: [], esperas: [], ultEsc: 0, lanz: [], timbreHilo: "",
     traspasos: [], desdeAqui: T("08:00"), sfAuto: { no: {} }, ...x });
-  const R = m("09:42:00", "Charla", "_Hilo: Persona1 · DocGen, restablecer credenciales_\nOrigen: Chat · Persona1 · Salesforce PRODOCA\nHay que revocar los tokens de DocGen en Salesforce PRODOCA.");
-  const E = m("14:36:00", "Claude", "Sigo con PRODOCA: revoco los tokens y paro el job, con recuento antes y después. [lo hace: Claude — revocar tokens y parar el job]");
+  const R = m("09:42:00", "Charla", "_Hilo: Persona1 · DocGen, restablecer credenciales_\nOrigen: Chat · Persona1 · Salesforce PRODORG\nHay que revocar los tokens de DocGen en Salesforce PRODORG.");
+  const E = m("14:36:00", "Claude", "Sigo con PRODORG: revoco los tokens y paro el job, con recuento antes y después. [lo hace: Claude — revocar tokens y parar el job]");
   const clave = `slack:${R.ts}:${E.ts}:despierta:Claude:1:parado`;
   const tr = [{ tipo: "RELANZO", t: T("15:21"), ia: "Claude", clave }];
   const ver = (hms, L, hs = [{ ts: R.ts, msgs: [R, E] }]) => { setAhora(T(hms)); return S.analizar(hs, L, null, null, []); };

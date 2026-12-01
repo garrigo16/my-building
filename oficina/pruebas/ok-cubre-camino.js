@@ -1,6 +1,6 @@
 // ok-cubre-camino.js - v773 «UN OK CUBRE EL CAMINO» Humano da el OK al objetivo
-// («ok, revoca los tokens de DocGen y para el job en PRODOCA», luego «darle caña») y, horas después, Claude publica
-// «[te toca: ¿Bloqueo yo las 6 apps de DocGen desde Setup en PRODOCA, o lo haces tú?]».
+// («ok, revoca los tokens de DocGen y para el job en PRODORG», luego «darle caña») y, horas después, Claude publica
+// «[te toca: ¿Bloqueo yo las 6 apps de DocGen desde Setup en PRODORG, o lo haces tú?]».
 // Ahora ese «te toca» no le llega: la oficina se lo devuelve a Claude («hazlo: el OK de Humano de las 12:20 cubre este paso»), con la
 // oficina y nunca como Humano, con el enlace al OK; atender-slack.sh lo comprueba en Slack antes de abrir escrituras. Pasan (le llegan)
 // lo que amplía el alcance o no tiene vuelta atrás. Datos inventados.
@@ -14,11 +14,11 @@ module.exports = async ({ prueba, igual, C, T, setAhora }) => {
   console.log("v773: un OK de Humano al objetivo cubre el camino: un «te toca» de método vuelve a la IA, no a Humano");
   const { m } = C;
   const L0 = (x = {}) => ({ arranquesCursor: [], frenos: [], avisosCoo: [], sesionHilo: {}, lanzHilo: {}, cursorSlack: [], esperas: [], ultEsc: 0, lanz: [], timbreHilo: "", traspasos: [], desdeAqui: T("08:00"), ...x });
-  const Rz = m("09:42:00", "Charla", "_Hilo: Persona1 · DocGen, restablecer credenciales_\nOrigen: Chat · Persona1 · CRM PRODOCA\nHay que revocar los tokens de DocGen.");
-  const J1 = m("12:20:00", "Humano", "@Claude ok, revoca los tokens de DocGen y para el job en PRODOCA");
+  const Rz = m("09:42:00", "Charla", "_Hilo: Persona1 · DocGen, restablecer credenciales_\nOrigen: Chat · Persona1 · CRM PRODORG\nHay que revocar los tokens de DocGen.");
+  const J1 = m("12:20:00", "Humano", "@Claude ok, revoca los tokens de DocGen y para el job en PRODORG");
   const J2 = m("12:34:05", "Humano", "@Cursor @Claude @Coo darle caña ya lo hable con Persona2");
-  const preg = (q) => m("17:02:53", "Claude", `DocGen PRODOCA: job parado; la API no deja borrar los 45 tokens. Para revocarlos hay que bloquear las 6 apps de DocGen en Setup. [te toca: ${q}] [lo hace: Claude — bloquear las apps de DocGen con tu OK]`);
-  const Q = "¿Bloqueo yo las 6 apps de DocGen desde Setup en PRODOCA, o lo haces tú?";
+  const preg = (q) => m("17:02:53", "Claude", `DocGen PRODORG: job parado; la API no deja borrar los 45 tokens. Para revocarlos hay que bloquear las 6 apps de DocGen en Setup. [te toca: ${q}] [lo hace: Claude — bloquear las apps de DocGen con tu OK]`);
+  const Q = "¿Bloqueo yo las 6 apps de DocGen desde Setup en PRODORG, o lo haces tú?";
   const ver = (msgs, hms = "17:05") => { setAhora(T(hms)); const a = S.analizar([{ ts: Rz.ts, msgs }], L0(), null, null, []); return { h: a.hilos[0], rel: a.relanzar.filter((r) => r.hilo === Rz.ts) }; };
 
   await prueba("17:02 «¿Bloqueo yo las 6 apps… o lo haces tú?» con el OK de las 12:20: NO es «Te toca»; vuelve a Claude", () => {
@@ -36,15 +36,15 @@ module.exports = async ({ prueba, igual, C, T, setAhora }) => {
     igual(otra.length, 0, "no se relanza dos veces");
   });
   await prueba("pasan a Humano: lo que no tiene vuelta atrás o amplía el alcance, y lo que no tiene OK previo", () => {
-    igual(ver([Rz, J1, J2, preg("¿Desinstalo yo el paquete DocGenPkg4 en PRODOCA o lo haces tú?")]).h.caja, "toca", "desinstalar");
+    igual(ver([Rz, J1, J2, preg("¿Desinstalo yo el paquete DocGenPkg4 en PRODORG o lo haces tú?")]).h.caja, "toca", "desinstalar");
     igual(ver([Rz, J1, J2, preg("¿Lo hago yo en QA o lo haces tú?")]).h.caja, "toca", "otro entorno que su OK no nombra");
-    igual(ver([Rz, J2, preg("¿Lo hago yo en PRODOCA o lo haces tú?")]).h.caja, "toca", "sin OK con entorno (solo «darle caña»)");
+    igual(ver([Rz, J2, preg("¿Lo hago yo en PRODORG o lo haces tú?")]).h.caja, "toca", "sin OK con entorno (solo «darle caña»)");
     igual(ver([Rz, J1, J2, preg("¿OK a abrir la PR de los botones contra main?")]).h.caja, "toca", "no pregunta por el método");
   });
   await prueba("regla-ok.js: okCubreCamino es la regla (método sí; desinstalar, borrar, dinero, terceros, no)", () => {
     const oks = [{ t: T("12:20"), ts: J1.ts, texto: J1.texto }];
     igual(R.okCubreCamino({ pregunta: Q, oks }).cubre, true, "bloquear las apps");
-    for (const q of ["¿Borro yo los registros de prueba en PRODOCA o lo haces tú?", "¿Se lo envío a Marta yo o lo haces tú?", "¿Pago yo la licencia en PRODOCA o tú?"])
+    for (const q of ["¿Borro yo los registros de prueba en PRODORG o lo haces tú?", "¿Se lo envío a Marta yo o lo haces tú?", "¿Pago yo la licencia en PRODORG o tú?"])
       igual(R.okCubreCamino({ pregunta: q, oks }).cubre, false, q);
     igual(R.okCubreCamino({ pregunta: Q, oks: [...oks, { t: T("12:40"), texto: "no, espera" }] }).cubre, false, "un «no, espera» después anula el OK");
   });

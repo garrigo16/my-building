@@ -2544,7 +2544,8 @@ function opcionesOk(P,attr){
 // v618 (24/11, «¿Descongelo a <usuario> en PROD?» con «OK, adelante / No / Cámbialo…»): SEGUNDA BARRERA de la regla del servidor
 // (seguridadProd en server.js; pruebas/prod-seguridad.js comprueba que las expresiones son las mismas). Una acción de seguridad en PROD
 // nunca sale como botón de sí: la pregunta, el aviso y solo «No».
-const SEG_PROD_ENTORNO=/(^|[^\p{L}\d])(prod|prodoca|producci[oó]n)(?![\p{L}\d])/iu;
+let SEG_PROD_ENTORNO=/(^|[^\p{L}\d])(prod|prodorg|producci[oó]n)(?![\p{L}\d])/iu;   // + alias del org de producción: lo trae /api/estado (orgProd)
+function ponOrgProd(a){ if(a) SEG_PROD_ENTORNO=new RegExp(`(^|[^\\p{L}\\d])(prod|${String(a).replace(/[.*+?^${}()|[\]\\]/g,"\\$&")}|producci[oó]n)(?![\\p{L}\\d])`,"iu"); }
 const SEG_PROD_ACCION=/(des)?congel|unfreeze|freeze|desbloque|bloque[ao]r|contrase[nñ]a|password|reset|restablec|(des)?activ\p{L}*\s+(?:a\s+|al\s+|el\s+|la\s+|los\s+|las\s+)?(?:usuari|cuenta)|usuari\p{L}*\s+(?:in)?activ|permis|perfil|permission\s*sets?|profile|(^|[^\p{L}])tokens?(?!\p{L})|revoc|regener|rangos?\s+de\s+ip|ip\s+ranges?|login\s+ip|sesi[oó]n|sesiones|session|(^|[^\p{L}])(?:mfa|2fa|sso|saml)(?!\p{L})|doble\s+factor|autenticaci[oó]n|certificad|credencial/iu;
 const AVISO_SEG_PROD="Acción de seguridad en PROD: escríbelo tú en el hilo con una frase explícita (qué, a quién y en PROD). Desde aquí no hay botón de sí.";
 function segProd(t){ const x=String(t||""); return SEG_PROD_ENTORNO.test(x)&&SEG_PROD_ACCION.test(x); }
@@ -7955,6 +7956,7 @@ function quitaCaida(){
     catch(e){ if(!aguantaHueco()){ marcaCaida(navigator.onLine===false?"red":"reinicio"); if(hueco&&caida) caida.desde=Math.min(caida.desde,hueco.desde); } return; }   // v441 (v566: los primeros segundos, sin apagar la página)
     if(!j.listo){ if(!aguantaHueco()) marcaCaida("arranca"); if(!reintentoCarga) reintentoCarga=setTimeout(()=>{ reintentoCarga=null; carga(); },2000); return; }
     clearTimeout(reintentoCarga); reintentoCarga=null;
+    if(j.orgProd) ponOrgProd(j.orgProd);
     if(j.coordinador&&j.coordinador!==estadoOficina.coordinador){ estadoOficina.coordinador=j.coordinador; try{ pintaNombreCoo(); pintaPara(); }catch(e){} }   // v708
     quitaCaida();   // v441: ha vuelto (si estaba caída, fuerza el repintado)
     finHueco(); try{ pintaUpdate(j); }catch(e){}   // v566

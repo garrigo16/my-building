@@ -105,12 +105,12 @@ module.exports = async ({ prueba, igual, casa }) => {
 
   await prueba("v624: la seguridad sigue: si Claude de verdad intenta escribir en PROD sin tu OK, la guardia lo corta y SÍ se dice", () => conMontaje(async (k) => {
     for (const [n, d, script] of [["tema de la oficina", comoClaude(TEMA), "atender-slack.sh"], ["desvío de Cursor", comoCursor(TEMA), "atender-cursor-slack.sh"]]) {
-      const r = lanza(k, d, { sf: "data update record --sobject User --record-id 005X --values IsActive=true --target-org PRODOCA", script });
+      const r = lanza(k, d, { sf: "data update record --sobject User --record-id 005X --values IsActive=true --target-org PRODORG", script });
       igual(r.esc, false, n + ": sin escritura");
       casa(r.sf, /BLOQUEADO por la guardia de sf[\s\S]*rc=126/, n + ": la guardia lo corta");
       casa(r.slack, /No he hecho el cambio: he trabajado sin permiso de escritura porque la oficina no ha marcado este mensaje como OK de escritura/, n + ": y lo dice en el hilo");
     }
-    const lect = lanza(k, comoClaude(TEMA), { sf: "data query --query SELECT_Id_FROM_CronTrigger --target-org PRODOCA" });
+    const lect = lanza(k, comoClaude(TEMA), { sf: "data query --query SELECT_Id_FROM_CronTrigger --target-org PRODORG" });
     igual(AVISO.test(lect.slack), false, "una lectura que la guardia deja pasar no pide OK");
   }));
 

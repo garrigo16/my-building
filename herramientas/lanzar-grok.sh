@@ -45,7 +45,7 @@ const encargo = e.ENCARGO_F
   ? "Humano te escribe desde Slack: «" + sinCR(fs.readFileSync(e.ENCARGO_F,"utf8")).trim() + "». Haz lo que pide (solo lectura de git y del repo) y responde con tu bloque al final del fichero del canal, firmado como Grok, commit con [skip ci], push a esa rama." + fin
   : "Tercera lectura: lee SOLO el tramo desde..sha de esa rama y esos bloques, di quién tiene razón y por qué, y responde en el canal con tu bloque firmado como Grok." + fin;
 process.stdout.write(JSON.stringify({
-  canal: e.CANAL, rama: e.RAMA, fichero: e.FICH, repo: e.CANAL_REPO_URL || "https://bitbucket.org/oca-global/oca-salesforce",
+  canal: e.CANAL, rama: e.RAMA, fichero: e.FICH, repo: e.CANAL_REPO_URL || "https://bitbucket.org/tuempresa/tu-repo",
   sha: e.SHA, desde: e.DESDE,
   nota: sinCR(fs.readFileSync(e.NOTA_F,"utf8")),
   encargo

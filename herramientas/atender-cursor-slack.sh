@@ -86,7 +86,7 @@ const text=[
  `4. Regla de Humano: lo técnico entre IAs va por el canal git, no por Slack. A Humano solo le llega una decisión que únicamente puede tomar él (y ya cruzada con Coo y Claude), un OK de escritura o un resultado final en 3 líneas. Sin estados intermedios ni acuses.`
 ].join("\n");
 process.stdout.write(JSON.stringify({prompt:{text},name:"slack "+Date.now(),
-  repos:[{url:e.CANAL_REPO_URL||"https://bitbucket.org/oca-global/oca-salesforce",startingRef:e.CANAL_RAMA||"canal/humano/claude-cursor"}],
+  repos:[{url:e.CANAL_REPO_URL||"https://bitbucket.org/tuempresa/tu-repo",startingRef:e.CANAL_RAMA||"canal/humano/claude-cursor"}],
   workOnCurrentBranch:true,autoCreatePR:false,
   model:{id:e.CURSOR_MODELO||"composer-2.5"}}));' > "$TMP/body.json"
 
@@ -198,7 +198,7 @@ fs.writeFileSync(O("slack.txt"),slackTxt.replace(/\*\*([^*\n]+)\*\*/g,"*$1*")); 
 fs.writeFileSync(O("tag.txt"),tags.join(" "));
 if(canalTxt){
   const estado=[...tags.map((t)=>t.replace(/^\[\s*|\s*\]$/g,"")),...(pregunta&&!teToca?[`te toca: ${pregunta}`]:[])].map(linea).join("; ");
-  const url=(e.SLACK_WS_URL||"https://ocaglobal-grupo.slack.com")+"/archives/"+e.CH+"/p"+e.HILO.replace(".","");
+  const url=(e.SLACK_WS_URL||"https://tuempresa.slack.com")+"/archives/"+e.CH+"/p"+e.HILO.replace(".","");
   const hoy=new Date().toLocaleDateString("es-ES",{day:"numeric",month:"numeric",timeZone:"Europe/Madrid"}).split("/").map((x)=>x.padStart(2,"0")).join("/");
   const id="Cursor-slack-"+Date.now().toString(36);
   const para=git?e.QUIEN:([...new Set([...nombres(tags.filter((t)=>/^\[\s*lo hace/i.test(t)).join(" ")),...nombres((cab.match(/para:([^|]*)/i)||["",""])[1])])].join(", ")||"Coo");

@@ -8,7 +8,7 @@ case "$CANAL" in   # Cursor 484 (hueco 5): el worktree cambia con el canal
   *) echo "canal desconocido: $CANAL" >&2; exit 2 ;;
 esac
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO=${CANAL_REPO:-"$HOME/Documents/Oca Global Repository/oca-salesforce"}
+REPO=${CANAL_REPO:-"$HOME/Documents/TuEmpresa/tu-repo"}
 
 # CLI: la versión más nueva que trae la app de escritorio (la ruta cambia con cada actualización).
 CLI=${CLAUDE_CLI:-$(ls -d $HOME/AppData/Roaming/Claude/claude-code/*/*/claude.exe 2>/dev/null | sort -V | tail -1)}
@@ -48,7 +48,7 @@ SF_GUARDA=""; SF_LECTURA_TXT="hoy no hay sf en este equipo (no se ha podido mont
 if [ "${CANAL_CLAUDE_MODO:-normal}" = normal ] && SF_GUARDA=$(mktemp -d "${TMPDIR:-/tmp}/oficina-sf-XXXXXX" 2>/dev/null) \
    && node "$AQUI/guardia-sf.js" --preparar "$SF_GUARDA" 0 "" 2>/dev/null; then
   export PATH="$SF_GUARDA:$PATH"
-  SF_LECTURA_TXT="tienes \`sf\` (en tu Bash) SOLO PARA CONSULTAR, siempre con -o <alias> (PRODOCA, QA o UAT): p. ej. sf data query -q \"SELECT Id, Name FROM User WHERE …\" -o QA, o sf sobject describe -s Account -o QA. Deploy, validaciones, crear/actualizar/borrar registros, apex run, sfdx o cualquier otra escritura están cortados por la guardia: si te bloquea, no busques otro camino; si hace falta escribir, pídelo con \"@humano\". No digas «sin org» sin haber probado la consulta."
+  SF_LECTURA_TXT="tienes \`sf\` (en tu Bash) SOLO PARA CONSULTAR, siempre con -o <alias> (${SF_ORG_PROD:-PRODORG}, QA o UAT): p. ej. sf data query -q \"SELECT Id, Name FROM User WHERE …\" -o QA, o sf sobject describe -s Account -o QA. Deploy, validaciones, crear/actualizar/borrar registros, apex run, sfdx o cualquier otra escritura están cortados por la guardia: si te bloquea, no busques otro camino; si hace falta escribir, pídelo con \"@humano\". No digas «sin org» sin haber probado la consulta."
 else
   [ -n "$SF_GUARDA" ] && rm -rf "$SF_GUARDA"; SF_GUARDA=""
 fi

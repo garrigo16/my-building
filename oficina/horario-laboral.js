@@ -99,7 +99,8 @@ function estadoHorario(ahora = Date.now(), cfg = POR_DEFECTO) {
 //  2. prod-caido: «PROD caído / caída / down / no funciona / no responde / parado» (y «producción»), en cualquier orden cercano.
 //  3. urgente-prod: «urgente» o «urgencia» junto a PROD / producción en el mismo texto.
 // «urgente» sin PROD, la prioridad «alta» de coord-salesforce, la escucha o la oficina caídas (son de las IAs) NO cuentan.
-const PROD = /(^|[^\p{L}\d])(prod|prodoca|producci[oó]n)(?![\p{L}\d])/iu;
+let PROD = /(^|[^\p{L}\d])(prod|producci[oó]n)(?![\p{L}\d])/iu;   // + el alias del org de producción (salesforce.orgProd)
+try { PROD = require(path.join(__dirname, "..", "herramientas", "config.js")).prodEntornoRe(); } catch (e) {}
 const CAIDO = /(^|[^\p{L}\d])(ca[ií]d[oa]s?|se ha ca[ií]do|down|no funciona|no responde|no va|parad[oa]|fuera de servicio)(?![\p{L}\d])/iu;
 const PROD_CAIDO = new RegExp(`(?:${PROD.source})[^.\\n]{0,40}?(?:${CAIDO.source})|(?:${CAIDO.source})[^.\\n]{0,25}?(?:${PROD.source})`, "iu");
 const URGENTE = /(^|[^\p{L}\d])(urgente|urgentes|urgencia)(?![\p{L}\d])/iu;
