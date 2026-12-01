@@ -54,6 +54,15 @@ HUMANO_ID=$({ tr -d '\r' < "$HOME/.config/canal-slack.env"; } 2>/dev/null | sed 
 SANDBOX_DEV=$(node "$AQUI/sandbox-dev.js" --nombre 2>/dev/null | tr -d '\r'); SANDBOX_TXT=""
 [ -n "$SANDBOX_DEV" ] && SANDBOX_TXT=" Sandbox de desarrollo propia: $SANDBOX_DEV (mismas reglas que QA/UAT)."
 _ID_CFG=$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null | sed -n "s/^export SLACK_HUMANO_ID=//p" | tr -d "'"); [ -n "$_ID_CFG" ] && HUMANO_ID=$_ID_CFG   # config.local.json manda sobre el .env
+# v773 «UN OK CUBRE EL CAMINO»: la oficina devuelve a la IA un «te toca» de método con el enlace al OK de Humano. Lo que diga el json no
+# vale: aquí se lee el hilo en Slack y se comprueba con regla-ok.js (okHeredado: mensaje real de Humano, a mano, de este hilo, OK claro y
+# del mismo entorno). Si no se puede comprobar, sin escritura, como siempre.
+OK_CAMINO=""
+if [ "$(leer ok_camino)" = "true" ] && [ "$DESDE_OFICINA" = "true" ]; then
+  OK_HEREDADO_J=""; OK_REF=""; OK_ALCANCE_J=""; OK_REF_FALLIDA=""
+  VC=$(OK_CANAL="$CH" OK_HILO="$HILO" OK_TS="$TS" OK_HUMANO="$HUMANO_ID" node "$AQUI/regla-ok.js" --camino < <(leer text) 2>/dev/null) || VC=""
+  case "$VC" in 1\|*) OK_CAMINO=1; VC=${VC#1|}; OK_REF=${VC%%|*}; OK_ALCANCE_J=${VC#*|}; OK_HEREDADO_J=true ;; *) OK_REF_FALLIDA=${VC#0|}; OK_REF_FALLIDA=${OK_REF_FALLIDA:-no se ha podido comprobar el OK enlazado} ;; esac
+fi
 OK_ANTES=$ES_OK
 # v753: si un coordinador habló en el hilo
 # DESPUÉS de la última respuesta de este Claude, no se lanza: se apunta y se avisa en el hilo para que conteste él o se revise con su contexto.
@@ -72,7 +81,7 @@ if [ "$ES_OK" = 1 ] && [ "$QUIEN" = "Humano" ]; then
   PREG=$(OK_CANAL="$CH" OK_HILO="$HILO" OK_TS="$TS" OK_HUMANO="$HUMANO_ID" node "$AQUI/regla-ok.js" --pregunta < "$TXTF" 2>/dev/null) || PREG=""
   case "$PREG" in *"|"*) OK_PREGUNTA=${PREG%%|*}; OK_PREGUNTA_FALLO=${PREG#*|} ;; *) OK_PREGUNTA_FALLO="no se ha podido leer el hilo" ;; esac
 fi
-DEC=$(OK_PREGUNTA="$OK_PREGUNTA" OK_PREGUNTA_FALLO="$OK_PREGUNTA_FALLO" OK_QUIEN="$QUIEN" OK_AUTOR="$AUTOR_ID" OK_HUMANO="$HUMANO_ID" OK_APP="$APP_ID" OK_OFICINA="$DESDE_OFICINA" OK_BASE="$ES_OK" \
+DEC=$(OK_CAMINO="$OK_CAMINO" OK_PREGUNTA="$OK_PREGUNTA" OK_PREGUNTA_FALLO="$OK_PREGUNTA_FALLO" OK_QUIEN="$QUIEN" OK_AUTOR="$AUTOR_ID" OK_HUMANO="$HUMANO_ID" OK_APP="$APP_ID" OK_OFICINA="$DESDE_OFICINA" OK_BASE="$ES_OK" \
   OK_HEREDADO="$OK_HEREDADO_J" OK_REF="$OK_REF" OK_ALCANCE="$OK_ALCANCE_J" OK_REF_FALLIDA="$OK_REF_FALLIDA" \
   node "$AQUI/regla-ok.js" --decide < "$TXTF" 2>/dev/null) || DEC=""
 [ -n "$DEC" ] || DEC="0||$OK_ANTES|no he podido comprobar el OK"

@@ -2357,7 +2357,27 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       }
     }
     if (esperaA && esperaA.proceso) motivo = `⏸ Esperando al proceso «${esperaA.quien}» desde ${desdeCuando(esperaA.t, ahora)}`;   // (el vigilante, abajo: v402)
-    if (etq && !enMarcha.length && !esperaA) {
+    // v773 «UN OK CUBRE EL CAMINO» (regla-ok.js okCubreCamino): un «te toca» que solo pregunta por el método o por quién lo hace, con
+    // un OK de Humano al objetivo antes en el hilo, no le llega: vuelve a la IA («hazlo: el OK de Humano de HH:MM cubre este paso»), con
+    // la oficina y nunca como Humano, y con el enlace a ese OK (atender-slack.sh lo comprueba en Slack antes de abrir escrituras).
+    let okCamino = null;
+    if (etq && etq.toca && mEtq && IAS.includes(mEtq.quien) && !enMarcha.length && !esperaA) {
+      const tP = tsMs(mEtq.ts), R = require(path.join(__dirname, "..", "herramientas", "regla-ok.js"));
+      const oks = conv.filter((m) => m.quien === "Humano" && !m.ofi && tsMs(m.ts) < tP).map((m) => ({ t: tsMs(m.ts), ts: m.ts, texto: textoPlano(m.texto || "") }));
+      const c = R.okCubreCamino({ pregunta: etq.toca, oks });
+      if (c.cubre && !conv.some((m) => m.quien === "Humano" && tsMs(m.ts) > tP)) {
+        const ia = (etq.hace && IAS.includes(etq.hace.ia) && etq.hace.ia) || mEtq.quien, hOk = hhmm(c.ok.t);
+        const enlace = `https://ocaglobal-grupo.slack.com/archives/${CH}/p${String(c.ok.ts).replace(".", "")}`;
+        okCamino = { ia, okT: c.ok.t, okTs: c.ok.ts, pregunta: String(etq.toca).slice(0, 200), alcance: c.alcance, t: tP };
+        estado = "pausa"; espera = [ia];
+        motivo = `⚙️ ${ia} sigue: tu OK de las ${hOk} cubre «${String(etq.toca).replace(/\s+/g, " ").slice(0, 120)}» (no te lo pregunto)`;
+        const clave = `slack:${h.ts}:${mEtq.ts}:okcamino:${ia}`;
+        if (!(L.traspasos || []).some((x) => x.clave === clave) && !relanzar.some((r) => r.clave === clave))
+          relanzar.push({ hilo: h.ts, ts: mEtq.ts, ia, quien: ia === "Coo" ? "la oficina" : "Coo", oficina: true, okCamino: true, clave, que: `${ia}: el OK de Humano de las ${hOk} cubre este paso`,
+            texto: `${String(mEtq.texto || "").slice(0, 2000)}\n\n(La oficina: hazlo. El OK de Humano de las ${hOk} (${enlace}) cubre este paso${c.alcance.length ? ` en ${c.alcance.join(", ")}` : ""}: no se le pregunta cómo ni quién. Solo vuelve a él lo que amplía el alcance o no tiene vuelta atrás.)` });
+      }
+    }
+    if (etq && !enMarcha.length && !esperaA && !okCamino) {
       const mins = (ahora - tUlt) / MIN;
       if (etq.toca) {
         estado = "humano"; espera = []; motivo = `🙋 ${etq.toca}${etq.hace ? ` (lo hará ${etq.hace.ia})` : ""}`;
@@ -2954,6 +2974,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     if (sinReg && caja === "cerrado") { caja = "esperando"; cajaPor = `⚠ dice hecho, sin registro: ${sinReg.ia} dice que lo ha ${sinReg.que} y ${sinReg.donde}`; }
     hilos.push({
       caja, cajaPor, atascado,
+      ...(okCamino ? { okCamino } : {}),   // v773: el «te toca» de método que el OK de Humano ya cubre (no le llega; vuelve a la IA)
       ...(h.viejo ? { viejo: true } : {}),
       llevar,
       asuntoJ: bJ ? [...new Set([...`${(bJ.etiquetas || []).join(" ")} ${bJ.tit || ""}`.matchAll(/\b[A-Z][A-Z0-9]+-\d+\b/g)].map((m) => "j:" + m[0]))] : [],
@@ -4321,7 +4342,7 @@ function relanzaPendientes(lista, lanzar = lanzaScript, logf = path.join(LOGS, "
       const f = path.join(os.tmpdir(), `slack-relanzo-${Date.now()}-${r.ia}.json`);
       mira = !!(barato && r.proceso && r.oficina && r.textoMirada && r.ia !== "Cursor");
       try { fs.writeFileSync(f, JSON.stringify({ text: mira ? r.textoMirada : r.texto, channel: CH, ts: r.ts, thread_ts: r.hilo, quien: r.quien, ...(r.oficina ? { oficina: true } : {}),
-        ...(mira ? { mirada: true, normal: r.texto } : {}) })); ok = true; } catch (e) {}
+        ...(mira ? { mirada: true, normal: r.texto } : {}), ...(r.okCamino ? { ok_camino: true } : {}) })); ok = true; } catch (e) {}   // v773: atender-slack.sh comprueba en Slack el OK enlazado
       ok = ok && lanzar([path.join(H, r.ia === "Cursor" ? "atender-cursor-slack.sh" : "atender-slack.sh"), f], `hilo ${r.hilo} relanzo a ${r.ia}`, { hilo: r.hilo, ia: r.ia });
     }
     if (ok) marcaArranque(r.hilo, r.ia);   // v506

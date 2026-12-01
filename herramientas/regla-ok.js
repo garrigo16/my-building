@@ -82,7 +82,11 @@ function decideEscritura(d) {
     if (p.length && (!p.includes("PROD") || prodJ)) return { ok: true, alcance: p, pide, causa: "", sinEntorno: false };
     return falta(d.preguntaFallida ? `el OK no dice en qué entorno y no he podido leer la pregunta (${d.preguntaFallida})` : "el OK no dice en qué entorno, la pregunta de la IA no nombra uno no productivo y Humano no lo ha escrito antes en el hilo");
   };
-  if (d.oficina) return d.base && d.quien === "Humano" ? conAlcance() : no("la oficina no ha marcado este mensaje como OK de escritura");
+  // v773: la oficina devuelve a la IA un paso que el OK de Humano ya cubre; vale solo si atender-slack.sh ha comprobado ese OK en Slack
+  // (--camino: mensaje real de Humano, a mano, de este hilo y del mismo entorno) y es de UN entorno
+  if (d.oficina && d.okCamino && d.heredado === true && d.ref) { const h = alcanceDe(d.alcanceHeredado);
+    return h.length === 1 ? { ok: true, alcance: h, pide: true, causa: "", sinEntorno: false } : no("el OK que cubre el camino no es de un solo entorno"); }
+  if (d.oficina) return d.base && d.quien === "Humano" ? conAlcance() : no(d.okCamino ? `el OK que cubre el camino no se ha podido comprobar${d.refFallida ? `: ${d.refFallida}` : ""}` : "la oficina no ha marcado este mensaje como OK de escritura");
   if (d.quien !== "Humano") {
     const h = alcanceDe(d.alcanceHeredado);
     if (d.heredado === true && d.ref && h.length === 1) return { ok: true, alcance: h, pide: true, causa: "", sinEntorno: false };
@@ -129,12 +133,37 @@ function okDeCambialo(t) {
   const menc = m[1].trim();
   return `${menc ? menc + " " : ""}ok${/^(ok|okey|okay)$/i.test(resto.replace(/[.!]+$/, "")) ? "" : ", " + resto}`;
 }
-module.exports = { esOk, okDeCambialo, alcanceDe, alcanceDePregunta, decideEscritura, okHeredado };
+// v773 «UN OK CUBRE EL CAMINO» (ejemplo: OK de Humano al objetivo y, horas después, una IA: «¿Bloqueo yo las apps desde Setup, o lo
+// haces tú?»).
+// Si en el hilo hay un OK de Humano al objetivo, un «te toca» que SOLO pregunta por el método o por quién lo hace no le llega: se le
+// devuelve a la IA («hazlo: el OK de Humano de HH:MM cubre este paso»). Pasa (le llega) lo que amplía el alcance o no tiene vuelta
+// atrás: desinstalar, borrar datos, un entorno que su OK no nombra (PROD solo si lo escribió él), dinero, terceros. Ante la duda, pasa.
+const METODO = /(^|[^\p{L}])(lo hago yo|lo haces t[uú]|lo hace(?:s)? t[uú]|yo o t[uú]|t[uú] o yo|o lo haces|o prefieres hacerlo|qui[eé]n lo hace|por api o|o por api|o a mano|a mano o|desde setup o|o desde setup|por script o|o por script|c[oó]mo prefieres|qu[eé] m[eé]todo|de qu[eé] (?:forma|manera))(?!\p{L})/iu;
+const AMPLIA = /desinstal|\bborr|elimin|\bdelete\b|\bdrop\b|truncat|\bpurg|sin vuelta atr[aá]s|irreversible|definitiv|dinero|\bpago|\bfactur|transferen|€|\beuros?\b|env[ií]a(?:r|rle|rles|lo)? (?:a |un correo|el correo)|manda(?:r|rle|rles|lo)? (?:a |un correo)|\bcliente|proveedor|terceros?\b|\bmarta\b/iu;
+// oks: [{ t, texto, ts? }] mensajes de Humano ANTERIORES a la pregunta, en orden. Devuelve { cubre, ok, alcance, causa }.
+function okCubreCamino({ pregunta, oks }) {
+  const p = String(pregunta || "").replace(/<@[A-Z0-9]+>/g, " ");
+  const pasa = (causa) => ({ cubre: false, ok: null, alcance: [], causa });
+  if (!METODO.test(p)) return pasa("no pregunta solo por el método o por quién lo hace");
+  if (AMPLIA.test(p)) return pasa("amplía el alcance o no tiene vuelta atrás");
+  let ok = null, alcance = [];
+  for (const m of oks || []) {
+    const l = primeraLinea(m.texto);
+    if (DUDA.test(l) && !/^\s*(@[\w.-]+[\s,:]*)*(ok|okey|okay)\b/i.test(l)) { if (/(^|[^\p{L}])(no|espera|cancela|para)(?!\p{L})/iu.test(l)) { ok = null; alcance = []; } continue; }
+    if (esOk(l) || okConAlcance(l) || DOY_OK.test(l)) { ok = m; alcance = [...new Set([...alcance, ...alcanceDe(l)])]; }
+    else { const a = alcanceDe(l); if (a.length && !DUDA.test(l)) alcance = [...new Set([...alcance, ...a])]; }
+  }
+  if (!ok) return pasa("no hay un OK de Humano al objetivo en este hilo");
+  const pide = alcanceDe(p);
+  if (pide.some((x) => !alcance.includes(x))) return pasa(`el OK de Humano no nombra ${pide.filter((x) => !alcance.includes(x)).join(", ")}`);
+  return { cubre: true, ok, alcance: pide.length ? pide : alcance, causa: "" };
+}
+module.exports = { esOk, okDeCambialo, alcanceDe, alcanceDePregunta, decideEscritura, okHeredado, okCubreCamino, METODO, AMPLIA };
 
 // atender-slack.sh: texto por stdin, datos por entorno; una línea «ok|alcance|pide|causa»
 if (require.main === module && process.argv[2] === "--decide") {
   const e = process.env, texto = require("fs").readFileSync(0, "utf8");
-  const r = decideEscritura({ texto, quien: e.OK_QUIEN, autorId: e.OK_AUTOR, humanoId: e.OK_HUMANO, appId: e.OK_APP, oficina: e.OK_OFICINA === "true", base: e.OK_BASE === "1",
+  const r = decideEscritura({ texto, quien: e.OK_QUIEN, autorId: e.OK_AUTOR, humanoId: e.OK_HUMANO, appId: e.OK_APP, oficina: e.OK_OFICINA === "true", base: e.OK_BASE === "1", okCamino: e.OK_CAMINO === "1",
     heredado: e.OK_HEREDADO === "true", ref: e.OK_REF, alcanceHeredado: e.OK_ALCANCE, refFallida: e.OK_REF_FALLIDA, alcancePregunta: e.OK_PREGUNTA, preguntaFallida: e.OK_PREGUNTA_FALLO });
   process.stdout.write(`${r.ok ? 1 : 0}|${r.alcance.join(",")}|${r.pide ? 1 : 0}|${String(r.causa).replace(/[|\r\n]/g, " ")}|${r.sinEntorno ? 1 : 0}`);
 }
@@ -154,4 +183,26 @@ if (require.main === module && process.argv[2] === "--pregunta") (async () => {
     }
     sale(alcanceDePregunta({ mensajes, ts: e.OK_TS, humanoId: e.OK_HUMANO, idsIA: String(e.OK_IDS_IA || "").split(",").filter(Boolean) }).join(","), "");
   } catch (x) { sale("", "no se ha podido leer el hilo"); }
+})();
+// v773: atender-slack.sh comprueba el OK que cubre el camino (el texto de la oficina enlaza al mensaje de Humano). Lee SOLO este hilo
+// (OK_HILO_PRUEBA en las pruebas) y usa okHeredado. Una línea «1|ref|alcance» o «0|causa».
+if (require.main === module && process.argv[2] === "--camino") (async () => {
+  const e = process.env, fs = require("fs"), sale = (s) => process.stdout.write(s);
+  try {
+    const todo = fs.readFileSync(0, "utf8"), k = todo.lastIndexOf("(La oficina: hazlo.");
+    if (k < 0) return sale("0|no es un aviso de la oficina con el OK enlazado");
+    const encargo = todo.slice(k);   // (solo la nota de la oficina: el mensaje de la IA puede nombrar otros entornos)
+    let mensajes;
+    if (e.OK_HILO_PRUEBA) mensajes = JSON.parse(fs.readFileSync(e.OK_HILO_PRUEBA, "utf8"));
+    else {
+      const c = {}; for (const l of fs.readFileSync(`${e.HOME}/.config/canal-slack.env`, "utf8").split(/\r?\n/)) { const m = l.match(/^([A-Z_]+)=["']?([^"'\s]*)/); if (m) c[m[1]] = m[2]; }
+      if (!c.SLACK_BOT_TOKEN) return sale("0|falta el token de Slack");
+      const r = await fetch("https://slack.com/api/conversations.replies?" + new URLSearchParams({ channel: e.OK_CANAL, ts: e.OK_HILO, limit: "200" }), { headers: { Authorization: "Bearer " + c.SLACK_BOT_TOKEN }, signal: AbortSignal.timeout(8000) });
+      const j = await r.json(); if (!j.ok) return sale("0|Slack no deja leer el hilo");
+      mensajes = j.messages || [];
+    }
+    // (el aviso de la oficina va después del OK: «ts» = el de la pregunta de la IA, siempre posterior al OK)
+    const v = okHeredado({ encargo, canal: e.OK_CANAL, ts: e.OK_TS, mensajes, humanoId: e.OK_HUMANO });
+    sale(v.verificado ? `1|${v.ref}|${v.alcance.join(",")}` : `0|${String(v.causa).replace(/[|\r\n]/g, " ")}`);
+  } catch (x) { sale("0|no se ha podido leer el hilo"); }
 })();
