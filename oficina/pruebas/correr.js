@@ -16,6 +16,22 @@ if (process.platform === "win32") {
   else console.log("⚠ no encuentro Git Bash: las pruebas de los scripts fallarán (instala Git for Windows)");
 }
 
+// v807: ninguna prueba habla con GitHub ni con el gestor de credenciales (regla de Humano: cero ventanas). Una vez
+// una prueba con su HOME propio hizo «git … origin» desde la copia de la suite (origin = GitHub): con el helper «manager» del
+// gitconfig del sistema, el gestor de credenciales abrió una consola (git.exe) delante de Humano. Entorno común para todo lo que
+// lancen las pruebas (lo heredan los hijos; quien ponga sus GIT_CONFIG_* manda con los suyos): solo repos locales
+// (GIT_ALLOW_PROTOCOL=file: https/ssh fallan al instante con «transport 'https' not allowed»), sin helper de credenciales
+// (credential.helper vacío vacía la lista, también la del sistema) y sin preguntas (ni en consola ni con askpass).
+function sinGitHub(env) {
+  const pon = { GIT_ALLOW_PROTOCOL: "file", GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never", GIT_ASKPASS: "echo", SSH_ASKPASS: "echo" };
+  for (const [k, v] of Object.entries(pon)) env[k] = v;
+  const n = Number(env.GIT_CONFIG_COUNT) || 0;
+  let ya = false; for (let i = 0; i < n; i++) if (env["GIT_CONFIG_KEY_" + i] === "credential.helper" && env["GIT_CONFIG_VALUE_" + i] === "") ya = true;
+  if (!ya) { env["GIT_CONFIG_KEY_" + n] = "credential.helper"; env["GIT_CONFIG_VALUE_" + n] = ""; env.GIT_CONFIG_COUNT = String(n + 1); }
+  return env;
+}
+sinGitHub(process.env);
+
 // reloj fijo: la oficina y los módulos usan Date.now() y new Date()
 const FechaReal = Date; global.FechaReal = FechaReal; let AHORA = FechaReal.now();
 global.Date = class extends FechaReal { constructor(...a) { if (a.length) super(...a); else super(AHORA); } static now() { return AHORA; } };

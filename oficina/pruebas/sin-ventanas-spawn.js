@@ -9,6 +9,7 @@
 // Antes: rojo (llamadas sin windowsHide). Después: verde.
 // (4) v798: toda creación por WMI pasa por server.js wmiOculto (node sin consola + oculto.js) y los tests que arrancan el server.js
 // de verdad no estrenan por WMI. Antes: rojo (5 de 10 sin el código). Después: verde.
+// (5) v807: correr.js deja a las pruebas sin GitHub ni gestor de credenciales.
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os");
 const RAIZ = path.join(__dirname, "..", "..");
@@ -184,6 +185,27 @@ module.exports = async ({ prueba, igual }) => {
     let txt = ""; for (let i = 0; i < 150 && !/fin \d+/.test(txt); i++) { try { txt = fs.readFileSync(log, "utf8"); } catch (e) {} if (!/fin \d+/.test(txt)) await new Promise((r) => setTimeout(r, 100)); }
     igual([(String(out).match(/RV=(\d*)/) || [])[1], /wmi:por-wmi/.test(txt), /fin 0/.test(txt), fs.existsSync(envF)], ["0", true, true, false], "ReturnValue y log: " + JSON.stringify(txt));
     try { fs.rmSync(d, { recursive: true, force: true }); } catch (e) {}
+  });
+  // v807: una vez el gestor de credenciales abrió un git.exe con consola: una prueba con HOME propio
+  // habló con el GitHub de verdad (origin de la copia de la suite) y usó el helper «manager» del gitconfig del sistema.
+  // correr.js deja a todas las pruebas (y a lo que lancen, también por bash y con su HOME) sin red git, sin helper y sin preguntas.
+  // El rojo no toca GitHub: prueba contra 127.0.0.1:1 (sin la guardia, conexión rechazada; con ella, «not allowed» sin conectar).
+  await prueba("v807: las pruebas no pueden hablar con GitHub ni con el gestor de credenciales (correr.js: solo repos locales, sin helper, sin preguntas)", async () => {
+    const e = process.env, cp = require("child_process");
+    igual([e.GIT_ALLOW_PROTOCOL, e.GIT_TERMINAL_PROMPT, e.GCM_INTERACTIVE, !!e.GIT_ASKPASS], ["file", "0", "never", true], "entorno común de correr.js (GIT_ALLOW_PROTOCOL, GIT_TERMINAL_PROMPT, GCM_INTERACTIVE, GIT_ASKPASS)");
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "sin-github-")), env = { ...process.env, HOME: d, USERPROFILE: d };
+    try {
+      const h = cp.spawnSync("git", ["config", "--get-all", "credential.helper"], { cwd: d, env, encoding: "utf8", windowsHide: true, timeout: 20000 });
+      const lista = String(h.stdout || "").split("\n"); if (lista[lista.length - 1] === "") lista.pop();
+      igual(lista.length ? lista[lista.length - 1] : "", "", "último credential.helper con HOME de prueba (vacío = sin gestor; lista: " + JSON.stringify(lista) + ")");
+      const url = "https://127.0.0.1:1/edificio.git";
+      const g = cp.spawnSync("git", ["ls-remote", url], { cwd: d, env, encoding: "utf8", windowsHide: true, timeout: 20000 });
+      const b = cp.spawnSync("bash", ["-c", "git ls-remote " + url], { cwd: d, env, encoding: "utf8", windowsHide: true, timeout: 20000 });
+      igual([/not allowed/.test(g.stderr || ""), /not allowed/.test(b.stderr || "")], [true, true], "git https bloqueado sin conectar, directo y por bash (" + String(g.stderr || "").trim().slice(0, 120) + ")");
+      cp.spawnSync("git", ["init", "-q", "a"], { cwd: d, env, windowsHide: true, timeout: 20000 });
+      const c = cp.spawnSync("git", ["clone", "-q", path.join(d, "a"), "b"], { cwd: d, env, encoding: "utf8", windowsHide: true, timeout: 20000 });
+      igual(c.status, 0, "los repos locales siguen funcionando (" + String(c.stderr || "").trim().slice(0, 120) + ")");
+    } finally { try { fs.rmSync(d, { recursive: true, force: true }); } catch (_) {} }
   });
   // huérfanos (suite-fondo.sh de pruebas que quedaban vivos): el timeout de execFile solo mata al primero
   // («bash» del PATH, como suite-fondo-cola.js y sube-rapido.js: el Git Bash que corre la suite; su ps -l ve a sus hijos)
