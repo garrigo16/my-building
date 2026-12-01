@@ -55,7 +55,20 @@ function aplica(fallos, { logs = path.join(os.homedir(), ".canal-logs"), log = p
   if (lineas.length) { fs.mkdirSync(path.dirname(log), { recursive: true }); fs.appendFileSync(log, lineas.join("\n") + "\n"); }
   return lineas.length;
 }
-module.exports = { audita, aplica };
+// v776: a Humano le llegaban a «Actividad» las respuestas de Claude y Coo en hilos de #canal-humano sin «Te toca»:
+// los padres «_Hilo: …_» los publicaba con SU cuenta (user UHUMANO0001, sin bot_id) la app ACONECTOR01 (el conector Slack de Coo) y Slack
+// le suscribe a todo hilo que «abre». Esto los detecta (no borra nada en Slack): padre (sin thread_ts o thread_ts === ts) con la cuenta de
+// Humano, con app_id que no es la de la oficina (AOFICINA001: lo que él escribe desde su página) y texto que empieza por «_Hilo:»/«*Hilo:».
+// Lo que Humano escribe a mano no lleva app_id. Los temas de las IAs se abren con herramientas/crear-tema.js (bot).
+const PADRE_HUMANO = { humano: "UHUMANO0001", appOfi: "AOFICINA001" };
+function padresComoHumano(mensajes, ids = {}) {
+  const c = { ...PADRE_HUMANO, ...ids };
+  return (mensajes || []).filter((m) => m && (!m.thread_ts || m.thread_ts === m.ts) && m.user === c.humano && !m.bot_id
+    && m.app_id && m.app_id !== c.appOfi && /^\s*[_*]Hilo:/.test(String(m.text || "")))
+    .map((m) => ({ ts: m.ts, app: m.app_id, titulo: String(m.text).replace(/^\s*[_*]Hilo:\s*/, "").split(/\r?\n/)[0].replace(/[_*]\s*$/, "").slice(0, 120),
+      causa: "e) tema abierto con la cuenta de Humano por una app (le suscribe al hilo): ábrelo con crear-tema.js" }));
+}
+module.exports = { audita, aplica, padresComoHumano };
 if (require.main === module) {
   (async () => {
     const r = await fetch(process.env.OFICINA_URL || "http://127.0.0.1:4317/api/estado", { signal: AbortSignal.timeout(20e3) });
