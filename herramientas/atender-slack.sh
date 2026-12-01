@@ -55,6 +55,17 @@ SANDBOX_DEV=$(node "$AQUI/sandbox-dev.js" --nombre 2>/dev/null | tr -d '\r'); SA
 [ -n "$SANDBOX_DEV" ] && SANDBOX_TXT=" Sandbox de desarrollo propia: $SANDBOX_DEV (mismas reglas que QA/UAT)."
 _ID_CFG=$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null | sed -n "s/^export SLACK_HUMANO_ID=//p" | tr -d "'"); [ -n "$_ID_CFG" ] && HUMANO_ID=$_ID_CFG   # config.local.json manda sobre el .env
 OK_ANTES=$ES_OK
+# v753: si un coordinador habló en el hilo
+# DESPUÉS de la última respuesta de este Claude, no se lanza: se apunta y se avisa en el hilo para que conteste él o se revise con su contexto.
+COO_DESP=$(SLACK_HUMANO_ID="$HUMANO_ID" node "$AQUI/contexto-hilo.js" --coordinador-despues "$CH" "$HILO" "$TS" 2>/dev/null) || COO_DESP=""
+if [ -n "$COO_DESP" ]; then
+  mkdir -p "$HOME/.canal-logs"
+  echo "$(date -Is) hilo $HILO NO LANZO: coordinador después de mi última respuesta: $COO_DESP" | tee -a "$HOME/.canal-logs/avisos-coordinador.log" >> "$HOME/.canal-logs/sesiones-slack.log"
+  AV=$(mktemp); printf '🤖 *Oficina*: El coordinador ha hablado después de mi última respuesta (ts %s); no contesto sin su contexto: que conteste él, o lo reviso con lo que ha dicho.
+' "${COO_DESP%% *}" > "$AV"
+  bash "$AQUI/responder-slack.sh" "$CH" "$HILO" "$AV" >/dev/null 2>&1 || true; rm -f "$AV" "$TXTF"
+  exit 0
+fi
 # v589c: un OK sin entorno solo vale si responde a la última pregunta de una IA que nombra uno, no productivo. Si no se lee, sin escritura.
 OK_PREGUNTA=""; OK_PREGUNTA_FALLO=""
 if [ "$ES_OK" = 1 ] && [ "$QUIEN" = "Humano" ]; then

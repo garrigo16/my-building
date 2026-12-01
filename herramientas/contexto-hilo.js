@@ -37,14 +37,40 @@ function arma(mensajes, o = {}) {
   txt += "SI LA PREGUNTA ES AMBIGUA (p. ej. «¿dónde están los settings?») y en este hilo hay un «te toca» o un encargo reciente a Humano, tómalo como referencia y responde sobre ESO (con los pasos concretos que se le dieron), en vez de devolverle la pregunta.";
   return txt;
 }
-module.exports = { arma };
+// v753: devuelve el primer mensaje de coordinador POSTERIOR a la última respuesta propia del Claude del tema (o null). Un coordinador puede usar el MISMO
+// bot, así que «propio» = ts apuntado por responder-slack.sh en bot-publicados.log. Coordinador = prefijo Coo/Cursor/Grok,
+// o bot/app que no es Humano, ni aviso «Oficina:», ni propio. Sin respuesta propia apuntada en el hilo, solo cuenta lo firmado
+// (prefijo, o nombre de app con «coord»), para no bloquear los hilos de antes del registro.
+function coordinadorDespues(mensajes, o = {}) {
+  const ms = (mensajes || []).filter((m) => m && m.ts && m.ts !== o.ts);
+  const propios = o.propios || new Set();
+  let i = -1; ms.forEach((m, k) => { if (propios.has(m.ts)) i = k; });
+  for (const m of ms.slice(i + 1)) {
+    const t = m.text || "", app = (m.bot_profile && m.bot_profile.name) || m.username || "";
+    if (/^\s*(?:🤖|:robot_face:)\s*\*?Oficina\*?\s*:/i.test(t)) continue;
+    if (/^\s*\*?(Coo|Cursor|Grok)\b[^:\n]{0,20}:/.test(t) || /coord/i.test(app)) return m;
+    if (i < 0 || !(m.bot_id || m.app_id)) continue;
+    if (o.humanoId && m.user === o.humanoId && (!m.bot_id || /humano/i.test(app))) continue;
+    return m;
+  }
+  return null;
+}
+module.exports = { arma, coordinadorDespues };
 if (require.main === module) {
-  const [canal, hilo] = process.argv.slice(2);
+  const COO = process.argv[2] === "--coordinador-despues";   // v753: --coordinador-despues <canal> <hilo> [ts]: «ts autor: texto» o nada
+  const [canal, hilo, tsAct] = process.argv.slice(COO ? 3 : 2);
   const fs = require("fs"), path = require("path"), os = require("os");
   const env = {}; try { fs.readFileSync(path.join(os.homedir(), ".config", "canal-slack.env"), "utf8").split(/\r?\n/).forEach((l) => { const m = l.match(/^(\w+)=["']?(.*?)["']?\s*$/); if (m) env[m[1]] = m[2]; }); } catch (e) {}
   const tok = process.env.SLACK_BOT_TOKEN || env.SLACK_BOT_TOKEN;
   if (!canal || !hilo || !tok) process.exit(0);
   fetch("https://slack.com/api/conversations.replies?" + new URLSearchParams({ channel: canal, ts: hilo, limit: "200" }), { headers: { Authorization: "Bearer " + tok } })
-    .then((r) => r.json()).then((j) => { if (j.ok) process.stdout.write(arma(j.messages, { humanoId: process.env.SLACK_HUMANO_ID || env.SLACK_HUMANO_ID })); })
+    .then((r) => r.json()).then((j) => {
+      if (j.ok && COO) {
+        const propios = new Set(); try { fs.readFileSync(path.join(os.homedir(), ".canal-logs", "bot-publicados.log"), "utf8").split(/\r?\n/).forEach((l) => { const p = l.split(" "); if (p[0] === canal && p[1] === hilo && p[2]) propios.add(p[2]); }); } catch (e) {}
+        const m = coordinadorDespues(j.messages, { propios, ts: tsAct, humanoId: process.env.SLACK_HUMANO_ID || env.SLACK_HUMANO_ID });
+        if (m) process.stdout.write(m.ts + " " + quien(m, {}) + ": " + recorta((m.text || "").replace(/\s+/g, " "), 200));
+        return;
+      }
+      if (j.ok) process.stdout.write(arma(j.messages, { humanoId: process.env.SLACK_HUMANO_ID || env.SLACK_HUMANO_ID })); })
     .catch(() => {});
 }

@@ -39,7 +39,10 @@ fi
 ESPERA=${RESPONDER_ESPERA:-3}
 for intento in 1 2 3; do
   RESP=$(curl -sS -m 20 -K "$CURLCFG" -X POST -H 'Content-Type: application/json; charset=utf-8' --data-binary "@$BODYF" "$API/$METODO" 2>/dev/null || true)
-  if printf '%s' "$RESP" | grep -q '"ok": *true'; then echo "SLACK $METODO ok"; exit 0; fi
+  if printf '%s' "$RESP" | grep -q '"ok": *true'; then
+    # v753: apunta el ts de lo publicado (el Claude del tema y un coordinador pueden compartir bot; así contexto-hilo.js sabe qué es suyo)
+    if [ "$METODO" = chat.postMessage ]; then PTS=$(printf '%s' "$RESP" | grep -o '"ts": *"[0-9.]*"' | head -1 | grep -o '[0-9.]*'); [ -n "$PTS" ] && { mkdir -p "$HOME/.canal-logs"; echo "$CH $TS $PTS" >> "$HOME/.canal-logs/bot-publicados.log"; }; fi
+    echo "SLACK $METODO ok"; exit 0; fi
   if [ -n "$RESP" ] && ! printf '%s' "$RESP" | grep -qE '"error": *"(ratelimited|fatal_error|internal_error|service_unavailable|request_timeout)"'; then break; fi
   [ "$intento" -lt 3 ] && sleep $(( intento * ESPERA ))
 done

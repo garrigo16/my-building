@@ -31,7 +31,8 @@ module.exports = async ({ prueba, igual, casa }) => {
       for (const f of ["atender-slack.sh", "formato-para-humano.txt"]) fs.copyFileSync(path.join(HERR, f), path.join(H, f));
       for (const s of ["responder-slack.sh", "freno.sh"]) fs.writeFileSync(path.join(H, s), "#!/usr/bin/env bash\nexit 0\n");
       // contexto-hilo.js de mentira (sin Slack): devuelve una marca con el canal y el hilo que recibe
-      fs.writeFileSync(path.join(H, "contexto-hilo.js"), 'process.stdout.write("CONTEXTO DEL HILO MARCA " + process.argv.slice(2).join(" ") + " pasos Ajustes de Prueba");\n');
+      // (v753: con --coordinador-despues no devuelve nada = ningún coordinador habló después, se lanza como siempre)
+      fs.writeFileSync(path.join(H, "contexto-hilo.js"), 'if (process.argv[2] === "--coordinador-despues") process.exit(0);\nprocess.stdout.write("CONTEXTO DEL HILO MARCA " + process.argv.slice(2).join(" ") + " pasos Ajustes de Prueba");\n');
       const cli = path.join(T, "claude-falso.sh");
       fs.writeFileSync(cli, '#!/usr/bin/env bash\nn=$(ls "$HOME"/prompt-*.txt 2>/dev/null | wc -l)\ncat > "$HOME/prompt-$n.txt"\nprintf "%s\n" "$@" > "$HOME/args-$n.txt"\nexit 0\n');
       let n = 0;
