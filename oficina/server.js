@@ -1143,7 +1143,7 @@ function solicitanteDe(textoRaiz, titulo) {
 // ¿consta que ya se le contestó? Una frase con su nombre y «enviado/contestado/respondido/avisado…» sin «no/falta/aún no».
 function respondidoA(msgs, sol) {
   const noms = String(sol.a || "").split(/\s+/).map(sinTildes).filter((n) => n.length >= 3);
-  const VERBO = /\b(enviad[oa]s?|mandad[oa]s?|contestad[oa]|respondid[oa]|avisad[oa]|le he (?:contestado|respondido|escrito|mandado|enviado|avisado)|le hemos (?:contestado|respondido|escrito)|ya (?:lo )?sabe)\b/;
+  const VERBO = /\b(enviad[oa]s?|mandad[oa]s?|contestad[oa]|respondid[oa]|avisad[oa]|le he (?:contestado|respondido|escrito|mandado|enviado|avisado)|le hemos (?:contestado|respondido|escrito)|ya (?:lo )?sabe|hablo con|ha hablado con|hablamos con)\b/;   // (v810: «Humano ya habló con Marta»)
   return (msgs || []).some((m) => textoPlano(m.texto).split(/(?<=[.!?\n])\s+/).some((fr) => { const x = sinTildes(fr);
     return VERBO.test(x) && noms.some((n) => new RegExp("\\b" + n + "\\b").test(x)) && !/\b(no|falta|aun no|pendiente|sigue esperando)\b/.test(x); }));
 }
@@ -1202,6 +1202,27 @@ function borradorSolicitante(sol, textoHecho, hecho) {
   if (!res) res = textoPlano(textoHecho || "").replace(/\[[^\]]*\]/g, " ").replace(/^\s*(Coo|Claude|Cursor|Grok)\s*:\s*/i, "").replace(/\s+/g, " ").trim();
   return "Hola " + nombre + ", ya está: " + res.slice(0, 600);
 }
+// v810 P1: si el
+// cierre lo decidió Humano (lo dice el [hecho] o lo pide su último mensaje antes del [hecho]), no hay «¿Le contesto a X?": cierra.
+const CIERRE_J = /\b(cierra(?:lo)?|cierralo|cerramos|cerrarlo|cerrar el tema|da(?:lo)? por cerrado|ya (?:lo )?he hecho|mas que cerrado|ya esta cerrado)\b/;
+const CIERRE_J_IA = /\b(cerrado por humano|lo diste por (?:cerrado|resuelto)|humano ya (?:hablo|ha hablado|le dijo|le contesto|le escribio)|hechos? por ti)\b/;
+function cierreDeHumano(conv, mEtq, hecho) {
+  if (CIERRE_J_IA.test(sinTildes(textoPlano(mEtq.texto || "") + " " + (typeof hecho === "string" ? hecho : "")))) return true;
+  const i = (conv || []).findIndex((m) => m.ts === mEtq.ts);
+  for (let j = i - 1; j >= 0 && j >= i - 3; j--) if (conv[j].quien === "Humano") return CIERRE_J.test(sinTildes(textoPlano(conv[j].texto || "")));
+  return false;
+}
+// v810 P1c: un borrador con ids, correos, nombres
+// de IAs o de Humano, o que habla de la propia persona en tercera, no se le puede enseñar: no es «Te toca»; lo redacta el coordinador.
+function borradorInterno(texto, sol) {
+  const cuerpo = String(texto || "").replace(/^Hola [^,]*, ya está:\s*/, ""), x = sinTildes(cuerpo);
+  const noms = String((sol && sol.a) || "").split(/\s+/).map(sinTildes).filter((n) => n.length >= 3);
+  return /\b00[0-9A-Za-z]{13}(?:[0-9A-Za-z]{3})?\b/.test(cuerpo) || /[\w.-]+@[\w-]+\.[a-z]/i.test(cuerpo)
+    || /\b(humano|claude|coo|cursor|grok|otro ok|te toca|no he escrito)\b/.test(x) || noms.some((n) => new RegExp("\\b" + n + "\\b").test(x));
+}
+// v810 P3: tema de la propia Oficina: el título habla del Edificio, de la Oficina, de sus beta testers o de cómo trabajamos (no la planta
+// «Canal e IAs» entera: «prueba» o «canal» salen también en temas de clientes)
+const temaDeLaOficina = (titulo) => /\b(edificio|oficina)\b|beta[- ]?testers?|c[oó]mo trabajamos/i.test(String(titulo || ""));
 const esRaiz = (m) => (!m.subtype || m.subtype === "bot_message") && (!m.thread_ts || m.thread_ts === m.ts);
 const DIAS_SLACK = 14, VIEJOS_POR_VUELTA = 6;
 let slackViejos = [];
@@ -2681,6 +2702,24 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
           pideOk = { ...pideOk, pregunta: siNoParado, fuente: siNoParado, para: "", canal: "", borrador: "", siNo: true };
           motivo = `🙋 ${siNoParado}`;
         }
+        // v810 P2 (#357, Humano «podemos cerrarlo ya lo he hecho» → Coo [hecho] → Claude «Se cerró sin avisar a
+        // Persona1… [te toca: ¿OK a enviar esto a Persona1?]»): el aviso de una IA para contestar a alguien después de un [hecho] que decidió Humano
+        // (cierreDeHumano) o de hace más de SOL_MAX_H (v797: un cierre viejo ya no pregunta) no reabre «Te toca»: radar, sin despertar
+        const pR = !siNoParado && IAS.includes(mEtq.quien) && personaRespuesta(pideOk);
+        const mHe = pR && conv.filter((m) => IAS.includes(m.quien) && tsMs(m.ts) > tJx && tsMs(m.ts) < tsMs(mEtq.ts) && (etiquetaDe(m) || {}).hecho && !etiquetaDe(m).toca).pop();
+        const viejo = mHe && tsMs(mEtq.ts) - tsMs(mHe.ts) > SOL_MAX_H * 3600e3;
+        if (mHe && (viejo || cierreDeHumano(conv, mHe, etiquetaDe(mHe).hecho))) {
+          estado = "espera_ia"; espera = []; pideOk = null;
+          motivo = `📌 ${viejo ? `Cerrado el ${new Date(tsMs(mHe.ts)).toLocaleDateString("es-ES", { day: "2-digit", month: "2-digit" })}` : `Lo cerró Humano (${hhmm(tsMs(mHe.ts))})`}: el aviso de ${mEtq.quien} para ${pR.nombre} no lo reabre`;
+        }
+        // v810 P3 (#357, «Mejoras del Edificio»: «Te toca (Persona1 y Persona2, no tú): … pegue aquí lo que sale de git log…»
+        // salía sí/no a Humano por v799 #28): en un tema de la propia Oficina lo que tienen que hacer otras personas no es de Humano: lo
+        // lleva el coordinador de la oficina y el tema queda «⏸ Esperando a Persona1 y Persona2» (sin botones, sin despertar a nadie)
+        else if (etq.paraOtros && !siNoParado && temaDeLaOficina(h.titulo || tituloHilo(raiz.texto))) {
+          estado = "espera_otro"; espera = []; pideOk = null;
+          esperaA = { quien: etq.paraOtros.a, que: "lo lleva el coordinador de la oficina", t: tsMs(mEtq.ts), ts: mEtq.ts, de: mEtq.quien, ia: mEtq.quien };
+          motivo = `⏸ Esperando a ${esperaA.quien} desde ${desdeCuando(esperaA.t, ahora)}: ${esperaA.que}`;
+        }
       }
       else if (etq.hace) {
         const ia = etq.hace.ia; espera = [ia];
@@ -2732,14 +2771,17 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
         else if (mins > 20 && IAS.includes(ia)) { estado = "parado"; motivo = `➡️ ${que} — no se ha despertado a ${ia}: mete presión`; }
         else { estado = "espera_ia"; motivo = `➡️ ${que}`; }
       } else if (etq.hecho && !cierraValido(mEtq.quien)) cierreBloqueado(h.ts, mEtq);   // v765: guardia de cierres (solo IAs o Humano)
-      else if (etq.hecho && ahora - tsMs(mEtq.ts) <= SOL_MAX_H * 3600e3 && (solPend = solicitanteDe(raiz.texto, h.titulo || tituloHilo(raiz.texto))) && !respondidoA(conv.slice(1), solPend)) {   // v778 (v797: solo cierres de las últimas 36 h)
+      else if (etq.hecho && ahora - tsMs(mEtq.ts) <= SOL_MAX_H * 3600e3 && !cierreDeHumano(conv, mEtq, etq.hecho) && (solPend = solicitanteDe(raiz.texto, h.titulo || tituloHilo(raiz.texto))) && !respondidoA(conv.slice(1), solPend)) {   // v778 (v797: solo cierres de las últimas 36 h; v810: no si cerró Humano)
         // un [hecho] en algo que pidió otra persona no cierra sin respuesta: te toca «¿Le contesto a X?» con el borrador exacto
         estado = "humano"; espera = [];
         const borr = borradorSolicitante(solPend, mEtq.texto, etq.hecho);
+        if (borradorInterno(borr, solPend)) { estado = "espera_ia"; espera = ["Coo"]; motivo = `📨 Falta contestar a ${solPend.a}: el cierre de ${mEtq.quien} no se puede mandar tal cual; lo redacta Coo`; }   // v810 P1c
+        else {
         motivo = `📨 ¿Le contesto a ${solPend.a}? El [hecho] de ${mEtq.quien} (${hhmm(tsMs(mEtq.ts))}) no cierra sin respuesta a quien lo pidió`;
         pideOk = { pregunta: `¿Le contesto a ${solPend.a}?`, de: IAS.includes(mEtq.quien) ? mEtq.quien : "Coo", para: solPend.a, canal: solPend.canal, borrador: borr,
           t: tsMs(mEtq.ts), fuente: textoPlano(mEtq.texto), quien: mEtq.quien, solicitante: true };
         borradorSol = { a: solPend.a, canal: solPend.canal, texto: borr };
+        }
       }
       else if (etq.hecho) { estado = "cerrado"; espera = []; cerradoPor = mEtq.quien; motivo = `✔ cerrado en el hilo (hecho${etq.hecho !== true ? ": " + etq.hecho : ""})`; }
     }
@@ -3179,7 +3221,9 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       if (atascado.porque) motivo = `⏫ ${atascado.ia} parado en «${tt}»: ${atascado.porque} · escalado al coordinador ${hhmm(atascado.escalado)}`;   // v795
       ultTexto = motivo; ultQuien = "la oficina"; ultT = atascado.desde || ahora;
     }
-    if (esperaA && !esperaA.proceso && estado === "espera_otro" && !enMarcha.length) {
+    // v810 (#357, «[espera: Claude con escritura en QA/PRODORG]» salía «Claude con escritura… no contesta desde el
+    // lunes: ¿le insisto?» en «Te toca»): esperar a una IA (con lo que le falta) no es una persona que no contesta; se queda esperando
+    if (esperaA && !esperaA.proceso && estado === "espera_otro" && !enMarcha.length && !/^\s*(?:Claude|Cursor|Coo|Grok|Charla|Gus)\b/i.test(String(esperaA.quien || ""))) {
       const tSigo = Math.max(0, ...conv.filter((m) => m.quien === "Humano" && tsMs(m.ts) > esperaA.t && SIGO.test(textoPlano(m.texto))).map((m) => tsMs(m.ts)));
       const desdeI = Math.max(esperaA.t, tSigo);
       if (horasTrabajo(desdeI, ahora) >= 12 * 3600e3) {
@@ -4875,6 +4919,13 @@ function etiquetaDe(m) {
   if (/^\s*(?:🤖|:robot_face:)\s*[*_]*\s*Oficina\b/u.test(t)) return null;
   for (const x of t.matchAll(/\[\s*(te toca|lo hace|hecho|espera)\s*:?\s*([^\]]*)\]/gi)) {
     if (!x[2].trim() && x[1].toLowerCase() !== "hecho" && /\p{L}/u.test(t.slice(x.index + x[0].length).replace(/\[\s*(te toca|lo hace|hecho|espera)\b[^\]]*\]/gi, ""))) continue;
+    // v810 (#357, «Cierre de coordinación» de Coo: «…pongo en el hilo el texto literal con [te toca: ¿envío tal cual?]. No dejo
+    // ninguna tarjeta… [lo hace: …] [espera: …]» salía en «Te toca» con «¿envío tal cual?»): un [te toca: …] CON texto que va dentro
+    // de una frase (justo detrás de «con/un/una/el/la/pongo/dejo…»), con más frase detrás, en un mensaje que acaba con OTRAS
+    // etiquetas, también solo la nombra: mandan las del final
+    if (x[1].toLowerCase() === "te toca" && x[2].trim() && /\b(?:con|un|una|el|la|del|al|cada|sin|pongo|pone|dejo|deja|escribo|escribe|meto|mete)\s*$/i.test(t.slice(Math.max(0, x.index - 20), x.index))) {
+      const resto = t.slice(x.index + x[0].length), cola = resto.match(/(?:\s*\[\s*(?:te toca|lo hace|hecho|espera)\b[^\]]*\]\s*)+\s*$/i);
+      if (cola && !/\[\s*te toca\b/i.test(cola[0]) && /\p{L}/u.test(resto.slice(0, resto.length - cola[0].length))) continue; }
     hay = true; const k = x[1].toLowerCase(), v = x[2].trim();
     // v638 (punto 5): una hora HH:MM no parte (ni un guion dentro de un nombre, «Proyecto-Datos»): separan —, –, « - » y unos dos puntos que no son de hora
     if (k === "espera") { const vp = protegeHoras(v), mm = vp.match(/^(.+?)\s*(?:[—–]|\s-\s|:)\s*([\s\S]*)$/);
