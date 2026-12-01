@@ -657,6 +657,8 @@ function cambioOficina(desde, deps = DEP_OFICINA, huellas = huellaArranque, mt =
 // v635: fuera del horario de Humano (horario-laboral.js; config.local.json «horarioLaboral» u OFICINA_HORARIO) lo que se le pide va en
 // cola en la COPIA que sale a la página (Te toca, título, campanita, OK); solo lo urgente de PROD pasa. El estado de la vuelta no cambia.
 const HORARIO = require("./horario-laboral.js");
+// v804 (caja única): una sola decisión de la caja de cada hilo (caja-hilo.js); de ella salen caja, «Te toca», botones y la sala
+const CAJA = require("./caja-hilo.js");
 let horarioCfg = { t: 0, c: HORARIO.POR_DEFECTO };
 const horarioAhora = () => { if (PRUEBAS) return HORARIO.POR_DEFECTO; if (Date.now() - horarioCfg.t > 60e3) horarioCfg = { t: Date.now(), c: HORARIO.leeConfig() }; return horarioCfg.c; };
 // v659b (26/11, coordinador: «PRUEBA-relevo automático B — parte 2» salía en «Te toca»): las pruebas nunca te tocan. Es prueba el
@@ -3693,7 +3695,10 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
   const deTi = hilos.filter((h) => h.estado === "humano" && noResuelto(h)).map((h) => ({ tipo: "hilo", hilo: h.ts, titulo: h.titulo, quien: h.ult.quien, texto: h.retenido ? h.motivo : h.ult.texto, url: h.url, t: h.desde, cruzado: h.cruzado, opciones: h.opciones, pideOk: h.pideOk, teToca: h.teToca || "", ...(h.teTocaGrupo ? { teTocaGrupo: h.teTocaGrupo } : {}), ...(h.retenido ? { retenido: h.retenido } : {}) }))
     .concat(sueltas.map((x) => ({ tipo: "timbre", titulo: "Decisión del canal git (sin tema: ábrela)", quien: "canal", texto: x.texto, url: x.url, t: x.t, cruzado: [], opciones: [] })));
   const trabajandoAhora = [...new Set(hilos.flatMap((h) => (h.trabajan || []).map((x) => x.ia)))];   // v723: la misma fuente para el menú
-  return { hilos, monis, deTi, frenosHora: L.lanz.length, relanzar, trabajandoAhora };
+  // v804: la caja única decide; lo que no es «toca» sale de «Te toca» y pierde pregunta y botones («Va junto con…»)
+  const salida = { hilos, monis, deTi, frenosHora: L.lanz.length, relanzar, trabajandoAhora };
+  try { CAJA.aplica(salida, { resuelto: (h) => !noResuelto(h) }); } catch (e) {}
+  return salida;
 }
 
 // ---------- historial de la semana (v30): temas nuevos y mensajes por persona, los últimos 7 días ----------
@@ -4115,6 +4120,7 @@ async function refrescar() {
     // v585 (pedido 21): el único punto del invariante, justo antes de publicar. No lanza nada: deja la señal para el guardián
     try { DUENOS.publica(a, { logs: LOGS, ...vueltaSinBloqueo }); } catch (e) { anota(`v585 dueños: ${limpiaErr(e.message)}`); }
     try { vigilaEscalados(a.hilos, Date.now()); } catch (e) {}   // v805: plazo de 1 h para el coordinador; si no, aviso al jefe
+    try { CAJA.aplica(a); } catch (e) { anota(`v804 caja única: ${limpiaErr(e.message)}`); }   // v804: los dueños cambian cajas: otra vez la caja única
     if (!estado.listo || estado.heredado) { const s = (t) => t ? Math.round((t - arranque) / 100) / 10 + " s" : "—";   // v280: cuánto tarda en arrancar (v566: o en dejar de enseñar lo heredado)
       anota(`arranque: lista en ${s(Date.now())} (Slack a los ${s(tArranque.slack)}, canal git a los ${s(tArranque.git)}, vuelta ${vuelta})`); }
     delete errores.analisis;   // v565: analizado bien: fuera el aviso (antes, un fallo suelto de analizar se quedaba pintado hasta reiniciar)
@@ -4326,6 +4332,7 @@ function auditaToca({ est = estado, logs = LOGS, log } = {}) {
   const fallos = AUD.audita(est || {}, { esPrueba: typeof esPrueba === "function" ? esPrueba : null }); if (!fallos.length) return [];   // a) la regla de v659b
   AUD.aplica(fallos, { logs, ...(log ? { log } : {}) });
   const fuera = new Set(fallos.map((x) => x.hilo)); if (est && est.deTi) est.deTi = est.deTi.filter((d) => !(d.tipo === "hilo" && fuera.has(d.hilo)));
+  try { CAJA.aplica(est); } catch (e) {}   // v804: la caja sigue a «Te toca» (sin esto, caja «toca» fuera de «Te toca»)
   return fallos;
 }
 alAbrir(() => { setTimeout(() => { traeLatidosOtro(); }, 20e3).unref(); setInterval(() => { traeLatidosOtro(); }, 2 * MIN).unref(); });   // v683
