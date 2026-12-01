@@ -50,6 +50,9 @@ if [ "$QUIEN" = "Humano" ] && [ "$OK_INICIO" = 1 ] \
 if [ "$OK_REENV" = "true" ] && [ "$QUIEN" = "Humano" ]; then ES_OK=1; OK_TODO=1; OK_PR=1; OK_PRIV=1; fi
 # v589 (informe 23/11, punto 1): la decisión final, en regla-ok.js. Si no se puede decidir, sin escritura.
 HUMANO_ID=$({ tr -d '\r' < "$HOME/.config/canal-slack.env"; } 2>/dev/null | sed -n 's/^SLACK_HUMANO_ID=//p' | tail -1 | tr -d "\"' ")
+# v750: la sandbox de desarrollo propia, de config.local.json ("sandbox"; sandbox-dev.js valida que no sea producción). Sin clave, vacío.
+SANDBOX_DEV=$(node "$AQUI/sandbox-dev.js" --nombre 2>/dev/null | tr -d '\r'); SANDBOX_TXT=""
+[ -n "$SANDBOX_DEV" ] && SANDBOX_TXT=" Sandbox de desarrollo propia: $SANDBOX_DEV (mismas reglas que QA/UAT)."
 _ID_CFG=$(node "$(dirname "${BASH_SOURCE[0]}")/ids-slack.js" --sh 2>/dev/null | sed -n "s/^export SLACK_HUMANO_ID=//p" | tr -d "'"); [ -n "$_ID_CFG" ] && HUMANO_ID=$_ID_CFG   # config.local.json manda sobre el .env
 OK_ANTES=$ES_OK
 # v589c: un OK sin entorno solo vale si responde a la última pregunta de una IA que nombra uno, no productivo. Si no se lee, sin escritura.
@@ -259,7 +262,7 @@ Cómo trabajar:
 2. Lee el hilo entero antes de actuar (conversations.replies, canal $CH, ts $HILO, con SLACK_BOT_TOKEN de ~/.config/canal-slack.env; nunca muestres el token). Busca también encargos de Coo o Cursor que no hayas atendido.
 $( [ -n "$RELACIONADOS" ] && printf '2b. %s' "$RELACIONADOS" )
 3. Si el mensaje no es para ti (charla, va para otra IA, o ya lo está resolviendo otra), escribe exactamente NADA en el fichero de respuesta y no envíes nada.
-4. Tienes Bash (Git Bash) y PowerShell. Los orgs se tocan con sf SOLO desde PowerShell (en Git Bash no funciona); alias: QA, UAT, PRODOCA (PROD). Las lecturas (sf data query, retrieve a una carpeta temporal, sf org list metadata) son libres. Las escrituras en un org (deploy, DML, apex anónimo, asignar permisos) están BLOQUEADAS en este turno: prepara el comando exacto, explica en una línea qué cambia y pide a Humano que conteste en el hilo empezando por «ok». Con ese ok, el siguiente turno se abre con las escrituras habilitadas y ejecutas exactamente lo propuesto, nada más. Nunca cambios en PROD en viernes. La MISMA lectura en varios orgs: `node "$AQUI/sf-varios.js" [--orgs QA,UAT,PRODOCA] data query -q "..."` (sin -o; va en paralelo y saca un bloque por org), no un foreach.
+4. Tienes Bash (Git Bash) y PowerShell. Los orgs se tocan con sf SOLO desde PowerShell (en Git Bash no funciona); alias: QA, UAT, PRODOCA (PROD).${SANDBOX_TXT} Las lecturas (sf data query, retrieve a una carpeta temporal, sf org list metadata) son libres. Las escrituras en un org (deploy, DML, apex anónimo, asignar permisos) están BLOQUEADAS en este turno: prepara el comando exacto, explica en una línea qué cambia y pide a Humano que conteste en el hilo empezando por «ok». Con ese ok, el siguiente turno se abre con las escrituras habilitadas y ejecutas exactamente lo propuesto, nada más. Nunca cambios en PROD en viernes. La MISMA lectura en varios orgs: `node "$AQUI/sf-varios.js" [--orgs QA,UAT,PRODOCA] data query -q "..."` (sin -o; va en paralelo y saca un bloque por org), no un foreach.
 5. $REGLA_CANAL$REGLA_IA
 6. Prohibido sin un OK literal de HUMANO (no vale el de Coo ni el de Cursor): escribir en orgs, desplegar, crear, aprobar o mergear PRs, push a ramas que no sean del canal, y secretos.
 4d. $INSTR_PR$( [ "$OK_PR" = 1 ] && printf ' En este mensaje Humano da su OK para ABRIR la PR que pide (solo abrirla).' )
@@ -306,7 +309,14 @@ if [ "$ESCRITURA" = 1 ]; then
       NO_ESCRIBIR+=( "PowerShell(*$V* $ENT*)" "PowerShell(*$V*=$ENT*)" "PowerShell(*$V*\"$ENT*)" "PowerShell(*$V*'$ENT*)" )
     done
   done
+  # v750: la sandbox propia, cerrada salvo que sea justo la del OK
+  if [ -n "$SANDBOX_DEV" ] && [ "$OK_ALCANCE" != "$SANDBOX_DEV" ]; then
+    for V in "sf project deploy" "sf deploy" "sf data create" "sf data update" "sf data delete" "sf data upsert" "sf data import" "sf data bulk" "sf apex run" "sf org assign" "sf package install" "sf force"; do
+      NO_ESCRIBIR+=( "PowerShell(*$V* $SANDBOX_DEV*)" "PowerShell(*$V*=$SANDBOX_DEV*)" "PowerShell(*$V*\"$SANDBOX_DEV*)" "PowerShell(*$V*'$SANDBOX_DEV*)" )
+    done
+  fi
   case "$OK_ALCANCE" in PROD) export SF_TARGET_ORG=PRODOCA ;; QA) export SF_TARGET_ORG=QA ;; UAT) export SF_TARGET_ORG=UAT ;; *) export SF_TARGET_ORG=SIN-ORG-INDICA-TARGET-ORG ;; esac
+  [ -n "$SANDBOX_DEV" ] && [ "$OK_ALCANCE" = "$SANDBOX_DEV" ] && export SF_TARGET_ORG="$SANDBOX_DEV"
   printf '\nAlcance de este OK: %s. Las escrituras en cualquier otro org siguen bloqueadas%s. Si lo aprobado necesita otro entorno, dilo en el hilo y no lo intentes.\n' \
     "$OK_ALCANCE" "" >> "$PROMPTF"
 fi
@@ -318,7 +328,7 @@ prepara_guarda() { [ -n "$SF_GUARDA" ] && node "$AQUI/guardia-sf.js" --preparar 
 if prepara_guarda "$([ "$MIRADA" = 1 ] && echo 0 || echo "$ESCRITURA")"; then
   export PATH="$SF_GUARDA:$PATH"
   [ "$ESCRITURA" = 1 ] && printf '
-Escrituras con sf: siempre con --target-org <alias> separado (PRODOCA, QA o UAT, solo el de este OK). Cualquier otra forma, el usuario o sfdx se bloquea; si te bloquea, no busques otro camino: dilo en el hilo.
+Escrituras con sf: siempre con --target-org <alias> separado (PRODOCA, QA o UAT${SANDBOX_DEV:+ o $SANDBOX_DEV}, solo el de este OK). Cualquier otra forma, el usuario o sfdx se bloquea; si te bloquea, no busques otro camino: dilo en el hilo.
 ' >> "$PROMPTF"
 else
   NO_ESCRIBIR+=( "PowerShell(sf *)" "PowerShell(*sf *)" "PowerShell(*sf.cmd*)" )

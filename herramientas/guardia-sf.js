@@ -59,7 +59,14 @@ function sfReal(ruta, local, propia) {   // propia: la carpeta de la guardia, qu
   return fs.existsSync(node) && run ? { real: [node, "--no-deprecation", run], binpath: path.join(bin, "sf.cmd") } : null;
 }
 
+// v750: la sandbox de desarrollo propia (config.local.json "sandbox", sandbox-dev.js) es un alias más, con las mismas reglas; nunca producción.
+function aliasCon() {
+  let sb = ""; try { sb = require(path.join(__dirname, "sandbox-dev.js")).sandbox(); } catch (e) {}
+  return sb && !Object.values(ALIAS).includes(sb) ? { ...ALIAS, [sb]: sb } : ALIAS;
+}
+
 function preparar(dir, escritura, alcance) {
+  const ALIAS = aliasCon();
   const nombrados = String(alcance || "").split(",").map((x) => x.trim()).filter(Boolean);
   if (nombrados.some((x) => !ALIAS[x])) throw new Error("alcance desconocido");
   // v589c: exactamente un entorno; sin él (o con varios), ninguna escritura
@@ -99,7 +106,7 @@ function guardia(args) {
   return r.error ? corta("no se ha podido lanzar el sf real") : (r.status === null ? 1 : r.status);
 }
 
-module.exports = { decidir, preparar, sfReal, ALIAS };
+module.exports = { decidir, preparar, sfReal, ALIAS, aliasCon };
 if (require.main === module) {
   if (process.argv[2] === "--preparar") {
     try { preparar(process.argv[3], process.argv[4], process.argv[5]); } catch (e) { process.exit(1); }

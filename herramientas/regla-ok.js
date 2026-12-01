@@ -12,7 +12,16 @@ function esOk(t) {
 }
 // v589 (informe 23/11, punto 1): quién, dónde y para qué vale un OK de ESCRITURA. Ante cualquier duda, no vale.
 const ENTORNOS = [["PROD", /(^|[^\p{L}\d])(prod|prodoca|producci[oó]n)(?![\p{L}\d])/iu], ["QA", /(^|[^\p{L}\d])qa(?![\p{L}\d])/iu], ["UAT", /(^|[^\p{L}\d])uat(?![\p{L}\d])/iu]];
-const alcanceDe = (t) => ENTORNOS.filter(([, re]) => re.test(String(t || ""))).map(([n]) => n);
+// v750: más la sandbox de desarrollo propia de config.local.json ("sandbox", sandbox-dev.js); nunca producción. Sin clave, como antes.
+// (sandbox-dev.js solo admite letras, números, _ y -: nada que escapar en la expresión)
+let entornosCache = null;
+function entornos() {
+  if (entornosCache) return entornosCache;
+  let sb = ""; try { sb = require("./sandbox-dev.js").sandbox(); } catch (e) {}
+  entornosCache = sb ? [...ENTORNOS, [sb, new RegExp("(^|[^\\p{L}\\d])" + sb + "(?![\\p{L}\\d])", "iu")]] : ENTORNOS;
+  return entornosCache;
+}
+const alcanceDe = (t) => entornos().filter(([, re]) => re.test(String(t || ""))).map(([n]) => n);
 const DUDA = /[?¿]|(^|[^\p{L}])(no|ni|nunca|tampoco|espera|cancela|todav[ií]a|a[uú]n|pero)(?!\p{L})|(^|[^\p{L}])(si|cuando)\s+(te\s+|os\s+|le\s+)?(doy|das)(?!\p{L})|^\s*[>«]/iu;
 const DOY_OK = /(^|[^\p{L}])(doy|damos|tienes|ten[eé]is)\s+(el\s+|mi\s+|nuestro\s+)?(ok|okey|okay|visto bueno)(?!\p{L})/iu;
 const primeraLinea = (t) => (String(t || "").replace(/<@[A-Z0-9]+>/g, " ").split(/\r?\n/).find((l) => l.trim()) || "").trim();
