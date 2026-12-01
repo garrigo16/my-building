@@ -89,7 +89,7 @@ module.exports = async ({ prueba, igual }) => {
     await prueba("v659: por defecto solo se ve el Refugio (a toda la ventana) y, en la esquina, «Menú» (v664)", async () => {
       const f = await fuera(), v = await boton("#mv-pc-menu"), caja = await ev("(()=>{const r=document.querySelector('.torre-caja').getBoundingClientRect();return [Math.round(r.left),Math.round(r.top),Math.round(r.width)===innerWidth,Math.round(r.height)===innerHeight]})()");
       igual([f, !!v && v.arriba && /Menú/.test(v.txt) && v.h <= 56, caja], [[], true, [0, 0, true, true]], "nada fuera del Refugio; «Menú» a mano; Refugio a toda la ventana: " + JSON.stringify(v));
-      igual(await Promise.all(["header", "#deti", "#equipo", "#temas", "#hoy", "#entreias", "#update", ".rv-barra", "#inf-abrir"].map(visible)), Array(9).fill(false), "paneles ocultos");
+      igual(await Promise.all(["header", "#deti", "#equipo", "#temas", "#hoy", "#entreias", "#update", ".rv-barra", "#inf-abrir"].map(visible)), [false, false, false, false, false, false, true, false, false], "paneles ocultos (v809d: la línea #update sí, suelta arriba a la derecha)");
     });
     await prueba("v659: el icono despliega lo demás, se recuerda al recargar y vuelve a ocultarlo («Volver al Refugio», v664)", async () => {
       await despliega(); await espera(350);

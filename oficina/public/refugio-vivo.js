@@ -97,7 +97,13 @@ body.rv-lleno .torre-cab{display:none}
 #rv .rv-barra>#update:is(.up-lista,.up-pospuesta,.up-estrenando,.up-estrenada){border-color:${C.cobreL};color:#fff}
 #rv .rv-barra>#update .up-btn{padding:2px 9px;font-size:12px;white-space:nowrap}
 #rv .rv-barra>#update .up-auto{margin-left:2px;font-size:12px}
-@media (max-width:760px){#rv .rv-barra>#update .up-auto{display:none}}
+body.rv-solo #rv>#update{position:fixed;top:10px;right:14px;z-index:16;display:flex;align-items:center;flex-wrap:nowrap;gap:6px;margin:0;padding:3px 10px;min-height:30px;max-width:min(560px,70vw);border:1px solid #6a5a4c;border-radius:8px;background:rgba(33,27,25,.92);color:#d3c6b4;font-size:12.5px;line-height:1.3}   /* v809d: suelta con «solo el Refugio» */
+body.rv-solo #rv>#update[hidden]{display:none}
+body.rv-solo #rv>#update .up-txt{flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.rv-solo #rv>#update:is(.up-lista,.up-pospuesta,.up-estrenando,.up-estrenada){border-color:${C.cobreL};color:#fff}
+body.rv-solo #rv>#update .up-btn{padding:2px 9px;font-size:12px;white-space:nowrap}
+body.rv-solo #rv>#update .up-auto{margin-left:2px;font-size:12px}
+@media (max-width:760px){#rv .rv-barra>#update .up-auto,body.rv-solo #rv>#update .up-auto{display:none}}
 .rv-cuenta{flex:none;display:flex;gap:9px;padding:0 4px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#d3c6b4}
 .rv-cuenta b{color:#fff}
 .rv-vista{position:relative;overflow:hidden;background:${C.roca2};cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;outline-offset:-3px}
@@ -1203,8 +1209,10 @@ let plegadoAntes=null, pantallaReal=false;
 let casaUpdate=null;
 function llevaUpdate(si){
   const u=document.getElementById("update"), b=rv.querySelector(".rv-barra"); if(!u||!b) return;
-  if(si){ if(u.parentNode===b) return; if(!casaUpdate){ casaUpdate=document.createComment("update"); u.before(casaUpdate); } rv.querySelector("#rv-toca").after(u); }
-  else if(casaUpdate&&u.parentNode===b) casaUpdate.after(u);
+  // v809d: con «solo el Refugio» (body.rv-solo) la franja también se esconde: la línea va suelta, arriba a la derecha (CSS #rv>#update)
+  const solo=!!(document.body&&document.body.classList&&document.body.classList.contains("rv-solo")), dest=solo?rv:b;
+  if(si){ if(u.parentNode===dest) return; if(!casaUpdate){ casaUpdate=document.createComment("update"); u.before(casaUpdate); } if(solo) rv.appendChild(u); else rv.querySelector("#rv-toca").after(u); }
+  else if(casaUpdate&&(u.parentNode===b||u.parentNode===rv)) casaUpdate.after(u);
 }
 function ponLleno(si,real){
   if(si===lleno||(si&&!activo())) return; if(si) scrollAntes=scrollY;

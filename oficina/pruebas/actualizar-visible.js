@@ -36,6 +36,10 @@ module.exports = async ({ prueba, igual, casa }) => {
     casa(rvj, /function ponLleno\([\s\S]{0,1500}classList\.toggle\("rv-lleno",si\)[^\n]*llevaUpdate\(si\|\|document\.body\.classList\.contains\("rv-solo"\)\)/, "al entrar y salir del Edificio (ponLleno), sin sacarla si sigue «solo el Refugio»");
     // v809c (con body.rv-solo #update quedaba 0×0 dentro de main oculta): «solo el Refugio» también la lleva a la franja
     casa(rvj, /function aplicaSolo\([\s\S]{0,1500}classList\.toggle\("rv-solo",si\);\s*llevaUpdate\(si\|\|lleno\)/, "al entrar y salir de «solo el Refugio» (aplicaSolo)");
+    // v809d (con body.rv-solo la .rv-barra también es display:none): suelta arriba a la derecha, visible
+    casa(rvj, /function llevaUpdate\(si\)\{[\s\S]{0,600}contains\("rv-solo"\)[\s\S]{0,300}if\(solo\) rv\.appendChild\(u\)/, "con «solo el Refugio» la línea va suelta dentro del Refugio (no a la franja escondida)");
+    casa(rvj, /body\.rv-solo #rv>#update\{position:fixed;top:10px;right:14px;z-index:16;display:flex/, "y se ve arriba a la derecha, por encima del Edificio (z-index 16 > 15)");
+    igual(/body\.rv-solo[^{]*#rv>#update[^{]*\{[^}]*display:none/.test(rvj.replace(/body\.rv-solo #rv>#update\[hidden\]\{display:none\}/, "").replace(/@media \(max-width:760px\)\{[^}]*\}\}/, "")), false, "nada la esconde con «solo el Refugio» salvo [hidden] (y la casilla en ≤760 px)");
     const main = nodo("main"), up = nodo("update"), deti = nodo("deti-tit"), barra = nodo("", "rv-barra"), toca = conMovimiento(nodo("rv-toca")), cuenta = nodo("rv-cuenta");
     mete(main, nodo("reinicio"), conMovimiento(up), deti); mete(barra, toca, nodo("rv-pizarra"), nodo("rv-fb"), cuenta);
     const doc = { getElementById: (id) => (id === "update" ? up : null), createComment: () => conMovimiento(nodo("#comentario")) };
