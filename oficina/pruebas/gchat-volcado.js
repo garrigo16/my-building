@@ -6,7 +6,8 @@ const fs = require("fs"), path = require("path"), os = require("os");
 const { conNavegador } = require("./refugio-cdp.js");
 const G = require("../../herramientas/gchat-leer.js");
 const FIX = fs.readFileSync(path.join(__dirname, "gchat-volcado.html"), "utf8");
-const hora = (ts) => (typeof G.horaDe === "function" ? G.horaDe(ts) : "sin horaDe");
+// con la hora REAL (la de la página): en la suite otra prueba puede dejar el reloj falso en otro día y «hoy» no casaría
+const hora = (ts) => (typeof G.horaDe === "function" ? G.horaDe(ts, (global.FechaReal || Date).now()) : "sin horaDe");
 
 module.exports = async ({ prueba, igual, casa }) => {
   console.log("v789: el lector de Google Chat con la página real de «Inicio» (anónima)");

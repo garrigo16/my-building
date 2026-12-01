@@ -25,7 +25,8 @@ module.exports = async ({ prueba, igual, casa }) => {
   });
 
   await prueba("v779: leerSlack con el hilo de Certificados: Coo repetido a 24 s cuenta una vez; en otro hilo, a 5 min, dos", async () => {
-    const f0 = global.fetch, ahoraR = Date.now() / 1000;
+    const f0 = global.fetch, ahoraR = Date.now() / 1000, t0 = process.env.OFICINA_PRUEBA_SLACK_TOKEN;
+    process.env.OFICINA_PRUEBA_SLACK_TOKEN = "xoxb-de-mentira";   // sin depender del token de verdad del equipo (fetch es falso)
     const R1 = (ahoraR - 3 * 3600).toFixed(6), R2 = (ahoraR - 3 * 3600 + 7).toFixed(6);
     const a1 = (ahoraR - 1800).toFixed(6), a2 = (+a1 + 23.278320).toFixed(6), b2 = (+a1 + 300).toFixed(6);
     const raiz = (ts, latest) => ({ type: "message", user: "UHUMANO0001", text: `*Hilo: Certificados ${ts}*`, ts, thread_ts: ts, reply_count: 2, latest_reply: latest });
@@ -41,7 +42,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       const hs = await S.leerSlack(), h1 = hs.find((h) => h.ts === R1), h2 = hs.find((h) => h.ts === R2);
       igual([h1 && h1.msgs.length, h1 && h1.msgs.filter((m) => m.quien === "Coo").length], [2, 1], "Certificados: la raíz y un solo mensaje de Coo");
       igual(h2 && h2.msgs.filter((m) => m.quien === "Coo").length, 2, "control, 5 min: los dos de Coo");
-    } finally { global.fetch = f0; }
+    } finally { global.fetch = f0; if (t0 === undefined) delete process.env.OFICINA_PRUEBA_SLACK_TOKEN; else process.env.OFICINA_PRUEBA_SLACK_TOKEN = t0; }
   });
 
   await prueba("v779: el envío de la oficina al hilo es idempotente: el mismo texto al mismo hilo en 2 min no sale otra vez", () => {

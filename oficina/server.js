@@ -73,6 +73,8 @@ function cfg(txt) {
       const m = l.match(/^\s*([A-Z0-9_]+)=(.*)$/); if (m) o[m[1]] = m[2].trim().replace(/^["']|["']$/g, "");
     }
   } catch (e) {}
+  // pruebas: un token falso por entorno cuando el equipo no tiene ~/.config/canal-slack.env (las pruebas no dependen del token de verdad)
+  if (PRUEBAS && !o.SLACK_BOT_TOKEN && process.env.OFICINA_PRUEBA_SLACK_TOKEN) o.SLACK_BOT_TOKEN = process.env.OFICINA_PRUEBA_SLACK_TOKEN;
   if (!PRUEBAS) { try { require(path.join(__dirname, "..", "herramientas", "ids-slack.js")).aplicaIds(o); } catch (e) {} }   // IDs de Slack: config.local.json manda sobre el .env
   if (delDisco && !PRUEBAS) cfgCache = { t: Date.now(), v: { ...o } };
   return o;

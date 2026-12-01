@@ -62,13 +62,17 @@ module.exports = async ({ prueba, igual, casa }) => {
       // (se lee en la misma tarea que pinta(), que es síncrono: el refresco de la página no puede pisar J.traerYa en medio; se repite hasta 10 veces por si acaso)
       const texto = async (tr) => ev(`(async()=>{ let x=''; for (let i=0;i<10;i++) { J.traerYa=${JSON.stringify(tr)}; window.tocanPC.pinta(); x=document.getElementById('pc-traer-ya').textContent; if (!/^⚡ Traer ya$/.test(x.trim())) break; await new Promise(r=>setTimeout(r,150)); } return x; })()`);
       await prueba("v770: el botón enseña leyendo → traído N | nada nuevo | falló y por qué (con Coo de respaldo)", async () => {
-        const t = Date.now(), hh = new Date(t).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
+        // hora REAL (la de la página): con el reloj falso de la suite en otro día, la página daba el pedido por caducado («⚡ Traer ya»)
+        const t = Real.now(), hh = new Real(t).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
         igual(await texto({ t, hilo: "700.1", fase: "leyendo" }), "leyendo Google Chat… (" + hh + ")");
         igual(await texto({ t, hilo: "700.1", fase: "traido", n: 1, tf: t }), "traído 1 de Google Chat " + hh);
         igual(await texto({ t, hilo: "700.1", fase: "traido", n: 0, tf: t }), "nada nuevo en Google Chat " + hh);
         igual(await texto({ t, hilo: "700.1", fase: "fallo", motivo: "la sesión de Google caducó", code: 200, tf: t }), "Google Chat falló: la sesión de Google caducó · pedido a Coo " + hh);
         igual(await texto({ t, hilo: "700.1", fase: "fallo", motivo: "no hay Chrome ni Chromium", code: 0, tf: t }), "Google Chat falló: no hay Chrome ni Chromium");
       });
+      // la prueba del lector reescribe el documento (document.write): los temporizadores de la página que salten después fallan
+      // sin que sea un error de la página; «sin errores» cuenta solo lo de antes
+      const nErr = errores.length;
       await prueba("v770: el lector de Google Chat saca los no leídos (por aria-label o negrita) y reconoce la página de login", async () => {
         const r = await ev(`(()=>{ document.open(); document.write(${JSON.stringify(FIXTURE)}); document.close(); return ${G.EXTRACTOR}; })()`);
         igual([r.sesion, r.candidatos], [true, 3]);
@@ -77,7 +81,7 @@ module.exports = async ({ prueba, igual, casa }) => {
         const l = await ev(`(()=>{ document.open(); document.write('<html><body><input type="email" aria-label="Correo"></body></html>'); document.close(); return ${G.EXTRACTOR}; })()`);
         igual([l.sesion, l.items.length], [false, 0], "login de Google");
       });
-      await prueba("v770: sin errores en la página", async () => { const e = errores.filter((x) => !/ResizeObserver/.test(x)); if (e.length) throw new Error(e.slice(0, 2).join(" | ")); });
+      await prueba("v770: sin errores en la página", async () => { const e = errores.slice(0, nErr).filter((x) => !/ResizeObserver/.test(x)); if (e.length) throw new Error(e.slice(0, 2).join(" | ")); });
     });
     if (!hay) console.log("  ⚠ sin Chrome: no se comprueban el botón ni el lector");
   } finally { fs.rmSync(T, { recursive: true, force: true }); }
