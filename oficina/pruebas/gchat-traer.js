@@ -59,7 +59,8 @@ module.exports = async ({ prueba, igual, casa }) => {
     });
     const hay = await conNavegador("gchat-traer", estado, async ({ ev, abre, errores }) => {
       await abre(1400, 900, 1, false); await espera(900);
-      const texto = async (tr) => ev(`(async()=>{ J.traerYa=${JSON.stringify(tr)}; window.tocanPC.pinta(); await new Promise(r=>setTimeout(r,150)); return document.getElementById('pc-traer-ya').innerText; })()`);
+      // (el refresco de la página puede pisar J.traerYa entre el pintado y la lectura con la suite cargada: se repite hasta 10 veces)
+      const texto = async (tr) => ev(`(async()=>{ let x=''; for (let i=0;i<10;i++) { J.traerYa=${JSON.stringify(tr)}; window.tocanPC.pinta(); await new Promise(r=>setTimeout(r,150)); x=document.getElementById('pc-traer-ya').innerText; if (!/^⚡ Traer ya$/.test(x.trim())) break; } return x; })()`);
       await prueba("v770: el botón enseña leyendo → traído N | nada nuevo | falló y por qué (con Coo de respaldo)", async () => {
         const t = Date.now(), hh = new Date(t).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
         igual(await texto({ t, hilo: "700.1", fase: "leyendo" }), "leyendo Google Chat… (" + hh + ")");
