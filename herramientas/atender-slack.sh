@@ -446,7 +446,7 @@ if [ -n "$REGLA_UNA" ] && [ -s "$RESPF" ] && [ "$(tr -d '[:space:]' < "$RESPF")"
     PUBD=$(mktemp -d)
     RESPF="$RESPF" CH="$CH" HILO="$HILO" OUT="$PUBD" node -e '
       const fs=require("fs"), e=process.env, t=fs.readFileSync(e.RESPF,"utf8").replace(/\r/g,"").trim();
-      const hoy=new Date().toLocaleDateString("es-ES",{day:"2-digit",month:"2-digit",timeZone:"Europe/Madrid"}), id="Claude-una-"+Date.now().toString(36);
+      const hoy=new Date().toLocaleDateString("es-ES",{day:"numeric",month:"numeric",timeZone:"Europe/Madrid"}).split("/").map((x)=>x.padStart(2,"0")).join("/"), id="Claude-una-"+Date.now().toString(36);
       const url="https://ocaglobal-grupo.slack.com/archives/"+e.CH+"/p"+e.HILO.replace(".","");
       const linea=(s)=>s.replace(/[|<>]/g," ").replace(/\s+/g," ").trim().slice(0,90);
       fs.writeFileSync(e.OUT+"/bloque.md",[`<!-- para: Coo | cc: JJ | responde-a: Slack (hilo ${e.HILO}) | id: ${id} | accion: informa | estado: hecho -->`,

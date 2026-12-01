@@ -197,7 +197,7 @@ fs.writeFileSync(O("tag.txt"),tags.join(" "));
 if(canalTxt){
   const estado=[...tags.map((t)=>t.replace(/^\[\s*|\s*\]$/g,"")),...(pregunta&&!teToca?[`te toca: ${pregunta}`]:[])].map(linea).join("; ");
   const url=(e.SLACK_WS_URL||"https://ocaglobal-grupo.slack.com")+"/archives/"+e.CH+"/p"+e.HILO.replace(".","");
-  const hoy=new Date().toLocaleDateString("es-ES",{day:"2-digit",month:"2-digit",timeZone:"Europe/Madrid"});
+  const hoy=new Date().toLocaleDateString("es-ES",{day:"numeric",month:"numeric",timeZone:"Europe/Madrid"}).split("/").map((x)=>x.padStart(2,"0")).join("/");
   const id="Cursor-slack-"+Date.now().toString(36);
   const para=git?e.QUIEN:([...new Set([...nombres(tags.filter((t)=>/^\[\s*lo hace/i.test(t)).join(" ")),...nombres((cab.match(/para:([^|]*)/i)||["",""])[1])])].join(", ")||"Coo");
   fs.writeFileSync(O("bloque.md"),[`<!-- para: ${para} | cc: JJ | responde-a: Slack (hilo «${linea(raiz)}») | id: ${id} | accion: ${git?"informa":"info"}${estado?` | estado: ${estado}`:""} -->`,
