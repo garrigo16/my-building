@@ -11,7 +11,7 @@ const RUTA_FIJA = /[A-Za-z]:[\\/]+Users[\\/]+[^\\/\s`'"<>$%{}]+|\/[a-z]\/Users\/
 // Excepciones: [fichero, línea o null para todo el fichero, motivo]
 const EXCEPCIONES = [
   ["CONTRIBUIR.md", 31, "el propio grep de comprobación de rutas personales (patrón, no ruta)"],
-  ["README.md", 67, "tabla de anonimizado: describe el patrón C:\Users\<usuario>"],
+  ["README.md", 68, "tabla de anonimizado: describe el patrón C:\Users\<usuario>"],
 ];
 
 function ficheros() {
