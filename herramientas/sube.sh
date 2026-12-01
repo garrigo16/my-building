@@ -18,6 +18,7 @@
 #        f2) v759 guardia de «toca»: antes del reinicio cuenta los hilos con caja «toca» en /api/estado (si no responde o no está
 #           listo, sin medida previa y no bloquea); tras el humo espera listo:true (SUBE_TOCA_SEG, 90 s) y vuelve a contar: si sube
 #           más de SUBE_TOCA_MAX (3), es humo fallido. subidas.log: toca_antes/toca_despues.
+#           v802: el tope viaja en la marca (version-preparada.json, toca_max): SUBE_TOCA_MAX=7 bash sube.sh <rama> vale para el botón.
 #        g) si el humo falla: git revert de lo subido, push, reinicio, humo y aviso (log y relevo del coordinador).
 #        h) UNA línea por subida en .evidencia/subidas.log con segundos por paso.
 # Nunca: force push, reset, reescribir main ni borrar ramas. Variables para las pruebas (repo de juguete): SUBE_REPO, SUBE_TESTS,
@@ -65,8 +66,14 @@ aviso() { echo "⚠ sube.sh: $1"; [ -n "$RELEVO" ] && echo "- $(date '+%d/%m %H:
 para() { echo "✘ sube.sh: $1"; linea "PARADA: $1"; exit 1; }
 
 prepara() {  # e) v780: sin reiniciar PROD: marca la versión preparada para el botón «Actualizar ahora» (actualizar-ahora.sh)
-  printf '{"rama":"%s","antes":"%s","nuevo":"%s","t":%s}
-' "$RAMA" "$ANTES" "$(g rev-parse --short HEAD)" "$(date +%s)" > "$REPO/.evidencia/version-preparada.json"
+  # v802: con el tope de la guardia de «toca» (toca_max = SUBE_TOCA_MAX, 3 por defecto), que actualizar-ahora.sh lee de aquí (la
+  # v797c se preparó con SUBE_TOCA_MAX=7 y el botón la medía con 3). Si la anterior sigue sin aplicar, se suma lo que pasaba de 3.
+  local m="$REPO/.evidencia/version-preparada.json" tope="$TOCA_MAX" mas
+  case "$tope" in ''|*[!0-9]*) tope=3;; esac
+  mas=$(node -e 'try{const n=Number(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).toca_max);console.log(Number.isInteger(n)&&n>3?n-3:0)}catch(e){console.log(0)}' "$m" 2>/dev/null)
+  case "$mas" in ''|*[!0-9]*) mas=0;; esac
+  printf '{"rama":"%s","antes":"%s","nuevo":"%s","t":%s,"toca_max":%s}
+' "$RAMA" "$ANTES" "$(g rev-parse --short HEAD)" "$(date +%s)" "$(( tope + mas ))" > "$m"
 }
 humo() {  # f) 200 en la oficina y /api/estado con datos; como mucho HUMO_SEG segundos
   local fin=$(( $(date +%s) + HUMO_SEG )) c

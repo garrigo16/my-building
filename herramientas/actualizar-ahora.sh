@@ -115,7 +115,9 @@ trap suelta_cerrojo EXIT
 MARCA="$REPO/.evidencia/version-preparada.json"
 mk() { node -e 'try{const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));console.log(j[process.argv[2]]||"")}catch(e){}' "$MARCA" "$1" 2>/dev/null; }
 RAMA="$(mk rama)"; RAMA="${RAMA:--}"; ANTES="$(mk antes)"; ANTES="${ANTES:--}"; NUEVO="$(g rev-parse --short HEAD)"
-echo "actualizar-ahora: estreno de main $NUEVO (preparada: rama $RAMA, antes $ANTES)"; rm -f "$MARCA"
+# v802: el tope de «toca» que dejó sube.sh en la marca (toca_max); SUBE_TOCA_MAX del entorno manda; sin ninguno, 3
+DE_TOPE="por defecto"; if [ -n "${SUBE_TOCA_MAX:-}" ]; then DE_TOPE="del entorno"; else t="$(mk toca_max)"; case "$t" in ''|*[!0-9]*) ;; *) TOCA_MAX="$t"; DE_TOPE="de la marca";; esac; fi
+echo "actualizar-ahora: estreno de main $NUEVO (preparada: rama $RAMA, antes $ANTES; tope de «toca» +$TOCA_MAX, $DE_TOPE)"; rm -f "$MARCA"
 TOCA_ANTES=$(toca_mide); [ -n "$TOCA_ANTES" ] || TOCA_ANTES="-"; echo "f2) «toca» antes del reinicio: $TOCA_ANTES"
 CIERRES_F=$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/sube-cierres.$$")   # f3) v765 guardia de cierres: hilos abiertos antes (solo si listo)
 curl -s --max-time 10 "$HUMO_URL/api/estado" 2>/dev/null | node "$AQUI/guardia-cierres.js" abiertos > "$CIERRES_F" 2>/dev/null
