@@ -15,10 +15,13 @@
 #           la rama en su commit, arranque real = humo de producción con vuelta atrás automática, equipo = hostname). Sin test
 #           rojo→verde declarado, para, salvo que la rama solo toque documentación.
 #        d) ff de main y push (nunca force).  e) reinicio de escucha y oficina.  f) humo: :4317 da 200 y /api/estado trae hilos.
+#        f2) v759 guardia de «toca»: antes del reinicio cuenta los hilos con caja «toca» en /api/estado (si no responde o no está
+#           listo, sin medida previa y no bloquea); tras el humo espera listo:true (SUBE_TOCA_SEG, 90 s) y vuelve a contar: si sube
+#           más de SUBE_TOCA_MAX (3), es humo fallido. subidas.log: toca_antes/toca_despues.
 #        g) si el humo falla: git revert de lo subido, push, reinicio, humo y aviso (log y relevo del coordinador).
 #        h) UNA línea por subida en .evidencia/subidas.log con segundos por paso.
 # Nunca: force push, reset, reescribir main ni borrar ramas. Variables para las pruebas (repo de juguete): SUBE_REPO, SUBE_TESTS,
-# SUBE_REINICIO, SUBE_HUMO_URL, SUBE_HUMO_SEG, SUBE_PUERTA, SUBE_LOG, SUBE_RELEVO, SUBE_VIGILA=0, SUBE_REMOTO.
+# SUBE_REINICIO, SUBE_HUMO_URL, SUBE_HUMO_SEG, SUBE_TOCA_MAX, SUBE_TOCA_SEG, SUBE_PUERTA, SUBE_LOG, SUBE_RELEVO, SUBE_VIGILA=0, SUBE_REMOTO.
 set -u
 AQUI="${SUBE_AQUI:-$(cd "$(dirname "$0")" && pwd)}"
 # el ff cambia este mismo fichero mientras corre: bash lo lee a trozos, así que se corre desde una copia
@@ -43,6 +46,7 @@ if [ -n "${SUBE_RELEVO+x}" ]; then RELEVO="$SUBE_RELEVO"; elif [ -d "$(dirname "
 LOG="${SUBE_LOG:-$REPO/.evidencia/subidas.log}"
 HUMO_URL="${SUBE_HUMO_URL:-http://127.0.0.1:4317}"; HUMO_SEG="${SUBE_HUMO_SEG:-60}"
 REMOTO="${SUBE_REMOTO:-origin}"
+TOCA_MAX="${SUBE_TOCA_MAX:-3}"; TOCA_SEG="${SUBE_TOCA_SEG:-90}"; TOCA_ANTES="-"; TOCA_DESPUES="-"
 PY="${SUBE_PY:-$(command -v python || command -v python3 || command -v py)}"
 puerta_ok() {  # B1: sin puerta no se sube (nunca se salta en silencio)
   if [ -z "$PUERTA" ]; then echo "falta la puerta (puerta_main.py) en este equipo ($(hostname)): no está $PUERTA_CASA. Pon SUBE_PUERTA=<ruta a puerta_main.py> en $CONF (ejemplo: herramientas/sube.env.ejemplo) o en el entorno. No se sube sin puerta."; return 1; fi
@@ -55,7 +59,7 @@ T0=$(date +%s); TP=$T0; TIEMPOS=""
 paso() { local n=$(date +%s); TIEMPOS="$TIEMPOS $1=$((n - TP))"; TP=$n; }
 RAMA="-"; ANTES="-"; NUEVO="-"; TESTS="-"; VIG="-"
 linea() {  # h) una línea por subida
-  echo "$(date '+%Y-%m-%d %H:%M:%S') | rama=$RAMA | commit=$NUEVO antes=$ANTES | t:$TIEMPOS total=$(( $(date +%s) - T0 )) | tests=$TESTS | vigila=$VIG | equipo=$(hostname) | $1" >> "$LOG"
+  echo "$(date '+%Y-%m-%d %H:%M:%S') | rama=$RAMA | commit=$NUEVO antes=$ANTES | t:$TIEMPOS total=$(( $(date +%s) - T0 )) | tests=$TESTS | vigila=$VIG | toca_antes=$TOCA_ANTES toca_despues=$TOCA_DESPUES | equipo=$(hostname) | $1" >> "$LOG"
 }
 aviso() { echo "⚠ sube.sh: $1"; [ -n "$RELEVO" ] && echo "- $(date '+%d/%m %H:%M') ⚠ sube.sh: $1" >> "$RELEVO" 2>/dev/null; }
 para() { echo "✘ sube.sh: $1"; linea "PARADA: $1"; exit 1; }
@@ -72,6 +76,14 @@ humo() {  # f) 200 en la oficina y /api/estado con datos; como mucho HUMO_SEG se
     sleep 2
   done
   echo "humo: FALLA ($HUMO_URL da «${c:-nada}» o /api/estado sin hilos tras ${HUMO_SEG} s)"; return 1
+}
+toca_mide() {  # v759: nº de hilos con caja «toca» en /api/estado; vacío si no responde, no es JSON o aún no está listo
+  curl -s --max-time 10 "$HUMO_URL/api/estado" 2>/dev/null | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{try{const j=JSON.parse(s);
+    if(j&&j.listo===true&&!j.heredado&&Array.isArray(j.hilos))console.log(j.hilos.filter((h)=>h&&h.caja==="toca").length)}catch(e){}})' 2>/dev/null
+}
+toca_espera() {  # v759: tras el humo, espera a listo:true (como mucho TOCA_SEG s) y cuenta
+  local fin=$(( $(date +%s) + TOCA_SEG )) n
+  while :; do n=$(toca_mide); [ -n "$n" ] && { echo "$n"; return 0; }; [ "$(date +%s)" -lt "$fin" ] || return 1; sleep 2; done
 }
 revertir() {  # git revert (nunca reset) de los commits de main entre $1 (excluido) y HEAD, por la primera línea de padres
   local c
@@ -198,13 +210,24 @@ g push -q "$REMOTO" main 2>&1 || aviso "push de main ($NUEVO) a $REMOTO falló: 
 paso ff_push
 
 # ---------- e) reinicio y f) humo ----------
+TOCA_ANTES=$(toca_mide); [ -n "$TOCA_ANTES" ] || TOCA_ANTES="-"; echo "f2) «toca» antes del reinicio: $TOCA_ANTES"
 reinicio; paso reinicio
-if humo; then paso humo; linea "OK"; echo "✔ $RAMA en producción: main $ANTES→$NUEVO en $(( $(date +%s) - T0 )) s"
+MOTIVO=""
+if humo; then HUMO_OK=1
+  if [ "$TOCA_ANTES" != "-" ]; then   # f2) v759 guardia de «toca»
+    if TOCA_DESPUES=$(toca_espera); then echo "f2) «toca» $TOCA_ANTES→$TOCA_DESPUES (máximo +$TOCA_MAX)"
+      [ $(( TOCA_DESPUES - TOCA_ANTES )) -gt "$TOCA_MAX" ] && MOTIVO="toca $TOCA_ANTES→$TOCA_DESPUES (sube más de $TOCA_MAX)"
+    else TOCA_DESPUES="?"; echo "f2) /api/estado sin listo:true tras ${TOCA_SEG} s: sin medida de «toca» (no bloquea)"; fi
+  fi
+else HUMO_OK=0; fi
+if [ "$HUMO_OK" = 1 ] && [ -z "$MOTIVO" ]; then paso humo; linea "OK"; echo "✔ $RAMA en producción: main $ANTES→$NUEVO en $(( $(date +%s) - T0 )) s"
   [ -z "${SUBE_REPO:-}" ] && [ -f "$REPO/herramientas/contexto-trabajo.js" ] && node "$REPO/herramientas/contexto-trabajo.js" >/dev/null 2>&1   # v680: CONTEXTO-TRABAJO.md al día
   exit 0; fi
 paso humo
 # ---------- g) el humo falla: vuelta atrás ----------
-if atras "$ANTES"; then paso vuelta; NUEVO="$NUEVO→$(g rev-parse --short HEAD)"; linea "HUMO FALLA: revertido a $ANTES, humo OK"
-  aviso "$RAMA subida y REVERTIDA: el humo falló tras subirla ($NUEVO). Producción vuelve a $ANTES y el humo pasa."
-else paso vuelta; linea "HUMO FALLA: revert y humo de nuevo FALLA"; aviso "$RAMA: el humo falló, se revirtió a $ANTES y el humo SIGUE fallando. Mirar a mano."; fi
+# (v759: también si «toca» subió más de TOCA_MAX: MOTIVO)
+if [ -n "$MOTIVO" ]; then QUE="TOCA $TOCA_ANTES→$TOCA_DESPUES"; POR="«$MOTIVO»"; echo "✘ sube.sh: $MOTIVO: vuelta atrás"; else QUE="HUMO FALLA"; POR="el humo falló"; fi
+if atras "$ANTES"; then paso vuelta; NUEVO="$NUEVO→$(g rev-parse --short HEAD)"; linea "$QUE: revertido a $ANTES, humo OK"
+  aviso "$RAMA subida y REVERTIDA: $POR tras subirla ($NUEVO). Producción vuelve a $ANTES y el humo pasa."
+else paso vuelta; linea "$QUE: revert y humo de nuevo FALLA"; aviso "$RAMA: $POR, se revirtió a $ANTES y el humo SIGUE fallando. Mirar a mano."; fi
 exit 1
