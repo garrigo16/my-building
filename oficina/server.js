@@ -2565,7 +2565,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       const c = R.okCubreCamino({ pregunta: etq.toca, oks });
       if (c.cubre && !conv.some((m) => m.quien === "Humano" && tsMs(m.ts) > tP)) {
         const ia = (etq.hace && IAS.includes(etq.hace.ia) && etq.hace.ia) || mEtq.quien, hOk = hhmm(c.ok.t);
-        const enlace = `https://ocaglobal-grupo.slack.com/archives/${CH}/p${String(c.ok.ts).replace(".", "")}`;
+        const enlace = `${String(CONF.slack.espacio).replace(/\/+$/, "")}/archives/${CH}/p${String(c.ok.ts).replace(".", "")}`;
         okCamino = { ia, okT: c.ok.t, okTs: c.ok.ts, pregunta: String(etq.toca).slice(0, 200), alcance: c.alcance, t: tP };
         estado = "pausa"; espera = [ia];
         motivo = `⚙️ ${ia} sigue: tu OK de las ${hOk} cubre «${String(etq.toca).replace(/\s+/g, " ").slice(0, 120)}» (no te lo pregunto)`;
@@ -3734,8 +3734,13 @@ const CONSUMO_F = path.join(HOME, ".oficina", "consumo.json");
 let consumo = (() => { try { return JSON.parse(fs.readFileSync(CONSUMO_F, "utf8")); } catch (e) { return { archivos: {}, dias: {} }; } })();
 if (!consumo.v || consumo.v < 4) consumo = { v: 4, archivos: {}, dias: {}, ses: {} };
 let consumoEnCurso = false, consumoT = 0, vistosMsg = new Set();
-const esCanal = (dir) => /oca-salesforce|wt-canal|wt-[\w-]+-claude$|Oca-Global/i.test(dir);
-const esTrabajo = (dir) => /oca-salesforce|Oca-Global|^[A-Z]--oca-sf$|--claude-relevo(--claude-worktrees-[\w-]+)?$|wt-canal|wt-[\w-]+-claude$/i.test(dir) || dir.toLowerCase().startsWith(CONF.edificio.proyectoClaude.toLowerCase());
+// el repo de tu empresa (canalGit.repoUrl y la carpeta de canalGit.repoLocal de config.local.json), tal como Claude nombra su carpeta de proyectos
+const REPO_EMPRESA_RE = (() => { const C = require(path.join(__dirname, "..", "herramientas", "config.js")), aDir = (x) => String(x || "").replace(/[^A-Za-z0-9]/g, "-");
+  const n = [path.basename(String(CONF.canalGit.repoUrl || "").replace(/\.git$/i, "").replace(/[\/\\]+$/, "")), path.basename(String(CONF.canalGit.repoLocal || "").replace(/[\/\\]+$/, ""))]
+    .filter((x) => x && x.length > 2).map((x) => C.reTexto(aDir(x)));
+  return n.length ? new RegExp(`(^|-)(${[...new Set(n)].join("|")})(-|$)`, "i") : /(?!)/; })();
+const esCanal = (dir) => REPO_EMPRESA_RE.test(dir) || /wt-canal|wt-[\w-]+-claude$/i.test(dir);
+const esTrabajo = (dir) => REPO_EMPRESA_RE.test(dir) || /--claude-relevo(--claude-worktrees-[\w-]+)?$|wt-canal|wt-[\w-]+-claude$/i.test(dir) || dir.toLowerCase().startsWith(CONF.edificio.proyectoClaude.toLowerCase());
 async function leerConsumo({ base = path.join(HOME, ".claude", "projects"), fichero = CONSUMO_F } = {}) {
   const limite = Date.now() - 9 * 86400e3;
   let dirs = []; try { dirs = fs.readdirSync(base, { withFileTypes: true }).filter((d) => d.isDirectory() && esTrabajo(d.name)).map((d) => d.name); } catch (e) { return; }

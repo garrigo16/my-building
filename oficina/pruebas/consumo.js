@@ -6,7 +6,7 @@ module.exports = async ({ prueba, igual }) => {
   await prueba("v360: solo trabajo; canal frente a tus sesiones; un mensaje repetido cuenta una vez; la línea a medias espera; lo de hace más de 9 días, no", async () => {
     const S = require("../server.js"), antes = S.verConsumo();
     const d = fs.mkdtempSync(path.join(os.tmpdir(), "consumo-")), P = path.join(d, "projects"), F = path.join(d, "consumo.json");
-    const CANAL = path.join(P, "E--Trabajo-Oca-Global-Repositorio-oca-salesforce"), TU = path.join(P, "C--Users-x--claude-relevo"), FUERA = path.join(P, "E--Otra-Carpeta");
+    const CANAL = path.join(P, "E--Trabajo-TuEmpresa-Repositorio-tu-repo"), TU = path.join(P, "C--Users-x--claude-relevo"), FUERA = path.join(P, "E--Otra-Carpeta");
     for (const x of [CANAL, TU, FUERA]) fs.mkdirSync(x, { recursive: true });
     const hace = (h) => new Date(Date.now() - h * 3600e3).toISOString();
     const linea = (id, h, u, extra = {}) => JSON.stringify({ timestamp: hace(h), message: { id, model: "claude-sonnet-5-5", usage: u }, ...extra }) + "\n";
@@ -19,7 +19,7 @@ module.exports = async ({ prueba, igual }) => {
       await S.leerConsumo({ base: P, fichero: F });
       const c = S.verConsumo(), dia = Object.keys(c.dias)[0], dd = c.dias[dia];
       igual([Object.keys(c.dias).length, dd.canal, dd.tu], [1, { nuevos: 10 + 100 + 5 + 1 + 0 + 2, cache: 1050, msgs: 2 }, { nuevos: 10, cache: 0, msgs: 1 }],
-        "canal (repo de OCA) y tus sesiones por separado; m1 repetido cuenta una vez; lo de hace 300 h y lo de otros proyectos, fuera; la línea a medias, aún no");
+        "canal (repo de tu empresa) y tus sesiones por separado; m1 repetido cuenta una vez; lo de hace 300 h y lo de otros proyectos, fuera; la línea a medias, aún no");
       const ses = c.ses[dia];
       igual([ses["s-canal"].n, ses["s-canal"].mod, ses["s-tu"].ep, Object.keys(ses).includes("s-fuera")], [2, "claude-sonnet-5-5", "claude-desktop", false], "por sesión, con su modelo y de dónde viene");
       fs.appendFileSync(path.join(TU, "s-tu.jsonl"), linea("m5", 1, U(4, 0, 0, 1)).slice(30));

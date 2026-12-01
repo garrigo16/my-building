@@ -4871,7 +4871,7 @@ const pintaConsumoV90=pintaConsumo;
 pintaConsumo=function(j){
   pintaConsumoV90(j);
   const box=document.getElementById("consumo"); if(!box||!j.gastoSes) return;
-  const G0=j.gastoSes[gsVista]||{total:0,top:[]}, TRABAJO=/oca[\s_-]*salesforce|\brelevo\b|edificio|\bcanal\b/i;
+  const G0=j.gastoSes[gsVista]||{total:0,top:[]}, TRABAJO=/\brepo\b|\brelevo\b|edificio|\bcanal\b/i;
   const G={...G0,top:(G0.top||[]).filter(x=>x.tipo!=="tu"||TRABAJO.test(x.nombre||""))};   // el total ya llega solo de trabajo (servidor, v168)
   const ICO={slack:"💬",canal:"🔁",tu:"🧑‍💻"};
   const titulo=x=>{ if(x.tipo==="slack"){ const h=(j.hilos||[]).find(h=>h.ts===x.hilo); return h?`<a data-abrir="${esc(h.ts)}">${esc(h.titulo)}</a>`:"Hilo de Slack (ya no está en la lista)"; }
@@ -4882,9 +4882,9 @@ pintaConsumo=function(j){
       <span class="gs-d">${x.n} llamada${x.n===1?"":"s"} · contexto medio ${fmtTok(x.ctx)} · salida ${fmtTok(x.out)} · ${esc((x.mod||"?").replace(/^claude-/,""))}${largo?(x.tipo==="tu"?" · ⚠️ sesión larga: cada paso relee mucho, mejor un chat nuevo":" · ⚠️ hilo largo: cada paso relee mucho, conviene un relevo"):""}</span></div>`; }).join("");
   box.insertAdjacentHTML("beforeend",`<div class="gs"><div class="gs-cab"><b>¿Qué gasta? · ≈ ${fmtTok(G.total)} ${gsVista==="hoy"?"hoy":"en 7 días"}</b>
     <span class="gs-tabs"><button type="button" data-gs="hoy" class="${gsVista==="hoy"?"on":""}">Hoy</button><button type="button" data-gs="semana" class="${gsVista==="semana"?"on":""}">7 días</button></span></div>
-    ${G.porTipo?`<div class="gs-cuentas"><span>🏢 <b>Cuenta del curro</b> (Slack y canal) ≈ ${fmtTok(G.porTipo.slack+G.porTipo.canal)}</span><span>🖥️ <b>Chats de escritorio</b> (trabajo: oca-salesforce y el Edificio) ≈ ${fmtTok(G.porTipo.tu)}</span></div>`:""}
+    ${G.porTipo?`<div class="gs-cuentas"><span>🏢 <b>Cuenta del curro</b> (Slack y canal) ≈ ${fmtTok(G.porTipo.slack+G.porTipo.canal)}</span><span>🖥️ <b>Chats de escritorio</b> (trabajo: repo de tu empresa y el Edificio) ≈ ${fmtTok(G.porTipo.tu)}</span></div>`:""}
     ${filas||`<div class="gs-nada">Nada todavía ${gsVista==="hoy"?"hoy":"esta semana"}.</div>`}
-    <div class="gs-nada">💬 hilo de Slack · 🔁 Claude lanzado por el canal git (los dos con el token del curro) · 🧑‍💻 chats de escritorio de trabajo (oca-salesforce y el Edificio; lo demás no se cuenta). ≈ = tokens de entrada equivalentes (entrada + caché creada + 10 % de la leída + 5 × salida), aproximado.</div></div>`);
+    <div class="gs-nada">💬 hilo de Slack · 🔁 Claude lanzado por el canal git (los dos con el token del curro) · 🧑‍💻 chats de escritorio de trabajo (repo de tu empresa y el Edificio; lo demás no se cuenta). ≈ = tokens de entrada equivalentes (entrada + caché creada + 10 % de la leída + 5 × salida), aproximado.</div></div>`);
 };
 document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-gs]"); if(!b) return; gsVista=b.dataset.gs; if(J) pintaConsumo(J); });
 

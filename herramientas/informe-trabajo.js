@@ -3,7 +3,7 @@
 const fs = require("fs"), path = require("path"), os = require("os"), { execFileSync } = require("child_process");
 const HOME = process.env.INFORME_HOME || os.homedir();
 const CONF = require("./config.js").config(process.env.INFORME_HOME ? { fichero: "ninguno" } : {});   // con INFORME_HOME (pruebas), solo los de ejemplo
-const REPO = process.env.OFICINA_REPO || (CONF.canalGit.repoLocalPuesto ? CONF.canalGit.repoLocal : path.join(HOME, "Documents", "Oca Global Repository", "oca-salesforce"));
+const REPO = process.env.OFICINA_REPO || CONF.canalGit.repoLocal;   // el repo de tu empresa (canalGit.repoLocal de config.local.json)
 const SALIDA = process.env.INFORME_SALIDA || path.join(HOME, ".oficina", "informe-trabajo.json");
 const JIRA_SITE = process.env.JIRA_SITE || CONF.jira.sitio, BB_REPO = process.env.BB_REPO || CONF.canalGit.bitbucket;
 const CH = process.env.SLACK_CANAL_ID || CONF.slack.canalId;
@@ -32,7 +32,7 @@ async function nombresJira(ks, c, pedir = fetch) {
   return out;
 }
 
-// sus commits en el repo de OCA (lo de su usuario de git en ese repo)
+// sus commits en el repo de tu empresa (lo de su usuario de git en ese repo)
 function commitsDe(repo = REPO, desde = "", git = (a) => execFileSync("git", ["-C", repo, ...a], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024, windowsHide: true })) {
   let email = ""; try { email = git(["config", "user.email"]).trim(); } catch (e) { return { email: "", commits: [] }; }
   if (!email) return { email: "", commits: [] };

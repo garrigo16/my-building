@@ -2,6 +2,9 @@
 const fs = require("fs"), fsp = fs.promises, path = require("path"), os = require("os");
 
 const CLAUDE = path.join(os.homedir(), ".claude");
+// el repo de tu empresa: nombre sacado de canalGit.repoUrl (config.local.json; si no, el de ejemplo)
+const REPO_EMPRESA = (() => { try { const C = require(path.join(__dirname, "..", "herramientas", "config.js")); return path.basename(String(C.config().canalGit.repoUrl || "").replace(/\.git$/i, "").replace(/\/+$/, "")); } catch (e) { return ""; } })();
+const REPO_EMPRESA_RE = REPO_EMPRESA.length > 2 ? new RegExp(String(REPO_EMPRESA).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i") : /(?!)/;
 const SF = "coord-salesforce";
 const MIN = 60e3, HORA = 3600e3;
 const sinTildes = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -24,7 +27,7 @@ function detectaSF(h, raiz) {
   if (jira.length) por.push("Jira " + jira.slice(0, 2).join(", "));
   const prs = [...new Set([...`${cab}\n${e ? e.que || "" : ""}`.matchAll(/(?:\bPR\s*#?|#)(\d{4,5})\b/gi)].map((m) => m[1]))];
   if (prs.length) por.push("PR #" + prs.slice(0, 2).join(", #"));
-  else if (/oca-salesforce/i.test(r)) por.push("PR de oca-salesforce");
+  else if (REPO_EMPRESA_RE.test(r)) por.push("PR de " + REPO_EMPRESA);
   if ((h.git || []).some((b) => b && b.canal !== "principal") || /#[\w-]*salesforce[\w-]*/i.test(cab)) por.push("canal de proyecto");
   const fuerte = por.length > 0, meta = META.test(llano);
   if (meta && !fuerte) return null;

@@ -29,17 +29,18 @@ if (Test-Path $envf) {
   }
 }
 foreach ($f in 'oficina-slack.env','mulesoft.env','oficina-calendario.env') { if (-not (Test-Path (Join-Path $cfg $f))) { $falta += "~/.config/$f (ver .env.example; opcional)" } }
-# El clon de oca-salesforce puede estar en cualquier ruta. Se busca en la ruta configurada (OFICINA_REPO / CANAL_REPO, del entorno o de canal-slack.env),
-# en la de siempre y en el repo del que cuelgan los worktrees; solo se avisa si no existe ninguna.
+# El clon del repo de tu empresa puede estar en cualquier ruta. Se busca en la ruta configurada (OFICINA_REPO / CANAL_REPO, del entorno o de canal-slack.env),
+# en canalGit.repoLocal de config.local.json y en el repo del que cuelgan los worktrees; solo se avisa si no existe ninguna.
 $candRepo = @($env:OFICINA_REPO, $env:CANAL_REPO)
 if (Test-Path $envf) { $candRepo += @(Get-Content $envf | ForEach-Object { if ($_ -match '^(?:OFICINA_REPO|CANAL_REPO)="?([^"]+)"?\s*$') { $Matches[1] } }) }
-$candRepo += (Join-Path $env:USERPROFILE 'Documents\Oca Global Repository\oca-salesforce')
+$cfgLocal = Join-Path $relevo 'config.local.json'
+if (Test-Path $cfgLocal) { try { $rl = (Get-Content $cfgLocal -Raw | ConvertFrom-Json).canalGit.repoLocal; if ($rl) { $candRepo += ($rl -replace '^~', $env:USERPROFILE) } } catch {} }
 foreach ($wt in 'wt-canal-claude') {
   $wtp = Join-Path $env:USERPROFILE $wt
   if ((Test-Path $wtp) -and (Get-Command git -ErrorAction SilentlyContinue)) { $comun = (& git -C $wtp rev-parse --path-format=absolute --git-common-dir 2>$null); if ($comun) { $candRepo += (Split-Path -Parent ($comun | Select-Object -First 1)) } }
 }
 $repo = $candRepo | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
-if (-not $repo) { $falta += "clon de oca-salesforce (no esta en OFICINA_REPO/CANAL_REPO ni en Documents\Oca Global Repository\oca-salesforce)" }
+if (-not $repo) { $falta += "clon del repo de tu empresa (no esta en OFICINA_REPO/CANAL_REPO ni en canalGit.repoLocal de config.local.json)" }
 # wt-canal-claude: el worktree de tu canal principal. (El de un segundo canal, wt-proyecto-claude, solo si lo pones en config.local.json.)
 foreach ($wt in @('wt-canal-claude')) { if (-not (Test-Path (Join-Path $env:USERPROFILE $wt))) { $falta += "worktree $wt (SETUP.md, paso 4)" } }
 if (-not (Test-Path (Join-Path $relevo 'config.local.json'))) { $falta += 'config.local.json (copia config.ejemplo.json y rellena tu nombre, tus IDs de Slack (persona.slackId, slack.ias.*, oficina.appId: solo aqui, ya no en canal-slack.env) y tu rama del canal)' }

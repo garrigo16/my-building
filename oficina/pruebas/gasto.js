@@ -3,12 +3,12 @@ const S = require("../server.js");
 
 module.exports = async ({ prueba, igual, T, setAhora }) => {
   console.log("«¿Qué gasta?»: solo trabajo");
-  const DENTRO = ["C--Users-usuar-Documents-Oca-Global-Repository-oca-salesforce", "E--Trabajo-Oca-Global-Repositorio-oca-salesforce", "E--oca-sf",
+  const DENTRO = ["C--Users-usuar-Documents-TuEmpresa-tu-repo", "E--Trabajo-TuEmpresa-Repositorio-tu-repo", "E--tu-repo",
     "C--Users-usuar--claude-relevo", "C--Users-usuar--claude-relevo--claude-worktrees-diseno-oficina-fd29b9", "C--Users-usuar-wt-canal-claude", "C--Users-usuar-wt-proyecto-claude"];
   const FUERA = ["E--Otro-Proyecto", "E--Otro-Proyecto--claude-worktrees-rama-de-prueba", "E--Otra-Carpeta", "E--Otra-Carpeta--claude-worktrees-otra-rama",
     "C--Users-usuar-Documents-Notas", "C--Users-usuar-Documents-Notas-v2", "C--Users-usuar-AppData-Local-Temp",
     "C--Users-usuar-AppData-Local-Claude-Data-claude-pzs8sxrjxfjjc-scratch-workspaces-8101bf95-c665296d-scratch-2026-11-17-61982c", "E--Proyecto-nuevo-cualquiera"];
-  await prueba("lista blanca: oca-salesforce (C:, E:, oca-sf), el Edificio y sus worktrees, el canal git; nada más", () => {
+  await prueba("lista blanca: el repo de tu empresa (C:, E:, clon suelto), el Edificio y sus worktrees, el canal git; nada más", () => {
     igual(DENTRO.filter((d) => !S.esTrabajo(d)), [], "deberían contar");
     igual(FUERA.filter((d) => S.esTrabajo(d)), [], "no deberían contar (personal, chats sin carpeta, nuevos)");
   });
@@ -29,7 +29,7 @@ module.exports = async ({ prueba, igual, T, setAhora }) => {
     fs.writeFileSync(path.join(d, "sesiones-slack.log"), `2026-11-17T17:50:48+01:00 hilo 1794903477.900000 sesion_nueva ctx=105962 vieja=${vieja}\n`);
     setAhora(T("18:50"));
     const dia = new Date(T("18:50")); const k = `${dia.getFullYear()}-${String(dia.getMonth() + 1).padStart(2, "0")}-${String(dia.getDate()).padStart(2, "0")}`;
-    const s = (sid) => ({ dir: "C--Users-usuar-Documents-Oca-Global-Repository-oca-salesforce", inp: 100, cw: 0, cr: 0, out: 0, n: 1, ini: T("17:00"), fin: T("17:10"), mod: "", ep: "cli" });
+    const s = (sid) => ({ dir: "C--Users-usuar-Documents-TuEmpresa-tu-repo", inp: 100, cw: 0, cr: 0, out: 0, n: 1, ini: T("17:00"), fin: T("17:10"), mod: "", ep: "cli" });
     S.setConsumo({ v: 4, archivos: {}, dias: {}, ses: { [k]: { [vieja]: s(), [nueva]: s(), [canal]: s() } } });
     const g = S.gastoSesiones(d).hoy;
     try { igual(Object.fromEntries(g.top.map((x) => [x.sid.slice(0, 8), x.tipo])), { "3203ebcd": "slack", "22bd9e93": "slack", aaaaaaaa: "canal" }, "tipos"); }

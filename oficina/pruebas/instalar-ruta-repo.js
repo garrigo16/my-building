@@ -1,12 +1,12 @@
-// instalar-ruta-oca.js - instalar.ps1 avisaba «falta el clon de oca-salesforce» si no estaba en
-// Documents\Oca Global Repository\oca-salesforce, aunque el clon estuviera en otra ruta. Ahora mira la ruta configurada
+// instalar-ruta-repo.js - instalar.ps1 avisaba «falta el clon» del repo de la empresa si no estaba en una ruta fija,
+// aunque el clon estuviera en otra ruta. Ahora mira la ruta configurada
 // (OFICINA_REPO / CANAL_REPO, entorno o canal-slack.env), la de siempre y el repo del que cuelgan los worktrees; avisa solo si no hay ninguna.
 "use strict";
 const fs = require("fs"), path = require("path");
 const REPO = path.join(__dirname, "..", "..");
 
 module.exports = async ({ prueba, igual, casa }) => {
-  console.log("instalar.ps1: aviso de la ruta de oca-salesforce");
+  console.log("instalar.ps1: aviso de la ruta del repo de tu empresa");
   await prueba("instalar.ps1 busca el clon en la ruta configurada, la de siempre y la del worktree; solo avisa si no existe ninguna", () => {
     const ps = fs.readFileSync(path.join(REPO, "instalar.ps1"), "utf8");
     const cod = ps.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join("\n");
