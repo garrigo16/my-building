@@ -31,6 +31,9 @@ else
       if grep -qF -- "$v" "$TXT"; then echo "el texto contiene un secreto; no lo envío" >&2; exit 2; fi
     done < <(tr -d '\r' < "$SEC" | grep -E '^[A-Z_]+=')
   done
+  # v782: la jerga interna («Claude de la oficina», «permiso denegado»,
+  # «se lo paso a un Claude»…) no se para, pero se anota en .evidencia/escalados.log («jerga: …») para el parte del jefe.
+  node "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/jerga.js" --anota "$TXT" "slack $CH $TS" 2>&1 >/dev/null | head -1 >&2 || true
   CH="$CH" TS="$TS" TXT="$TXT" node -e '
     const e=process.env, t=require("fs").readFileSync(e.TXT,"utf8").split(String.fromCharCode(13)).join("");
     process.stdout.write(JSON.stringify({channel:e.CH, thread_ts:e.TS, text:t.slice(0,39000)}));' > "$BODYF"
