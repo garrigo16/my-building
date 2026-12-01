@@ -518,9 +518,18 @@ async function repasaCodigo({ ahoraMismo = false, repo = path.join(__dirname, ".
   return r;
 }
 // v780b: herramientas/actualizar-ahora.sh (reinicio, humo, f2, f3 y vuelta atrás), desde el botón o desde el interruptor
-function lanzaActualizarAhora(motivo) {
-  anota(`update: ${motivo} → herramientas/actualizar-ahora.sh`); upd.lanzado = Date.now();
-  const sh = require("child_process").spawn("bash", [path.join(__dirname, "..", "herramientas", "actualizar-ahora.sh")], { cwd: path.join(__dirname, ".."), detached: true, stdio: "ignore", windowsHide: true }); sh.on("error", () => {}); sh.unref();
+// v785 (#309): con Git Bash; antes lanzaba «bash» a secas, que en Windows suele ser WindowsApps\bash.exe (WSL): no hacía nada. Sin Git Bash, se anota y no se lanza.
+function lanzaActualizarAhora(motivo, { spawn = require("child_process").spawn, bash = () => bashDeGit("actualizar-ahora.sh") } = {}) {
+  const BASH = bash(); if (!BASH) { errores.update = "No encuentro Git Bash en este equipo: no puedo actualizar (instala Git for Windows)."; return false; }
+  anota(`update: ${motivo} → herramientas/actualizar-ahora.sh (${BASH})`); upd.lanzado = Date.now();
+  const sh = spawn(BASH, [path.join(__dirname, "..", "herramientas", "actualizar-ahora.sh")], { cwd: path.join(__dirname, ".."), detached: true, stdio: "ignore", windowsHide: true });
+  sh.on("error", (e) => anota(`update: actualizar-ahora.sh no se pudo lanzar (${limpiaErr(e.message)})`)); sh.unref(); return true;
+}
+// v785: el bash para lanzar los .sh de herramientas/: el de Git (git-bash.js). En Windows, sin Git Bash, "" y se anota: nunca el «bash» del PATH (WSL)
+function bashDeGit(para, o = {}) {
+  const b = require("../herramientas/git-bash.js").bashParaLanzar(o);
+  if (!b && Date.now() - (bashDeGit.avisado || 0) > 3600e3) { bashDeGit.avisado = Date.now(); anota(`!! no encuentro Git Bash: no lanzo ${para} (el «bash» de Windows es el de WSL y ahí no funciona)`); }
+  return b;
 }
 // v780b: interruptor «Actualizaciones automáticas» encendido + versión preparada → se aplica sola, pero solo si no hay una IA a mitad
 // de turno (claude -p vivo) ni otra subida viva (sube.sh / actualizar-ahora.sh, o la que esta oficina ya lanzó). Si no, espera a la
@@ -535,7 +544,9 @@ async function autoActualiza({ ahora = Date.now(), marca = UPD.marcaPreparada(__
   if (causa) { if (upd.esperaAuto !== causa) { upd.esperaAuto = causa; anota(`update automática: espera: ${causa}`); } return { aplica: false, espera: causa }; }
   let version = ""; try { version = String(JSON.parse(String(leer(marca))).version || "").replace(/^v/i, ""); } catch (e) {}
   delete upd.esperaAuto; upd.mem.autoAplicada = { version, t: ahora }; UPD.guardaMemoria(FICH_UPDATE, upd.mem);
-  lanza(`actualización automática (interruptor encendido)${version ? " a v" + version : ""}`);
+  if (lanza(`actualización automática (interruptor encendido)${version ? " a v" + version : ""}`) === false) {   // v785: sin Git Bash no se lanza
+    delete upd.mem.autoAplicada; UPD.guardaMemoria(FICH_UPDATE, upd.mem); return { aplica: false, por: "sin Git Bash" };
+  }
   return { aplica: true, version };
 }
 // v780b: al arrancar tras una actualización automática: «✔ Actualizada a vXXX» (3 min) y se olvida
@@ -579,7 +590,8 @@ function actualizarRuta(req, res) {
       codigo.enCurso = true; codigo.comprobado = Date.now();
       delete upd.mem.pospuesto; delete upd.mem.malo; delete errores.update; UPD.guardaMemoria(FICH_UPDATE, upd.mem);
       if (fs.existsSync(UPD.marcaPreparada(__dirname))) {   // v780: versión preparada por sube.sh: el botón lanza herramientas/actualizar-ahora.sh (reinicio, humo, f2, f3 y vuelta atrás)
-        codigo.enCurso = false; lanzaActualizarAhora("«Actualizar ahora» desde la página");
+        codigo.enCurso = false;
+        if (!lanzaActualizarAhora("«Actualizar ahora» desde la página")) return fin(500, { ok: false, error: errores.update || "No he podido lanzar la actualización." });   // v785
         return fin(200, { ok: true, que: "actualizado", script: "actualizar-ahora.sh", iaViva, avisoIA: aviso });
       }
       anota("update: «Actualizar ahora» desde la página");
@@ -1666,7 +1678,8 @@ const escribeSync = (f, txt) => { const tmp = `${f}.${process.pid}.tmp`; fs.mkdi
 // v661 b): un encargo a Coo de más de 15 min sin cerrar se le vuelve a despertar UNA vez (avisar-coo.sh con el hilo, como la escucha, pero
 // diciendo que es la oficina por un encargo de Humano sin cerrar: contesta en Slack, no en el canal git)
 function despiertaCooEncargo(h) {
-  const BASH = require("../herramientas/git-bash.js").gitBash() || "bash", e = (h.dueno && h.dueno.encargo && h.dueno.encargo.encargo) || {};
+  const BASH = bashDeGit("avisar-coo.sh"), e = (h.dueno && h.dueno.encargo && h.dueno.encargo.encargo) || {};   // v785: sin Git Bash, no se lanza
+  if (!BASH) return e;
   const ts = (h.dueno.encargo.pregunta && h.dueno.encargo.pregunta.t ? (h.dueno.encargo.pregunta.t / 1000).toFixed(6) : h.ts);
   require("child_process").spawn(BASH, [path.join(__dirname, "..", "herramientas", "avisar-coo.sh"), CH, h.ts, "la oficina (encargo sin cerrar)", ts], { detached: true, stdio: "ignore", windowsHide: true }).unref();
   return e;
@@ -4535,7 +4548,7 @@ function llevaASlack(hilos, o = {}) {
     if (modo === "PROPUESTA") { apunta("PROPUESTA (sin publicar: falta el OK de Humano, LLEVAR_A_SLACK=1)"); continue; }
     const publica = o.publica || ((hilo, texto) => {
       const f = path.join(os.tmpdir(), `oficina-llevar-${process.pid}-${Date.now()}.txt`); fs.writeFileSync(f, texto);
-      const BASH = require("../herramientas/git-bash.js").gitBash() || "bash";
+      const BASH = bashDeGit("responder-slack.sh"); if (!BASH) { try { fs.unlinkSync(f); } catch (e) {} return Promise.resolve({ ok: false, err: "no encuentro Git Bash" }); }   // v785
       return run1(BASH, [path.join(__dirname, "..", "herramientas", "responder-slack.sh"), CH, hilo, f], { timeout: 90e3 })
         .then((r) => { try { fs.unlinkSync(f); } catch (e) {} return r; });
     });
@@ -4546,7 +4559,8 @@ function llevaASlack(hilos, o = {}) {
 }
 function lanzaScript(args, etiqueta, al) {
   // v276: Git Bash donde esté (también %ProgramFiles%\Git, como acepta el instalador)
-  const BASH = require("../herramientas/git-bash.js").gitBash() || "bash";   // v356: la misma búsqueda que la escucha
+  const BASH = bashDeGit(path.basename(String(args[0] || "")));   // v356: la misma búsqueda que la escucha; v785: sin Git Bash, no se lanza (nunca WSL)
+  if (!BASH) { errores.lanzar = `${etiqueta}: no encuentro Git Bash`; if (al) { marcaFin(al.hilo, al.ia, -1); pideRefresco(); } return false; }
   try {
     const t0 = Date.now(); const p = require("child_process").spawn(BASH, args, { detached: true, stdio: "ignore", windowsHide: true });
     notaLento(`arrancar «${path.basename(String(args[0] || "bash"))}»`, Date.now() - t0);   // v517
@@ -5487,7 +5501,8 @@ async function publicaTraerYa({ canal, hilo, texto }) {
   const k = await slackPost({ channel: canal, thread_ts: hilo, text: texto }, tok); if (!k.ok) throw new Error("Slack: " + k.error); return k.ts;
 }
 function lanzaAvisoTraerYa({ canal, hilo, quien, ts }) {
-  return new Promise((ok) => { const BASH = require("../herramientas/git-bash.js").gitBash() || "bash", LOGF = path.join(process.env.HOME || require("os").homedir(), ".canal-logs", "avisar-coo.log");
+  return new Promise((ok) => { const BASH = bashDeGit("avisar-coo.sh"), LOGF = path.join(process.env.HOME || require("os").homedir(), ".canal-logs", "avisar-coo.log");
+    if (!BASH) return ok({ code: 0 });   // v785: sin Git Bash, no se lanza (nunca WSL)
     require("child_process").execFile(BASH, [path.join(__dirname, "..", "herramientas", "avisar-coo.sh"), canal, hilo, quien, ts], { windowsHide: true, timeout: 60e3 }, () => {
       let code = 0; try { const l = String(fs.readFileSync(LOGF, "utf8")).trimEnd().split(String.fromCharCode(10)).pop() || "", m = /hilo ([0-9.]+),.*: http ([0-9]+)$/.exec(l); if (m && m[1] === hilo) code = +m[2]; } catch (e) {}
       ok({ code }); }); });
@@ -5724,3 +5739,4 @@ if (PRUEBAS) module.exports.versionAppPc = versionAppPc;   // v743
 if (PRUEBAS) Object.assign(module.exports, { traerYa, traerYaRuta, traerYaHilo, TEXTO_TRAER_YA });   // v755
 if (PRUEBAS) Object.assign(module.exports, { quitaRepetidos, reservaEnvio, REPETIDO_SEG });   // v779
 if (PRUEBAS) Object.assign(module.exports, { cursorTeamAgotada, cursorPersonalAgotada });   // v768
+if (PRUEBAS) Object.assign(module.exports, { lanzaActualizarAhora, bashDeGit });   // v785

@@ -87,8 +87,18 @@ async function miraCocina({ ejecuta, repo, ahora = Date.now(), cfg = COCINA, mem
   const delante = async (sha) => {   // { n: commits que no están en main, t: el último }
     if (!sha || sha === base) return { n: 0, t: 0 };
     const k = sha + ":" + base; if (memo[k]) return memo[k];
-    const n = +String((await g("rev-list", "--count", `${base}..${sha}`)).out || "").trim() || 0;
-    const t = n ? (+String((await g("log", "-1", "--format=%ct", sha)).out || "").trim() || 0) * 1000 : 0;
+    let n = +String((await g("rev-list", "--count", `${base}..${sha}`)).out || "").trim() || 0;
+    // v785: los que main ya tiene con otro sha no cuentan. sube.sh rebasa antes de subir: el commit entra en main con el mismo asunto
+    // (y casi siempre el mismo cambio), pero la rama del worktree se queda con el sha viejo. Tres ramas ya juntadas en
+    // main salían como «3 IAs trabajando» con 0 ficheros y 4 commits. Mismo cambio (--cherry-pick) o mismo asunto largo.
+    if (n) {
+      const suyos = await g("log", "--cherry-pick", "--right-only", "--no-merges", "-200", "--format=%s", `${base}...${sha}`);
+      if (suyos.ok) {
+        const enMain = new Set(String((await g("log", "-2000", "--format=%s", `${sha}..${base}`)).out || "").split("\n").map((l) => l.trim()).filter((l) => l.length >= 20));
+        n = String(suyos.out || "").split("\n").map((l) => l.trim()).filter((l) => l && !enMain.has(l)).length;
+      }
+    }
+    const t = n ?(+String((await g("log", "-1", "--format=%ct", sha)).out || "").trim() || 0) * 1000 : 0;
     return (memo[k] = { n, t });
   };
   const wl = await g("worktree", "list", "--porcelain");
