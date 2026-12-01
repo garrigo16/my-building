@@ -57,7 +57,7 @@ Hay dos niveles. Empieza por **A**; **B** solo cuando A funcione.
    - Token de bot (`xoxb-…`) → `SLACK_BOT_TOKEN`. La oficina y los scripts usan: `conversations.history`,
      `conversations.replies`, `conversations.list`, `users.list` y `chat.postMessage`. Suscríbete a los eventos de mensajes del canal.
    - La app de Slack necesita también el scope `users:read` (si falta, la oficina funciona con los IDs de `config.local.json` pero no encuentra a otras personas).
-   - Invita al bot a tu canal. Apunta los IDs: el tuyo, el del canal y el de cada bot (Claude, Coo, Cursor si lo usas). Los IDs de Claude y Cursor y el appId de la oficina ya vienen rellenos en `ids-compartidos.json` del repo (no hace falta buscarlos). El de Coo NO viene: Coo es tu propia rutina de Grok (paso 11) y su bot de Slack es el tuyo, así que si usas Grok pon en `slack.ias.coo` el ID de miembro del bot de TU Coo (perfil del bot en Slack → ⋮ → «Copiar ID de miembro»; sin comprobar si ese menú sale igual en el bot que use Grok). Si no usas Coo, déjalo vacío: la oficina funciona igual (Claude y Cursor van solos) y `salud.js` avisa si falta algo. Además pon el tuyo y el del canal. Estos IDs van SOLO en `config.local.json` (persona.slackId, slack.ias.claude/coo/cursor, oficina.appId; paso 8), no en `canal-slack.env`: si estuvieran en los dos sitios, manda `config.local.json`.
+   - Invita al bot a tu canal. Apunta los IDs: el tuyo, el del canal y el de cada bot (Claude, Coo, Cursor si lo usas). Los IDs de Claude y Cursor y el appId de la oficina ya vienen rellenos en `ids-compartidos.json` del repo (no hace falta buscarlos). El de Coo NO viene: Coo es tu propia rutina de Grok (paso 11 y `GROK-PROPIO.md`) y su bot de Slack es el tuyo, así que si usas Grok pon en `slack.ias.coo` el ID de miembro del bot de TU Coo (perfil del bot en Slack → ⋮ → «Copiar ID de miembro»; sin comprobar si ese menú sale igual en el bot que use Grok). Si no usas Coo, déjalo vacío: la oficina funciona igual (Claude y Cursor van solos) y `salud.js` avisa si falta algo. Además pon el tuyo y el del canal. Estos IDs van SOLO en `config.local.json` (persona.slackId, slack.ias.claude/coo/cursor, oficina.appId; paso 8), no en `canal-slack.env`: si estuvieran en los dos sitios, manda `config.local.json`.
    - Ojo: el **Client ID** que sale en «App credentials» de la app NO es el ID del bot. El ID de miembro del bot se ve en Slack: abre el perfil del bot → ⋮ → «Copiar ID de miembro» (empieza por `U` o `B`). Ese valor va en `config.local.json`, en `slack.ias.claude` / `slack.ias.coo` / `slack.ias.cursor` (el de la app que envía lo que sale de la oficina, en `oficina.appId`).
    - Opcional, para enviar con tu nombre desde la oficina: token de usuario (`xoxp-…`) en `oficina-slack.env`.
 7. **Secretos**: crea `%USERPROFILE%\.config\canal-slack.env` siguiendo `.env.example` (y los otros ficheros si los usas).
@@ -74,7 +74,8 @@ Hay dos niveles. Empieza por **A**; **B** solo cuando A funcione.
     - `node oficina/tests/todo.js` (≈ 5 min; Slack, Bitbucket y Jira falsos; nada sale del equipo).
     - http://127.0.0.1:4317 responde. Escribe en tu canal «@Claude hola»: debe contestarte en el hilo.
 11. **Coo** (opcional): es una rutina de Grok que se despierta por webhook (`GROK_WEBHOOK_URL`, `GROK_WEBHOOK_KEY`). Su
-    instrucción genérica está en `prompts/COO.md`. Sin Coo, Claude y Cursor funcionan igual.
+    instrucción genérica está en `prompts/COO.md`. Sin Coo, Claude y Cursor funcionan igual. Paso a paso para montar el tuyo
+    y probarlo (`herramientas/probar-coo.sh`): `GROK-PROPIO.md`.
 
 ## Si la oficina se cae
 

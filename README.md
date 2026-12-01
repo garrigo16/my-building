@@ -11,6 +11,7 @@ llama «Humano»; quién es de verdad va en `config.local.json`, que no se sube.
 | Montarlo en tu equipo | `PARA-MIQUEL-Y-DANI.md` y `SETUP.md` |
 | Entender cómo funciona | `COMO-FUNCIONA.md` |
 | Proponer una mejora | `CONTRIBUIR.md` |
+| Montar tu propio Coo (Grok) | `GROK-PROPIO.md` |
 
 ## Qué hay
 

@@ -117,7 +117,7 @@ Vuestra oficina mira sola el repo compartido cada 3 minutos y os lo cuenta en un
 **Cursor gasta cuota de la cuenta del equipo.** Para pararlo en vuestro equipo sin tocar claves: cread el fichero vacío
 `herramientas/cursor-apagado`. Mientras exista, nada llama a Cursor y ese trabajo lo hace Claude (la oficina dice «Claude (por
 Cursor)»). Si tenéis cuenta personal de Cursor, `CURSOR_API_KEY_PERSONAL` en `~/.config/canal-slack.env` hace que Cursor vaya con
-esa clave aunque exista el fichero. **Coo y Grok** (Grok Bot) van aparte: su interruptor es `herramientas/grok-apagado`. Los dos
+esa clave aunque exista el fichero. **Coo y Grok** (Grok Bot) van aparte: su interruptor es `herramientas/grok-apagado`; para montar vuestro propio Coo, `GROK-PROPIO.md`. Los dos
 ficheros se reactivan borrándolos y no se suben a git.
 
 ## Novedades de la puesta al día del 25/11
