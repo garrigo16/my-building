@@ -65,6 +65,7 @@ Hay dos niveles. Empieza por **A**; **B** solo cuando A funcione.
    `CLAUDE_CODE_OAUTH_TOKEN`: en Git Bash, `"$APPDATA/Claude/claude-code/"*/*/claude.exe setup-token`.
 8. **Identidad**: copia `config.ejemplo.json` a `config.local.json` y rellénalo (tu nombre, IDs de Slack, tu rama del canal;
    y, si quieres, tus reglas de proyectos, tu equipo, tus coordinadores y Codex: ver `README.md`).
+   Opcional: `"vault": "<carpeta de tu vault de Obsidian>"` (ruta de tu equipo): tu Claude la lee con `--add-dir` (solo Claude, no Grok ni Codex); se rechazan las carpetas privadas de `~/.claude`. `node herramientas/salud.js` dice si está bien.
    Comprueba: `node herramientas/config.js` (dice qué sigue con el valor de ejemplo). No lleva secretos y no se sube (`.gitignore`).
 9. **Instalador** (PowerShell, en la carpeta del repo): `.\instalar.ps1 -Equipo portatil`
    Revisa antes lo que hace (crea tres tareas programadas: escucha, oficina y vigía). Dice lo que falta.

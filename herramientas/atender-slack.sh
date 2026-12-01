@@ -355,12 +355,18 @@ CANAL_PUB_MARCA="$HOME/.canal-logs/publicado-$TS.txt"; rm -f "$CANAL_PUB_MARCA";
 # v672: el hilo que atiende este Claude: si su nota lanza a Cursor (publicar-canal.sh → lanzar-cursor.sh → esperar-cursor.sh), el
 # log de la espera lo lleva y la oficina pinta a Cursor trabajando en ESE tema (antes, el cruce lanzado desde el canal no salía en ninguno)
 CANAL_HILO="$HILO"; export CANAL_HILO
+# Vault de Obsidian de la persona (config.local.json "vault", opcional; config.js rechaza rutas prohibidas): solo Claude, con --add-dir.
+VAULT=""; VAULT_ARGS=(); [ -f "$AQUI/config.js" ] && VAULT=$(node "$AQUI/config.js" --vault 2>>"$HOME/.canal-logs/vault.log" || true)
+if [ -n "$VAULT" ]; then VAULT_ARGS=(--add-dir "$VAULT")
+  printf "
+Tienes las notas de %s en %s: léelas con Read/Grep cuando te sirvan; no las modifiques salvo que te lo pidan.
+" "${EDIFICIO_NOMBRE:-Humano}" "$VAULT" >> "$PROMPTF"; fi
 llama_claude() {   # (v491: la misma llamada para la mirada y para la segunda fase)
   "$CLI" -p "${SES[@]}" --model "$MODELO" --effort "$ESFUERZO" --permission-mode acceptEdits --strict-mcp-config "${MCP_ARGS[@]}" \
     --tools "Bash,Read,Grep,Glob,Edit,Write,Agent,PowerShell" --disable-slash-commands \
     --allowedTools "Bash Read Grep Glob Edit Write Agent PowerShell$PERM_NAV" \
     --disallowedTools "Bash(sf *)" "${NO_ESCRIBIR[@]}" "${SIN_SLACK[@]}" "${BLOQ_MIRADA[@]}" \
-    --max-budget-usd "$TOPE_USD" < "$PROMPTF" > "$LOGF" 2>&1
+    "${VAULT_ARGS[@]}" --max-budget-usd "$TOPE_USD" < "$PROMPTF" > "$LOGF" 2>&1
 }
 llama_claude
 RC=$?

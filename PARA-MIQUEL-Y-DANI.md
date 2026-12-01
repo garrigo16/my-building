@@ -22,6 +22,8 @@ sin él los scripts publican en la rama de ejemplo. Tokens y Slack, solo en B.
 - **Miquel**: ya tienes `canal/miquel/claude-codex-cursor`. Para que Codex se despierte solo cuando un bloque del canal le pide
   algo, pon `"codex": { "activo": true }` en tu `config.local.json` (`herramientas/lanzar-codex.sh`). Está sin estrenar con un
   Codex de verdad: eres el primero en probarlo.
+- **Vuestro vault de Obsidian** (opcional): poned `"vault": "<ruta a vuestra carpeta de notas>"` en vuestro `config.local.json` y vuestro Claude
+  podrá leerlo (solo Claude; no lo ve Grok). `node herramientas/salud.js` pone «vault: <ruta> ✔» o «no configurado».
 
 ## 2. Bajarlo
 

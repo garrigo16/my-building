@@ -57,6 +57,10 @@ if (require.main !== module) return;   // requerido (pruebas): solo la función,
   if (!fs.existsSync(path.join(REPO, "config.local.json"))) fallo("no está config.local.json (tu nombre, tus IDs de Slack y tu rama del canal)", "copia config.ejemplo.json a config.local.json y rellénalo (SETUP.md, paso 8); después: node herramientas/config.js");
   if (!hay) fallo("no está ~/.config/canal-slack.env (nivel B)", "créalo siguiendo .env.example (SETUP.md, paso 7); si ya lo tienes en tu otro equipo, cópialo de allí (USB o gestor; nunca por GitHub ni Slack)");
   else { const faltan = deben.filter((k) => !hay.includes(k)); faltan.length ? fallo("faltan en canal-slack.env: " + faltan.join(", "), "añade esas líneas (.env.example); aunque no uses esa pieza, deja la línea con el valor vacío. CLAUDE_CODE_OAUTH_TOKEN es el de este equipo") : bien(`canal-slack.env completo (${deben.length} claves)`); }
+  // vault de Obsidian (opcional, solo para Claude) y Grok sin webhook (solo si la línea no tiene nada tras «=»; nunca se muestra el valor)
+  { const V = require("./config.js"); const v = V.vault(V.config(), { aviso: () => {} }); console.log("  · vault: " + (v ? v + " ✔" : "no configurado"));
+    let grok = false; try { grok = /^GROK_WEBHOOK_URL=s*S/m.test(fs.readFileSync(path.join(CFG, "canal-slack.env"), "utf8")); } catch (e) {}
+    if (!grok) console.log("  · Grok sin webhook → lo hace Claude"); }
   for (const f of ["oficina-slack.env", "mulesoft.env", "oficina-calendario.env"]) fs.existsSync(path.join(CFG, f)) ? bien(f) : ojo(`no está ~/.config/${f} (opcional)`, "solo si usas esa pieza: ver .env.example");
 
   console.log("Piezas");

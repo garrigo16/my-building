@@ -93,7 +93,13 @@ SALIDA=$LOGF; ERRORES=$LOGF
 # v584: modo restringido, pensado para el guardián de esperas (aún no está en esta versión). Sin Bash, sin escribir, sin MCP, sin subagentes y solo dentro de su carpeta: lo imponen
 # los argumentos, no el texto. Su respuesta final (stdout) es el siguiente paso. Un valor desconocido no lanza nada.
 case "${CANAL_CLAUDE_MODO:-normal}" in
-  normal) cd "$REPO" ;;
+  normal) cd "$REPO"
+    # Vault de Obsidian de la persona (config.local.json "vault", opcional; config.js rechaza rutas prohibidas): Claude lo lee con --add-dir.
+    VAULT=""; [ -f "$AQUI/config.js" ] && VAULT=$(node "$AQUI/config.js" --vault 2>>"$HOME/.canal-logs/vault.log" || true)
+    if [ -n "$VAULT" ]; then ARGS+=(--add-dir "$VAULT")
+      printf "
+Tienes las notas de %s en %s: léelas con Read/Grep cuando te sirvan; no las modifiques salvo que te lo pidan.
+" "${EDIFICIO_NOMBRE:-Humano}" "$VAULT" >> "$PROMPTF"; fi ;;
   restringido)
     [ -n "${CANAL_GUARDIAN_DIR:-}" ] && [ -f "$CANAL_GUARDIAN_DIR/encargo.txt" ] || { rm -f "$PROMPTF"; echo "modo restringido sin carpeta" >&2; exit 2; }
     cp "$CANAL_GUARDIAN_DIR/encargo.txt" "$PROMPTF"; cd "$CANAL_GUARDIAN_DIR"

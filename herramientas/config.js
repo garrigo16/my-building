@@ -87,11 +87,35 @@ function paraBash(c) {
   return Object.entries(v).filter(([, x]) => x).map(([k, x]) => `[ -n "\${${k}:-}" ] || export ${k}='${String(x).replace(/'/g, "'\\''")}'`).join("\n");
 }
 
-module.exports = { config, paraBash, EJEMPLO };
+// Vault de Obsidian de la persona (config.local.json → "vault", opcional; sin valor por defecto). Solo para Claude (--add-dir).
+// Devuelve la ruta si existe, es carpeta y no cae dentro de una ruta prohibida (ni la contiene); si no, null (y avisa si es prohibida).
+function casas() {
+  const n = (h) => h && path.resolve(String(h).replace(/^\/([a-zA-Z])(?=\/|$)/, "$1:"));
+  return [...new Set([os.homedir(), process.env.HOME, process.env.USERPROFILE].map(n).filter(Boolean))];
+}
+function vault(c, o = {}) {
+  const crudo = c && c.vault;
+  if (!crudo || typeof crudo !== "string") return null;
+  const aviso = o.aviso || ((t) => console.error(t));
+  const norma = (p) => { let r = path.resolve(p); try { r = fs.realpathSync.native(r); } catch (e) {} return process.platform === "win32" ? r.toLowerCase() : r; };
+  const v = norma(casa(crudo.trim()).replace(/^\/([a-zA-Z])(?=\/|$)/, "$1:"));
+  const dentro = (p, raiz) => p === raiz || p.startsWith(raiz.endsWith(path.sep) ? raiz : raiz + path.sep);
+  for (const h of (o.casas || casas()).map(norma)) {
+    const cl = path.join(h, ".claude");
+    const prohibidas = [path.join(cl, "osiris"), path.join(cl, "handoffs"), path.join(h, "Documents", "Cerebro"), path.join(h, ".config")].map(norma);
+    const jefe = dentro(v, cl) && /^jefe/i.test(path.relative(cl, v).split(path.sep)[0] || "");
+    if (jefe || prohibidas.some((r) => dentro(v, r) || dentro(r, v)) || dentro(cl, v)) { aviso(`vault rechazado (ruta prohibida): ${crudo}`); return null; }
+  }
+  try { if (!fs.statSync(v).isDirectory()) return null; } catch (e) { return null; }
+  return path.resolve(casa(crudo.trim()).replace(/^\/([a-zA-Z])(?=\/|$)/, "$1:"));
+}
+
+module.exports = { config, paraBash, vault, EJEMPLO };
 
 if (require.main === module) {
   const c = config();
-  if (process.argv.includes("--sh")) console.log(paraBash(c));
+  if (process.argv.includes("--vault")) { const v = vault(c); if (v) console.log(v); }
+  else if (process.argv.includes("--sh")) console.log(paraBash(c));
   else {
     console.log(c.origen.fichero ? "Leo " + c.origen.fichero : "No hay config.local.json: copia config.ejemplo.json a config.local.json y rellénalo.");
     console.log(JSON.stringify({ ...c, origen: undefined }, null, 2));
