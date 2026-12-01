@@ -37,6 +37,16 @@ module.exports = async ({ prueba, igual, casa }) => {
         igual([h.esperaA.proceso, h.esperaA.id], ["Refresco UAT", "uat-1"], "esperaA");
       });
     });
+    await prueba("v725 3) el patrón se busca solo en título/tema, no en el proyecto: «Marta · valor de RecordType…» (proyecto «UAT y releases») no cambia de dueño; «UAT del proyecto» sí", () => {
+      conFichero([proc()], () => {
+        const marta = uat(); marta.titulo = "Marta · valor de RecordType y paso por IC"; marta.proyecto = "UAT y releases";
+        const r = fija(marta, MAR_11);
+        igual([/en curso/.test(`${r.h.dueno.etiqueta || ""} ${r.h.motivo || ""}`), !!(r.h.esperaA && r.h.esperaA.proceso), r.h.estado, r.h.dueno.proceso || false], [false, false, "humano", false], "Marta no es del refresco");
+        const otro = uat(); otro.titulo = "UAT del proyecto"; otro.proyecto = "Otro";
+        const s = fija(otro, MAR_11);
+        igual([s.h.dueno.proceso, s.h.estado], [true, "espera_otro"], "UAT del proyecto sí");
+      });
+    });
     await prueba("v715 3) viejo (> 2 h), ausente o al 100 %: no sale nada inventado", () => {
       for (const [q, lista] of [["viejo", [proc({ t: MAR_11 - 2 * 3600e3 - MIN })]], ["ausente", null], ["100 %", [proc({ pct: 100 })]], ["otro tema", [proc({ patron: "\\bQA\\b" })]]]) conFichero(lista, () => {
         const { h } = fija(uat(), MAR_11);

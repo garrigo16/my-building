@@ -1440,7 +1440,7 @@ function procesosVivos(ahora, lista) {
 function duenoVisible(h, d, ctx) {
   const ahora = ctx.ahora || Date.now();
   if (!d || d.tipo === "cerrado") return d;
-  const texto = [h.titulo, h.tema, h.proyecto].filter(Boolean).join(" · ");
+  const texto = [h.titulo, h.tema].filter(Boolean).join(" · ");   // v725: nunca el proyecto («UAT y releases» cogía temas ajenos)
   const p = procesosVivos(ahora, ctx.procesos).find((x) => { try { return new RegExp(x.patron || String(x.tema).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(texto); } catch (e) { return false; } });
   if (p && !["humano"].includes(d.tipo === "humano" && d.permiso ? "humano" : "")) {
     const min = Math.max(0, Math.round((ahora - +p.t) / 60e3)), pct = Number.isFinite(+p.pct) ? ` ${Math.round(+p.pct)} %` : "";
