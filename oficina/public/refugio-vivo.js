@@ -101,9 +101,12 @@ body.rv-lleno .torre-cab{display:none}
 .rv-sala{position:absolute;left:0;top:0;display:block;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:inherit;pointer-events:auto;border-radius:2px;overflow:visible}
 .rv-sala:hover{box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)}
 .rv-sala:focus-visible{outline:3px solid #fff;outline-offset:-3px;box-shadow:inset 0 0 0 6px rgba(224,154,99,.9)}
-.rv-placa{position:absolute;left:calc(5px*var(--e,1));right:calc(5px*var(--e,1));top:calc(5px*var(--e,1));display:flex;gap:calc(4px*var(--e,1));align-items:center;min-width:0;pointer-events:none}
+.rv-placa{position:absolute;left:calc(5px*var(--e,1));right:calc(5px*var(--e,1));top:calc(5px*var(--e,1));display:flex;gap:calc(4px*var(--e,1));align-items:flex-start;min-width:0;pointer-events:none}
 .rv-nom{flex:0 1 auto;min-width:0;padding:0 calc(6px*var(--e,1));border-radius:calc(3px*var(--e,1));background:rgba(251,249,244,.96);color:#2b2622;font-size:calc(11.5px*var(--e,1));font-weight:750;line-height:calc(18px*var(--e,1));white-space:normal;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow-wrap:anywhere;box-shadow:0 1px 0 rgba(0,0,0,.5)}
 .rv-est{flex:none;margin-left:auto;height:calc(18px*var(--e,1));max-width:58%;padding:0 calc(6px*var(--e,1));border-radius:calc(9px*var(--e,1));background:#fbf9f4;color:#2b2622;font-size:calc(10.5px*var(--e,1));font-weight:800;line-height:calc(18px*var(--e,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 0 rgba(0,0,0,.5),inset 0 0 0 1.5px var(--c,#a8a29e)}
+/* v732 (diseño): «Te toca» destaca con el acento de Humano (relleno, texto blanco, 5.2:1); «Esperando…/Falta…» neutro (piedra, 9:1); los demás igual */
+.rv-est.toca{background:var(--humano,#c2410c);color:#fff;box-shadow:0 1px 0 rgba(0,0,0,.5),inset 0 0 0 1.5px #fb923c}
+.rv-est.espera{background:#e7e5e4;color:#44403c;font-weight:700;box-shadow:0 1px 0 rgba(0,0,0,.5),inset 0 0 0 1.5px #a8a29e}
 .rv-tiempo{position:absolute;left:calc(7px*var(--e,1));right:calc(7px*var(--e,1));top:calc(26px*var(--e,1));height:calc(12px*var(--e,1));display:flex;align-items:center;gap:calc(5px*var(--e,1));pointer-events:none}
 .rv-tiempo i{position:relative;flex:1;height:calc(6px*var(--e,1));background:rgba(14,13,12,.82);border-radius:1px;overflow:hidden}
 .rv-tiempo i::after{content:"";position:absolute;inset:1px;width:calc(var(--p) - 2px);background:repeating-linear-gradient(90deg,#4ade80 0 5px,#22c55e 5px 7px)}
@@ -118,6 +121,7 @@ body.rv-lleno .torre-cab{display:none}
    se queda, recortado con «…» como en las demás, y el estado se reduce a un punto de su color para dejarle sitio. */
 .rv-sala.lejos .rv-nom{padding:0 calc(4px*var(--e,1))}
 .rv-sala.lejos .rv-est{width:calc(9px*var(--e,1));height:calc(9px*var(--e,1));padding:0;font-size:0;border-radius:50%;background:var(--c,#a8a29e);box-shadow:0 0 0 1.5px #fbf9f4,0 1px 0 1.5px rgba(0,0,0,.5)}
+.rv-sala.lejos .rv-est.toca{background:#fb923c}.rv-sala.lejos .rv-est.espera{background:#a8a29e}
 @media (max-width:560px){.rv-cuenta .opc{display:none}}
 @media (prefers-reduced-motion:reduce){.rv-globo{animation:none}}
 `; document.head.appendChild(st);
@@ -1039,11 +1043,12 @@ addEventListener("resize",mide);
 
 /* ---------- del estado al dibujo ---------- */
 let claveGeo="", claveDatos="";
+const tonoChip=(c,toca)=>/^te (toca|esperan)\b/i.test(String(c||""))||(toca&&!/^(esperando|falta)\b/i.test(String(c||"")))?" toca":/^(esperando|falta)\b/i.test(String(c||""))?" espera":"";   // v732: jerarquía del chip
 const attr=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 function pintaSalasDOM(){
   const conFoco=document.activeElement&&capaSalas.contains(document.activeElement)?document.activeElement.dataset.id:null;   // v610: repintar no quita el foco a quien va con teclado
   capaSalas.innerHTML=salas.map((s,i)=>{ const d=datos[s.id]||{}, e=ESTADOS[visV2(s,d)]||ESTADOS.fija, min=d.desde?Math.max(0,Math.round((Date.now()-d.desde)/60e3)):0, p=Math.min(100,Math.round(min/90*100));
-    return `<button type="button" class="rv-sala" data-i="${i}" data-id="${attr(s.id)}" aria-label="${attr(s.titulo+(d.chip?": "+d.chip:""))}" title="${attr(s.titulo)}"><span class="rv-placa"><span class="rv-nom" title="${attr(s.titulo)}">${attr(s.titulo)}</span>${d.chip?`<span class="rv-est" style="--c:${e.c}">${attr(d.chip)}</span>`:""}</span>${d.desde?`<span class="rv-tiempo" title="Tiempo real que lleva trabajando"><i style="--p:${p}%"></i><em>${min} min</em></span>`:""}${d.toca&&s.kind==="tema"?`<span class="rv-globo" aria-hidden="true"><svg viewBox="0 0 36 38"><path d="M6 2h24a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4h-8l-4 6-4-6H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4z"/></svg><b>?</b></span>`:""}</button>`; }).join("");
+    return `<button type="button" class="rv-sala" data-i="${i}" data-id="${attr(s.id)}" aria-label="${attr(s.titulo+(d.chip?": "+d.chip:""))}" title="${attr(s.titulo)}"><span class="rv-placa"><span class="rv-nom" title="${attr(s.titulo)}">${attr(s.titulo)}</span>${d.chip?`<span class="rv-est${tonoChip(d.chip,d.toca)}" style="--c:${e.c}">${attr(d.chip)}</span>`:""}</span>${d.desde?`<span class="rv-tiempo" title="Tiempo real que lleva trabajando"><i style="--p:${p}%"></i><em>${min} min</em></span>`:""}${d.toca&&s.kind==="tema"?`<span class="rv-globo" aria-hidden="true"><svg viewBox="0 0 36 38"><path d="M6 2h24a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4h-8l-4 6-4-6H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4z"/></svg><b>?</b></span>`:""}</button>`; }).join("");
   colocaSalas();
   if(conFoco){ sinSeguir=true; (botonDe(conFoco)||vista).focus({preventScroll:true}); setTimeout(()=>{ sinSeguir=false; },0); }
 }
