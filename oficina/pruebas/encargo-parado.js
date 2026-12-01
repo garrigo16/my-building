@@ -39,8 +39,8 @@ module.exports = async ({ prueba, igual, C, T, setAhora }) => {
   });
   await prueba("11:20, relanzado a las 10:45 y sigue sin bloque ni latido: «Claude parado en …» en Te toca", () => {
     const h = ver("11:20", L0({ desdeAqui: T("09:00"), traspasos: [{ tipo: "RELANZO", t: T("10:45"), ia: "Claude", clave }] }), M2).hilos[0];
-    igual(h.estado, "humano", "estado");
-    igual(/Claude parado en «/.test(h.motivo || ""), true, "motivo: " + h.motivo);
+    igual([h.estado, h.caja, h.pideOk], ["pausa", "esperando", null], "estado (v772: escalado, no te toca)");
+    igual(/^⏫ Claude parado en «.*escalado al coordinador/.test(h.motivo || ""), true, "motivo: " + h.motivo);
   });
   await prueba("el relanzo de un encargo parado sale por atender-slack.sh con la marca de la oficina, nunca por /api/enviar ni con la cuenta de Humano", () => {
     const fs = require("fs"), os = require("os"), path = require("path");

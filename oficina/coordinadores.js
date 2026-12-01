@@ -75,7 +75,8 @@ function autoSalesforce(hilos, raizDe, deleg, cfg, marcaJ) {
     if (!s) continue;
     const mj = marcaJ ? marcaJ(h) : "";
     if (mj === "resuelto" || mj === "quitado") continue;
-    const modo = cfg.no[h.ts] ? "devuelto" : mj === "pausa" ? "pausa" : h.estado === "humano" || h.caja === "toca" ? "decide"
+    // v772: una IA parada que la oficina ya relanzó y ha escalado al coordinador: «escalado» (en su lista, como suyo), no se pasa solo
+    const modo = cfg.no[h.ts] ? "devuelto" : mj === "pausa" ? "pausa" : h.atascado && h.atascado.escalado ? "escalado" : h.estado === "humano" || h.caja === "toca" ? "decide"
       : h.caja === "esperando" && !(h.enMarcha || []).length ? (cfg.apagado ? "apagado" : "auto") : "trabajando";
     h.sf = { por: s.por, modo };
     if (modo === "auto") auto[h.ts] = { quien: SF, nota: s.por.join(", "), auto: true, por: s.por };
@@ -91,8 +92,9 @@ const TEXTO_MODO = {
   "lo-lleva-humano": "Tema de Salesforce que Humano se ha quedado (deshizo el paso): no lo lleves tú",
   "sin-pasar": "Tema de Salesforce sin pasar (el paso automático está apagado)",
   "en-pausa": "Tema de Salesforce que Humano tiene en pausa en la oficina: no lo lleves tú",
+  escalado: "Tema de Salesforce con una IA parada (la oficina ya la relanzó y sigue sin moverse): te lo escala a ti, no a Humano",
 };
-const MODO_LISTA = { auto: "tuyo", manual: "tuyo-manual", decide: "decide-humano", trabajando: "ias-trabajando", devuelto: "lo-lleva-humano", apagado: "sin-pasar", pausa: "en-pausa" };
+const MODO_LISTA = { escalado: "escalado", auto: "tuyo",manual: "tuyo-manual", decide: "decide-humano", trabajando: "ias-trabajando", devuelto: "lo-lleva-humano", apagado: "sin-pasar", pausa: "en-pausa" };
 const iso = (t) => { const d = new Date(t), z = -d.getTimezoneOffset(), p = (n) => String(Math.abs(n)).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}${z < 0 ? "-" : "+"}${p(Math.trunc(Math.abs(z) / 60))}:${p(Math.abs(z) % 60)}`; };
 function listaParaCoord(hilos, canal, previas = {}, ahora = Date.now()) {

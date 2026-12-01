@@ -2836,14 +2836,15 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       }
     }
     if (atascado) {
-      const otra = atascado.ia === "Claude" ? "Coo" : "Claude", tt0 = limpiaTitulo(tituloHilo(raiz.texto || "")), tt = tt0.length > 70 ? tt0.slice(0, 69).replace(/[\s,;:·]+\S*$/, "") + "…" : tt0;
-      estado = "humano"; espera = [];
-      motivo = atascado.parado ? `⚠ ${atascado.ia} parado en «${tt}»: relanzado por la oficina a las ${hhmm(atascado.desde)} y sigue sin bloque ni latido; ¿la vuelvo a lanzar, se lo paso a ${otra} o lo dejas?` : `⚠ ${atascado.ia} se ha atascado en «${tt}»: ¿la vuelvo a lanzar, se lo paso a otra IA o lo dejas? (despertada ${atascado.n > 1 ? atascado.n + " veces; la última, " : ""}a las ${hhmm(atascado.desde)}, sin respuesta)`;
+      const tt0 = limpiaTitulo(tituloHilo(raiz.texto || "")), tt = tt0.length > 70 ? tt0.slice(0, 69).replace(/[\s,;:·]+\S*$/, "") + "…" : tt0;
+      // v772: la oficina le enseñaba a Humano «(A) vuelve a lanzar a Claude / (B) pásaselo a Coo»: una IA parada NUNCA le pide acción a Humano. La oficina ya la ha
+      // relanzado (despertar o relanzo único de v696) y sigue parada: se ESCALA al coordinador del proyecto (coord-salesforce para
+      // lo de Salesforce; si no, el jefe), sin «Te toca», sin pregunta y sin botones. A quién, abajo (tras autoSalesforce).
+      const kE = `${h.ts}:${atascado.desde || 0}`; if (!escaladosT.has(kE)) escaladosT.set(kE, ahora);
+      atascado.escalado = escaladosT.get(kE); atascado.tema = tt;
+      estado = "pausa"; espera = [];
+      motivo = `⏫ ${atascado.ia} ${atascado.parado ? "parado" : "atascado"} en «${tt}»: ${atascado.parado ? "relanzado por la oficina" : `despertado${atascado.n > 1 ? ` ${atascado.n} veces; la última,` : ""}`} a las ${hhmm(atascado.desde)} y sigue sin bloque ni latido · escalado al coordinador ${hhmm(atascado.escalado)}`;
       ultTexto = motivo; ultQuien = "la oficina"; ultT = atascado.desde || ahora;
-      pideOk = pideOkFuera = { pregunta: `${atascado.ia} se ha atascado en «${tt}». ¿La vuelvo a lanzar, se lo paso a ${otra} o lo dejas?`, de: atascado.ia, para: "", canal: "", borrador: "", t: ultT,
-        fuente: "", atascado: true, opciones: [
-          { l: "A", t: `vuelve a lanzar a ${atascado.ia}`, a: atascado.ia, escritura: false, recomendada: true, texto: `@${atascado.ia} sigue con este tema: te habías quedado parado.` },
-          { l: "B", t: `pásaselo a ${otra}`, a: otra, escritura: false, recomendada: false, texto: `@${otra} encárgate tú de este tema: ${atascado.ia} se ha atascado.` }] };
     }
     if (esperaA && !esperaA.proceso && estado === "espera_otro" && !enMarcha.length) {
       const tSigo = Math.max(0, ...conv.filter((m) => m.quien === "Humano" && tsMs(m.ts) > esperaA.t && SIGO.test(textoPlano(m.texto))).map((m) => tsMs(m.ts)));
@@ -2930,7 +2931,8 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     if (estado === "espera_otro" && esperaA && !enMarcha.length) { const ya = reunionPasada(esperaA, ahora); if (ya) { estado = "humano"; espera = []; motivo = `🙋 ${ya}`; } }
     const d8 = new Date(proximo805(ahora));
     let caja, cajaPor;
-    if (estado === "humano") { caja = "toca"; cajaPor = atascado ? `${atascado.ia} se ha atascado` : "depende de ti"; }
+    if (estado === "humano") { caja = "toca"; cajaPor = "depende de ti"; }
+    else if (atascado) { caja = "esperando"; cajaPor = `escalado al coordinador ${hhmm(atascado.escalado)}: ${atascado.ia} sigue parado (relanzado ${hhmm(atascado.desde)})`; }   // v772
     else if (enMarcha.length) { caja = "trabajando"; cajaPor = `${enMarcha.join(" y ")} trabajando`; }
     else if (despierta) { caja = "trabajando"; cajaPor = despierta.ya ? `despertado ${despierta.ia} a las ${hhmm(despierta.t)}; si en 15 min no dice nada, te lo traigo` : despierta.margen ? (diaA ? `hoy toca; si a las 10:10 no ha empezado, despierto a ${despierta.ia}` : ult.quien === "Humano" ? `avisando a ${despierta.ia}` : `${ultT > tUlt && ultQuien ? ultQuien : ult.quien} escribió a las ${hhmm(tRefD)}; si en 10 min no se mueve nadie, despierto a ${despierta.ia}`) : `despertando a ${despierta.ia} ahora`; }
     else if (estado === "espera_otro") { caja = "esperando"; cajaPor = esperaA ? (esperaA.proceso ? `al proceso «${esperaA.quien}» desde ${desdeCuando(esperaA.t, ahora)}` : `a ${esperaA.quien} desde ${desdeCuando(esperaA.t, ahora)}`)
@@ -3182,6 +3184,20 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     h.motivo = d.auto ? `⚙️ Lo lleva ${d.quien} (se lo ha pasado la oficina: ${d.nota}): no te toca a ti desde aquí` : `⚙️ Lo lleva ${d.quien}${d.nota ? ` (${d.nota})` : ""}: no te toca a ti desde aquí`;
     if (d.auto) { h.caja = "esperando"; h.cajaPor = `lo lleva ${d.quien} (se lo ha pasado la oficina: ${d.nota})`; }
     else { h.caja = "trabajando"; h.cajaPor = `lo lleva ${d.quien}`; }
+  }
+  // v772: a quién se escala una IA parada (arriba, «⏫ … escalado al coordinador HH:MM»): lo de Salesforce (coordinadores.js,
+  // detectaSF) a coord-salesforce, que lo ve en su lista (para-coord-salesforce.jsonl, modo «escalado»); el resto, al jefe. Los dos
+  // quedan en .evidencia/escalados.log para el parte del jefe. Lo delegado a mano, lo cerrado o con latido no se toca.
+  for (const h of hilos) {
+    const at = h.atascado; if (!at || !at.escalado || h.delegado || h.estado === "cerrado" || h.estado === "humano") continue;
+    const sf = h.sf || COORD.detectaSF(h, ((hilosSlack.find((x) => x.ts === h.ts) || { msgs: [] }).msgs[0] || {}).texto || "");
+    const a = sf ? COORD.SF : "el jefe";
+    h.escalado = { ia: at.ia, a, t: at.escalado, desde: at.desde, n: at.n, tema: at.tema };
+    if (sf && h.sf) h.sf.modo = "escalado";
+    h.motivo = String(h.motivo || "").replace(/escalado al coordinador (\d\d:\d\d)$/, `escalado al coordinador (${a}) $1`);
+    if (h.caja === "esperando" && /^escalado al coordinador/.test(h.cajaPor || "")) h.cajaPor = h.cajaPor.replace(/^escalado al coordinador/, `escalado al coordinador (${a})`);
+    h.pideOk = null; h.opciones = []; h.botones = null; h.despertar = []; h.nadieHace = false;
+    anotaEscalado(h);
   }
   // v681: un latido vivo (menos de 60 min, sin FIN) pone la sala en «Trabajando» con quién y qué, sin despertar ni preguntar a nadie.
   // Si DESPUÉS del latido una IA pregunta a la persona, gana la pregunta; lo cerrado y lo delegado no se tocan.
@@ -4404,6 +4420,18 @@ const CIERRAN = new Set(["Coo", "Claude", "Cursor", "Grok", "Charla", "Gus", "Hu
 const cierraValido = (q) => CIERRAN.has(String(q || ""));
 const logCierres = () => process.env.OFICINA_CIERRES_LOG || require("path").join(__dirname, "..", ".evidencia", "cierres-bloqueados.log");
 const cierresVistos = new Set();
+// v772: una IA parada que la oficina ya relanzó se escala al coordinador (nunca a «Te toca» de Humano). escaladosT: hora del primer
+// escalado de cada atasco (hilo:desde), estable entre vueltas. Una línea por atasco en .evidencia/escalados.log (para el parte del jefe,
+// como cierres-bloqueados.log): «AAAA-MM-DD HH:MM:SS | escalado | <hilo> | <a quién> | <IA> parado en «tema» …». En las pruebas solo
+// se escribe con OFICINA_ESCALADOS_LOG (no se ensucia el de verdad).
+const escaladosT = new Map(), escaladosVistos = new Set();
+const logEscalados = () => process.env.OFICINA_ESCALADOS_LOG || (PRUEBAS ? "" : require("path").join(__dirname, "..", ".evidencia", "escalados.log"));
+function anotaEscalado(h) {
+  const e = h.escalado, k = `${h.ts}:${e.desde || 0}`; if (escaladosVistos.has(k)) return; escaladosVistos.add(k);
+  const LE = logEscalados(); if (!LE) return;
+  const linea = `${new Date(e.t).toLocaleString("sv-SE", { timeZone: "Europe/Madrid" })} | escalado | ${h.ts} | ${e.a} | ${e.ia} parado en «${e.tema || h.titulo || ""}»: relanzado por la oficina a las ${hhmm(e.desde)} y sigue sin bloque ni latido (${e.n || 1} despertar${(e.n || 1) > 1 ? "es" : ""})\n`;
+  try { fs.mkdirSync(require("path").dirname(LE), { recursive: true }); fs.appendFileSync(LE, linea); } catch (x) {}
+}
 function cierreBloqueado(hilo, m) {
   const k = `${hilo}:${m && m.ts}`; if (cierresVistos.has(k)) return; cierresVistos.add(k);
   const linea = `${new Date().toLocaleString("sv-SE", { timeZone: "Europe/Madrid" })} | cierre bloqueado | ${hilo} | ${(m && m.quien) || "?"} (msg ${m && m.ts}) puso [hecho] sin poder cerrar: el tema sigue abierto | ${textoPlano((m && m.texto) || "").replace(/\s+/g, " ").slice(0, 160)}\n`;
