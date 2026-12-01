@@ -5216,6 +5216,66 @@ async function mandaEnEllo(hilo, { hilos = estado.hilos || [], post = slackPost,
   } catch (e) { return { code: 502, body: { ok: false, error: limpiaErr(e.message) } }; }
   finally { enElloEnCurso.delete(clave); }
 }
+// v755: «Traer ya» en «Te tocan».
+// POST /api/traer-ya {k}: dispara la routine de Grok (Coo/Charla) por su webhook (GROK_* manda, COO_* alias, como avisar-coo.sh) con
+// TEXTO_TRAER_YA. Como mucho una llamada cada 2 min (antes: «ya pedido hace X s»). Con grok-apagado o sin webhook no hace nada y lo dice.
+// No publica nada en Slack ni con el nombre de Humano: quien pide es «la oficina».
+const TEXTO_TRAER_YA = "Charla: trae ya los mensajes nuevos que le hayan llegado a Humano (Google Chat, correo) y enlázalos o crea su tema";
+const TRAER_YA_CADA = 120e3, traerYaEst = { t: 0 };
+// El webhook de Grok solo tiene probado el cuerpo de avisar-coo.sh (tipo «slack» con canal e hilo: su «modo Slack»). Sin hilo fijo nuevo
+// (saldría como tema en la oficina): si config.local.json no trae { "traerYa": { "canal": "C…", "hilo": "ts" } }, va al tema de más arriba
+// en «Te tocan» (mismo orden que tocan-pc.js: el de J.deTi y luego el más nuevo) o, si no hay, al último con origen Chat/Correo. Sin ninguno: 409.
+function traerYaHilo({ leer = (f) => fs.readFileSync(f, "utf8"), dirs = [path.join(__dirname, ".."), __dirname], est = () => estado, canal = () => CH } = {}) {
+  for (const d of dirs) {
+    try { const x = JSON.parse(String(leer(path.join(d, "config.local.json"))).replace(/^﻿/, "")), t = x && x.traerYa;
+      if (t && /^\d+\.\d+$/.test(String(t.hilo || ""))) return { canal: /^[CG][A-Z0-9]{6,}$/.test(String(t.canal || "")) ? String(t.canal) : canal(), hilo: String(t.hilo) };
+    } catch (e) {}
+  }
+  const e = est() || {}, hs = Array.isArray(e.hilos) ? e.hilos : [], orden = (e.deTi || []).map((d) => d.hilo), ch = canal();
+  if (!ch) return null;
+  const fueraH = !!(e.horarioLaboral && e.horarioLaboral.fuera);
+  const toca = hs.filter((h) => h && h.ts && h.caja === "toca" && !h.juntado && (!fueraH || h.urgenteProd))
+    .sort((a, c) => { const ia = orden.indexOf(a.ts), ic = orden.indexOf(c.ts); return (ia < 0 ? 99 : ia) - (ic < 0 ? 99 : ic) || (c.desde || 0) - (a.desde || 0); });
+  if (toca.length) return { canal: ch, hilo: String(toca[0].ts) };
+  const fuera = hs.filter((h) => h && h.ts && /^(Chat|Correo)/i.test(String(h.origen || ""))).sort((a, c) => (c.desde || c.creado || 0) - (a.desde || a.creado || 0));
+  return fuera.length ? { canal: ch, hilo: String(fuera[0].ts) } : null;
+}
+function cuerpoTraerYa({ canal, hilo }) {
+  return { tipo: "slack", canal, hilo, mensaje: hilo, enlace: SLACK_WS + "/archives/" + canal + "/p" + hilo.replace(".", "") + "?thread_ts=" + hilo + "&cid=" + canal,
+    quien: "la oficina (botón «Traer ya» de Humano)", responder_en: "slack",
+    personas: "PROHIBIDO escribir a una persona (Slack, correo, Google Chat) desde tu app o bot, ni «de parte de Humano».",
+    instruccion: "Te despierta la OFICINA, no una IA: Humano ha pulsado «⚡ Traer ya» porque le están escribiendo y Charla aún no lo ha traído (este hilo es solo dónde contestar). " +
+      TEXTO_TRAER_YA + ", como en su pasada de siempre (con su prefijo «💬 Charla:» en el hilo de cada tema). En ESTE hilo solo una línea: qué has traído o «nada nuevo». No contestes a nadie de fuera." };
+}
+async function disparaTraerYa({ url, key, cuerpo }) {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+    body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(30e3) });
+  return r.ok ? { ok: true } : { ok: false, error: "webhook http " + r.status };
+}
+async function traerYa({ conf = () => cfg(), apagado = () => grokApagado(), hiloFijo = () => traerYaHilo(), disparar = disparaTraerYa, ahora = Date.now(), est = traerYaEst } = {}) {
+  if (apagado()) return { code: 409, body: { ok: false, motivo: "apagado", error: "Grok (Coo y Charla) está apagado (grok-apagado): no se le pide nada." } };
+  const c = conf() || {}, url = c.GROK_WEBHOOK_URL || c.COO_WEBHOOK_URL, key = c.GROK_WEBHOOK_KEY || c.COO_WEBHOOK_KEY;
+  if (!url || !key) return { code: 409, body: { ok: false, motivo: "sin-webhook", error: "No hay webhook de Grok configurado: no se puede pedir a Charla." } };
+  const h = hiloFijo();
+  if (!h) return { code: 409, body: { ok: false, motivo: "sin-hilo", error: "No hay ningún tema en «Te tocan» ni de Chat/Correo donde pedírselo a Coo: no se puede pedir a Charla." } };
+  if (est.t && ahora - est.t < TRAER_YA_CADA) return { code: 200, body: { ok: true, yaPedido: true, hace: Math.round((ahora - est.t) / 1000), t: est.t } };
+  const prev = est.t; est.t = ahora;
+  try { const r = await disparar({ url, key, cuerpo: cuerpoTraerYa(h) });
+    if (!r || !r.ok) { est.t = prev; return { code: 502, body: { ok: false, error: limpiaErr((r && r.error) || "sin respuesta del webhook") } }; }
+  } catch (e) { est.t = prev; return { code: 502, body: { ok: false, error: limpiaErr(String(e.message || e)) } }; }
+  try { anota("TRAER YA: la oficina le pide a Charla que traiga lo nuevo"); } catch (e) {}
+  return { code: 200, body: { ok: true, t: ahora } };
+}
+function traerYaRuta(req, res, { local = postLocal, ...o } = {}) {
+  const fin = (code, x) => { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8" }); res.end(JSON.stringify(x)); };
+  if (!local(req)) return fin(403, { ok: false, error: "origen no permitido" });
+  let cuerpo = ""; req.on("data", (d) => { cuerpo += d; if (cuerpo.length > 2000) req.destroy(); });
+  req.on("end", async () => {
+    let j; try { j = JSON.parse(cuerpo || "{}"); } catch (e) { return fin(400, { ok: false, error: "json roto" }); }
+    if (!j || j.k !== CLAVE) return fin(403, { ok: false, error: "clave" });
+    const r = await traerYa({ ...o, ahora: Date.now() }); fin(r.code, r.body);
+  });
+}
 function enElloRuta(req, res, { mandar = (hilo) => mandaEnEllo(hilo), refresca = () => { tic(true).catch(() => {}); quizaSubirEstado(true); } } = {}) {
   const fin = (code, o) => { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8" }); res.end(JSON.stringify(o)); };
   if (!postLocal(req)) return fin(403, { ok: false, error: "origen no permitido" });
@@ -5278,6 +5338,7 @@ const servidor = PRUEBAS ? null : http.createServer((req, res) => {
   }
   if (req.method === "POST" && req.url === "/api/actualizar") return actualizarRuta(req, res);   // v566
   if (req.method === "POST" && req.url === "/api/estoy-en-ello") return enElloRuta(req, res);
+  if (req.method === "POST" && req.url === "/api/traer-ya") return traerYaRuta(req, res);   // v755
   if (req.method === "POST" && req.url === "/api/juntar") return juntarRuta(req, res);
   if (req.method === "POST" && req.url === "/api/delegar") return delegarRuta(req, res);
   if (req.method === "POST" && req.url === "/api/abrir") return abrirRuta(req, res);
@@ -5354,3 +5415,4 @@ if (PRUEBAS) module.exports = { auditaToca, temaDeIA, quienDe: (m) => quien(m), 
 module.exports.quienTrabaja = quienTrabaja;   // v723
 if (PRUEBAS) module.exports.tituloHilo = tituloHilo;   // v734
 if (PRUEBAS) module.exports.versionAppPc = versionAppPc;   // v743
+if (PRUEBAS) Object.assign(module.exports, { traerYa, traerYaRuta, traerYaHilo, TEXTO_TRAER_YA });   // v755

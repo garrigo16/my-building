@@ -2,6 +2,10 @@
   "vault": "",
   "fichas": "",
   "fichasMapa": "",
+  "traerYa": {
+    "canal": "",
+    "hilo": ""
+  },
   "persona": {
     "nombre": "TU-NOMBRE",
     "slackId": ""

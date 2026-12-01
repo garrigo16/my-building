@@ -33,9 +33,30 @@ nt.type="button"; nt.id="pc-nuevo-tema"; nt.hidden=true; nt.textContent="＋ Nue
 document.body.appendChild(nt);
 nt.addEventListener("click",()=>{ if(typeof window.abreKanban!=="function") return; window.abreKanban();
   const f=document.querySelector("#kgr .kg-nuevo"); if(f){ f.hidden=false; if(f.elements.titulo) f.elements.titulo.focus(); } });
+// v755: «⚡ Traer ya», igual de
+// discreto, a la izquierda de «Nuevo tema» (misma fila, 6 px de aire). POST /api/traer-ya: el servidor dispara a Charla (webhook de
+// Grok), como mucho una vez cada 2 min; la respuesta se lee en el propio botón («Pedido a Charla 12:50», «ya pedido hace 40 s», o por qué no).
+const ty=document.createElement("button");
+ty.type="button"; ty.id="pc-traer-ya"; ty.className="pc-extra"; ty.hidden=true; ty.textContent="⚡ Traer ya"; ty.title="Pedir a Charla que traiga ya lo nuevo (Google Chat, correo)"; ty.setAttribute("aria-label",ty.title);
+document.body.appendChild(ty);
+st.textContent+=`#pc-traer-ya{position:fixed;z-index:22;right:20px;bottom:20px;padding:2px 8px;border:0;border-radius:99px;background:transparent;
+  color:var(--ink,#333);opacity:.8;font:600 12px var(--fuente,system-ui);cursor:pointer;white-space:nowrap}
+#pc-traer-ya:hover,#pc-traer-ya:focus-visible{opacity:1;text-decoration:underline}
+#pc-traer-ya[hidden]{display:none}`;
+let tyVuelta=0;
+const hhmm=(t)=>new Date(t).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Madrid"});
+function tyDice(txt){ ty.textContent=txt; ty.title=txt; clearTimeout(tyVuelta); tyVuelta=setTimeout(()=>{ ty.textContent="⚡ Traer ya"; ty.title=ty.getAttribute("aria-label"); pinta(); },15000); pinta(); }
+ty.addEventListener("click",async()=>{ if(ty.disabled) return; ty.disabled=true;
+  try{ const k=(typeof J!=="undefined"&&J&&J.envio&&J.envio.k)||"";
+    const r=await fetch("/api/traer-ya",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k})}); const j=await r.json().catch(()=>({}));
+    if(j&&j.ok&&j.yaPedido) tyDice(`Ya pedido a Charla hace ${j.hace} s`);
+    else if(j&&j.ok) tyDice("Pedido a Charla "+hhmm(j.t||Date.now()));
+    else tyDice("No pedido: "+((j&&j.error)||("error "+r.status)));
+  }catch(e){ tyDice("No pedido: sin conexión con la oficina"); } finally{ ty.disabled=false; } });
 // v749: «Nuevo tema» DEBAJO del botón naranja, con 10 px de aire, alineado a su derecha; el naranja se sube lo justo para dejarle sitio (nunca se solapan)
-function pintaNuevo(der){ if(!enPC()){ if(!nt.hidden) nt.hidden=true; if(b.style.bottom) b.style.bottom=""; return; } nt.hidden=false;
+function pintaNuevo(der){ if(!enPC()){ if(!nt.hidden) nt.hidden=true; if(!ty.hidden) ty.hidden=true; if(b.style.bottom) b.style.bottom=""; return; } nt.hidden=false; ty.hidden=false;
   if(nt.style.right!==der+"px") nt.style.right=der+"px";
+  { const rt=der+nt.offsetWidth+6, nb0=b.hidden?20:10; if(ty.style.right!==rt+"px") ty.style.right=rt+"px"; if(ty.style.bottom!==nb0+"px") ty.style.bottom=nb0+"px"; }
   const nb=b.hidden?20:10, bb=nb+nt.offsetHeight+10;
   if(nt.style.bottom!==nb+"px") nt.style.bottom=nb+"px"; if(!b.hidden&&b.style.bottom!==bb+"px") b.style.bottom=bb+"px"; }
 
