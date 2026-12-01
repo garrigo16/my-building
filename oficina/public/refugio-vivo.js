@@ -22,6 +22,7 @@ const ESTADOS={
   trabaja:{c:"#4ade80",c2:"#15803d",luz:["#ffe9b0","#c9a566"]},
   persona:{c:"#facc15",c2:"#a16207",luz:["#b3e6d6","#4a8a79"]},
   cerrado:{c:"#a8a29e",c2:"#57534e",luz:["#8d8779","#4e4a41"]},
+  apagada:{c:"#facc15",c2:"#a16207",luz:["#8d8779","#4e4a41"]},   // v723: hay gente pero nadie trabaja: luz baja
   fallo:{c:"#f87171",c2:"#b91c1c",luz:["#d98080","#6e2f2f"]},
   fija:{c:"#a8a29e",c2:"#57534e",luz:["#f0dfba","#b99c70"]}
 };
@@ -199,7 +200,9 @@ function lectura(j,salas){
     const fallo=est.includes("parado")||est.includes("frenado")||vivos.some(h=>(h.sinSenal||[]).length)||hs.some(h=>(h.terminaron||[]).some(x=>x&&x.rc));
     // v609: «te toca» sale de la misma lista que la barra (deTi): lo resuelto, delegado o quitado no puede decir una cosa arriba y otra en la sala
     r.toca=hs.some(h=>tuyos.has(h.ts)); r.humo=fallo;
-    r.vis=fallo?"fallo":r.toca?"humano":r.gente.some(p=>p.est==="trabaja")?"trabaja":vivos.length?"espera":"cerrado";
+    // v723: la luz la da h.trabajan (la misma fuente que el menú): sin nadie trabajando en ninguno de sus hilos, sala apagada (la gente se dibuja igual)
+    const alguien=hs.some(h=>(h.trabajan||[]).length);
+    r.vis=fallo?"fallo":r.toca?"humano":!alguien?(vivos.length?"apagada":"cerrado"):r.gente.some(p=>p.est==="trabaja")?"trabaja":"espera";
     const u=hs.find(h=>h.ts===s.abrir)||hs[0], ea=vivos.map(h=>h.esperaA).find(x=>x&&(x.proceso||x.quien)), aQuien=ea?(ea.proceso?"Esperando a un proceso":"Esperando a "+ea.quien):"";
     try{ r.chip=u&&typeof estDe==="function"?estDe(u):""; }catch(e){ r.chip=""; }
     if(!r.toca&&/te toca/i.test(r.chip||"")) r.chip="";
@@ -216,9 +219,12 @@ function lectura(j,salas){
   if(porSala.enfermeria){ porSala.enfermeria.gente=unicos(caidos).map(ia=>({ia,est:"camilla"})); porSala.enfermeria.vis=caidos.length?"fallo":"quieta"; porSala.enfermeria.chip=caidos.length?caidos.length+" en camilla":"nadie"; }
   const fuera=new Set(caidos.map(m=>m.ia));
   // libres: el equipo entero (como el panel de equipo), menos quien tiene sala, camilla o un monitor que dice que está con algo
-  (j.monis||[]).forEach(m=>{ if(/trabaja|pensando/.test(m.estado||"")) fuera.add(m.ia); });
+  // v723: libre = no está en ningún h.trabajan (trabajandoAhora del servidor), ni en camilla ni con un agente del canal git
+  (j.trabajandoAhora||[]).forEach(ia=>fuera.add(nombre(ia)));
+  (j.hilos||[]).forEach(h=>(h.trabajan||[]).forEach(x=>fuera.add(nombre(x))));
+  git.forEach(m=>fuera.add(m.ia||"Cursor"));
   const equipo=typeof EQUIPO!=="undefined"?EQUIPO:[...new Set((j.monis||[]).map(m=>m.ia))];
-  const libres=equipo.filter(ia=>!enTemas.has(ia)&&!fuera.has(ia));
+  const libres=equipo.filter(ia=>!fuera.has(ia));
   const hl=j.horarioLaboral&&j.horarioLaboral.fuera?j.horarioLaboral:null, abre=horaAbre(hl);
   if(porSala.comedor){ porSala.comedor.gente=libres.map(ia=>({ia,est:"libre"})); porSala.comedor.chip=hl?(abre?"Empieza "+abre:"Fuera de horario"):libres.length?libres.join(", ")+(libres.length>1?" libres":" libre"):"nadie libre"; porSala.comedor.vis=libres.length?"quieta":"cerrado"; }
   if(porSala.despacho){ const n=(j.deTi||[]).length, nm=hl?(+hl.n||0):0; porSala.despacho.vis=n||nm?"humano":"quieta"; porSala.despacho.toca=n>0; porSala.despacho.chip=n?"te esperan "+n:nm?nm+(nm>1?" esperan":" espera")+" a "+(abre||"mañana"):"al día"; porSala.despacho.pila=n||nm;
@@ -818,7 +824,7 @@ function capaCam(s,est,d,def,run,S,encarga,siCabe){
     return capas.tiene(base)?capas.pide(base,S,s.w,s.h,()=>{},true):null; }
   const base=s.id+"|cam:"+run.map(b=>b.id).join("+")+"|"+est+"|"+(s.tipo==="despacho"?(d.pila||0)+"/"+(d.kan||[]).join("."):0)+"|"+s.w+"x"+s.h;
   if(encarga){ const lod=LOD_S, pr=run[run.length-1].p, vx=s.w/2, vy=s.h*.36;
-    capas.prepara(base,S,s.w,s.h,q=>{ for(const b of run){ const k=Cp.K(b.p)/Cp.K(pr); q.save(); q.translate(vx*(1-k),vy*(1-k)); q.scale(k,k); if(b.luz){ if(est==="cerrado"){ q.restore(); continue; } q.globalCompositeOperation="lighter"; } b.pinta(q,{s,w:s.w,h:s.h,H:s.h-5,lod,on:est!=="cerrado",est}); q.restore(); } },siCabe); return null; }
+    capas.prepara(base,S,s.w,s.h,q=>{ for(const b of run){ const k=Cp.K(b.p)/Cp.K(pr); q.save(); q.translate(vx*(1-k),vy*(1-k)); q.scale(k,k); if(b.luz){ if(est==="cerrado"||est==="apagada"){ q.restore(); continue; } q.globalCompositeOperation="lighter"; } b.pinta(q,{s,w:s.w,h:s.h,H:s.h-5,lod,on:est!=="cerrado",est}); q.restore(); } },siCabe); return null; }
   return capas.tiene(base)?capas.pide(base,S,s.w,s.h,()=>{},true,run.length===1?baseDe(s,est,d,run[0]):base):null;
 }
 // v636: una capa quieta (pared, muebles, texturas) que acaba de cambiar de mapa de bits entra fundida sobre la vieja en FUNDE_MS.
@@ -937,11 +943,11 @@ function dibuja(t,mov){
     const grupos=camara?tramos(bandas,gente,def.vivas):null, Sx=camara?Scam:S; let hechoCam=false;
     if(camara){ const mapas=new Map(); hechoCam=grupos.every(r=>{ const b=capaCam(s,est,d,def,r,Scam); if(b) mapas.set(r,b); return !!b; });
       trabajo[hechoCam?"camSi":"camNo"]++;
-      if(hechoCam) for(const r of grupos){ hasta(r[0].p); const bu=r[r.length-1], fv=vivaDe(bu), cl=r.length===1?baseDe(s,est,d,bu):""; if(bu.luz&&r.length===1){ if(luzA>0&&est!=="cerrado"){ g.save(); g.globalCompositeOperation="lighter"; g.globalAlpha=luzA; planoF(cl,mapas.get(r),b=>Cp.planoInclinado(g,s,v,pLampara(def),bu.p,b),true); g.restore(); } } else planoF(cl,mapas.get(r),b=>Cp.plano(g,s,v,bu.p,b,vis)); if(fv) trabajo.vivas++, enMundo(g,v,bu.p,()=>fv(g,{s,H:s.h-5,t:mov?t:1.3,mov,lod:LOD_S,est,run:(d.gente||[]).some(p=>p.est==="trabaja"),fallo:est==="fallo"})); }   // v623: en vivo, con su reloj (antes, una foto quieta por gesto)
+      if(hechoCam) for(const r of grupos){ hasta(r[0].p); const bu=r[r.length-1], fv=vivaDe(bu), cl=r.length===1?baseDe(s,est,d,bu):""; if(bu.luz&&r.length===1){ if(luzA>0&&est!=="cerrado"&&est!=="apagada"){ g.save(); g.globalCompositeOperation="lighter"; g.globalAlpha=luzA; planoF(cl,mapas.get(r),b=>Cp.planoInclinado(g,s,v,pLampara(def),bu.p,b),true); g.restore(); } } else planoF(cl,mapas.get(r),b=>Cp.plano(g,s,v,bu.p,b,vis)); if(fv) trabajo.vivas++, enMundo(g,v,bu.p,()=>fv(g,{s,H:s.h-5,t:mov?t:1.3,mov,lod:LOD_S,est,run:(d.gente||[]).some(p=>p.est==="trabaja"),fallo:est==="fallo"})); }   // v623: en vivo, con su reloj (antes, una foto quieta por gesto)
     }
     if(!hechoCam) for(let bi=0;bi<bandas.length;bi++){
       let band=bandas[bi]; hasta(band.p);
-      if(band.luz&&(est==="cerrado"||luzA<=0)) continue;
+      if(band.luz&&(est==="cerrado"||est==="apagada"||luzA<=0)) continue;
       if(TRAMO_P>=0&&lod===0&&!band.luz){ let u=bi; while(u+1<bandas.length&&!bandas[u+1].luz&&!vivaDe(bandas[u])&&!gente.some(c=>c.a.p<bandas[u].p&&c.a.p>=bandas[u+1].p)) u++;
         if(u>bi){ Cp.plano(g,s,v,bandas[u].p,capaRun(s,est,d,bandas.slice(bi,u+1),Sx,moviendo),vis); bi=u; band=bandas[u]; const fv=vivaDe(band); if(fv) enMundo(g,v,band.p,()=>fv(g,{s,H:s.h-5,t:mov?t:1.3,mov,lod:LOD_S,est,run:(d.gente||[]).some(p=>p.est==="trabaja"),fallo:est==="fallo"})); continue; } }
       const bmp=capaDe(s,est,d,band,Sx,moviendo), cl=baseDe(s,est,d,band);

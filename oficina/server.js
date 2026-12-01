@@ -1374,7 +1374,7 @@ function duenoDe(h, ctx) {
   const bl = ENC.bloqueaTeToca(h); if (!bl) return base;
   // v585b (caso 3): el último encargo era a Claude y Claude ya dijo que lo suyo está hecho: ese encargo está cerrado, toca revisar y cerrar
   if (bl.encargo && bl.encargo.ia === "Claude" && /^Claude ya dijo que lo suyo está hecho/.test(base.causa || "")) return base;
-  const trab0 = [...new Set([...(h.trabajan || []).map((x) => x && x.ia), ...(h.enMarcha || []).map((x) => x && (x.quien || x))].filter((x) => typeof x === "string" && x))];
+  const trab0 = [...new Set([...(h.trabajan || []).filter((x) => !(x && x.soloLuz)).map((x) => x && x.ia), ...(h.enMarcha || []).map((x) => x && (x.quien || x))].filter((x) => typeof x === "string" && x))];
   if (trab0.length) return { tipo: "ia", quien: trab0.join(" y "), senal: true, encargo: bl };
   return { tipo: "ia", quien: bl.ia, senal: true, etiqueta: `Esperando a ${bl.ia}`, texto: bl.texto, encargo: bl, ...(sinRespuesta[h.ts] ? { cooNoContesta: sinRespuesta[h.ts] } : {}) };
 }
@@ -1389,7 +1389,7 @@ function duenoBase(h, { ahora, guardianActivo = false, despertados = {}, humanoA
   if (h.retenido && !h.retenido.tuyo) return { ...aOtro("la retención", "Retenido"), texto: String(h.motivo || "retenido") };
   // v618 (punto 3): la lectura está hecha en el canal git y falta traerla al hilo: es de la IA que la hizo
   if (h.porEntregar) return { tipo: "ia", quien: h.porEntregar.de, etiqueta: "Pendiente de entregar", texto: `${h.porEntregar.de} tiene que traer al hilo la lectura que dejó en el canal git` };
-  const trabajan = [...new Set([...(h.trabajan || []).map((x) => x && x.ia), ...(h.enMarcha || []).map((x) => x && (x.quien || x))].filter((x) => typeof x === "string" && x))];
+  const trabajan = [...new Set([...(h.trabajan || []).filter((x) => !(x && x.soloLuz)).map((x) => x && x.ia), ...(h.enMarcha || []).map((x) => x && (x.quien || x))].filter((x) => typeof x === "string" && x))];
   if (trabajan.length) return { tipo: "ia", quien: trabajan.join(" y "), senal: true };
   if (h.enCola && !h.enCola.estado && !h.aparcado) return { tipo: "ia", quien: "Claude", senal: true };   // v713: solo la cola real de Claude (no el aparcado del horario)
   if (h.mismoAsunto || h.sigueEn) return aOtro("otro tema", "Sigue en otro tema");
@@ -1866,6 +1866,33 @@ function encargoCruzado(h) {
   }
   return out ? { ...h, msgs: out } : h;
 }
+// v723: quién trabaja en un hilo por lo que se dicen las IAs entre ellas (Coo/Charla/Gus en Grok no tienen proceso: su señal es
+// esta). Una IA nombrada/encargada por OTRA IA en los últimos 10 min que aún no ha contestado → trabaja desde ese mensaje; una IA
+// que acaba de publicar (<3 min, sin [hecho]/[te toca]) → trabaja. Al contestar con etiqueta de cierre o caducar, sale.
+const IAS_QT = ["Claude", "Cursor", "Coo", "Charla", "Gus"];
+const CIERRA_QT = /\[\s*(hecho|te toca|espera)\b/i;
+// Solo para las IAs SIN proceso visible (Grok). Claude y Cursor tienen señales reales (proceso en L.sesionHilo, agente Cursor,
+// L.arrancando, cola): para ellos no se inventa «trabajando» por texto; en cola = no trabaja.
+const SIN_PROCESO_QT = ["Coo", "Charla", "Gus"];
+function quienTrabaja(hs, ctx) {
+  const ahora = (ctx && ctx.ahora) || Date.now(), out = new Map();
+  const ms = ((hs && hs.msgs) || []).filter((m) => m && m.quien !== "Sistema");
+  const nombra = (tx) => SIN_PROCESO_QT.filter((ia) => new RegExp(`(^|[^\\p{L}])@?${ia}(?![\\p{L}])`, "u").test(tx));
+  ms.forEach((m, i) => {
+    if (!IAS_QT.includes(m.quien)) return;
+    const t = tsMs(m.ts), tx = textoPlano(m.texto || ""), tras = ms.slice(i + 1);
+    if (!(ahora - t >= 0)) return;
+    if (ahora - t < 10 * MIN) for (const ia of nombra(tx)) {
+      if (ia === m.quien || tras.some((y) => y.quien === ia || y.quien === "Humano")) continue;
+      if (!out.has(ia)) out.set(ia, { ia, desde: t, fuente: "encargo" });
+    }
+    // «[lo hace: X]» con X otra IA = lo ha pasado: quien publica ya no trabaja (encendida = alguien trabajando de verdad ahora)
+    const lh = (m.texto || "").match(/\[\s*lo hace\s*:?\s*([^\]—–-]*)/i), pasa = lh && !new RegExp(`\\b${m.quien}\\b`, "i").test(lh[1]);
+    if (SIN_PROCESO_QT.includes(m.quien) && !pasa && ahora - t < 3 * MIN && !CIERRA_QT.test(m.texto || "") && !tras.some((y) => y.quien === m.quien) && !out.has(m.quien))
+      out.set(m.quien, { ia: m.quien, desde: t, fuente: "publica" });
+  });
+  return [...out.values()];
+}
 function analizar(hilosSlack, L, P, agentes, git, previos) {
   const bloquesGit = (git || []).flatMap((g) => (g.todos || []).map((b) => ({ ...b, canal: g.canal })));
   const ahora = Date.now();
@@ -1937,6 +1964,11 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     for (const ia of siguen) pon(hs.ts, ia, t);
     conjunta[hs.ts] = { ias: ["Coo", "Claude", "Cursor"].filter((x) => marca.includes(x)), t, hora: hhmm(t + 20 * MIN) };
   }
+  // v723 (Humano, A: «cuando las IAs hablan entre ellas no sale quién trabaja»): señal IA↔IA (quienTrabaja)
+  // Solo para la LUZ de la sala y el Comedor/contador (Humano): va aparte (trabajanIA) y se une a «trabajan» al final, marcada
+  // soloLuz, para no cambiar estado, caja, «Te toca», esperaA ni botones (rompía v575 y los «te toca» del privado).
+  const trabajanIA = {};   // hilo -> { IA: desde }
+  for (const hs of hilosSlack) for (const x of quienTrabaja(hs, { ahora })) { const d = trabajanIA[hs.ts] = trabajanIA[hs.ts] || {}; if (!d[x.ia] || (x.desde && x.desde < d[x.ia])) d[x.ia] = x.desde || 0; }
   const CON_ELLO = /(?:⚙️?|:gear:)\s*[*_]*\s*con ello\b/i, HECHO_T = /\[\s*hecho\b[^\]]*\]/i;
   const porSenal = {}, sinSenal = {};   // hilo -> { IA: última señal } · hilo -> [{ ia, desde, ult }]
   for (const hs of hilosSlack) for (const ia of ["Charla", "Gus"]) {
@@ -2891,7 +2923,8 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       participan: [...new Set(conv.filter((m) => ahora - tsMs(m.ts) < 3 * 3600e3 && IAS.includes(m.quien)).map((m) => m.quien))],
       ts: h.ts, titulo: limpiaTitulo(tituloHilo(raiz.texto)), url: enlace(ult.ts, h.ts), estado, motivo, espera, enMarcha,
       trabajan: enMarcha.map((ia) => ({ ia, desde: (desdeT[h.ts] || {})[ia] || 0, arrancando: (arrancan[h.ts] || []).includes(ia),
-        ...((porSenal[h.ts] || {})[ia] ? { senal: true, ult: porSenal[h.ts][ia] } : {}) })),
+        ...((porSenal[h.ts] || {})[ia] ? { senal: true, ult: porSenal[h.ts][ia] } : {}) }))
+        .concat(Object.entries(trabajanIA[h.ts] || {}).filter(([ia]) => !enMarcha.includes(ia)).map(([ia, desde]) => ({ ia, desde, soloLuz: true }))),   // v723: solo luz
       sinSenal: sinSenal[h.ts] || [],
       terminaron: terminaron[h.ts] || [], avisados: avisados[h.ts] || [],
       objetivo: objetivoDe(raiz.texto), origen: origen0,
@@ -3253,7 +3286,8 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
   }
   const deTi = hilos.filter((h) => h.estado === "humano" && !(resueltos[h.tema || h.titulo] && ((h.ult && h.ult.t) || 0) <= resueltos[h.tema || h.titulo] + 60e3)).map((h) => ({ tipo: "hilo", hilo: h.ts, titulo: h.titulo, quien: h.ult.quien, texto: h.retenido ? h.motivo : h.ult.texto, url: h.url, t: h.desde, cruzado: h.cruzado, opciones: h.opciones, pideOk: h.pideOk, teToca: h.teToca || "", ...(h.retenido ? { retenido: h.retenido } : {}) }))
     .concat(sueltas.map((x) => ({ tipo: "timbre", titulo: "Decisión del canal git (sin tema: ábrela)", quien: "canal", texto: x.texto, url: x.url, t: x.t, cruzado: [], opciones: [] })));
-  return { hilos, monis, deTi, frenosHora: L.lanz.length, relanzar };
+  const trabajandoAhora = [...new Set(hilos.flatMap((h) => (h.trabajan || []).map((x) => x.ia)))];   // v723: la misma fuente para el menú
+  return { hilos, monis, deTi, frenosHora: L.lanz.length, relanzar, trabajandoAhora };
 }
 
 // ---------- historial de la semana (v30): temas nuevos y mensajes por persona, los últimos 7 días ----------
@@ -5256,3 +5290,5 @@ if (servidor) { if (RELEVO) pideRelevo().then((ok) => { if (ok) relevoDado = Dat
 if (PRUEBAS) module.exports = { auditaToca, quienDe: (m) => quien(m), esPrueba, sinPruebas, relevoAutoTic, verRelevoReg: () => relevoReg, feedbackRuta, leeMovil, esMovil, hostOk, origenOk, postLocal, setMovil: (m) => { MOVIL = m; }, encargoComoHumano, encargoCursorComoHumano, avisoOkEscritura, ganchosEstreno, aplazoEstreno, cuentaIAs, clasificaIA, iasVivas, actualizarRuta, errores, claveOficina: CLAVE, puertoOficina: PORT, DUENOS, lectorSinBloqueo, escribeSinBloquear, vueltaSinBloqueo, vigilanciaAhora, marcaHumano, apuntesVuelta, LECTOR_VUELTA, limpiaErr, cuerpoRelevo, heredaRelevo, verCodigo: () => codigo, UPD, upd, relevo, estadoUpdate, motivoArranque, estrena, repasaCodigo, verEstado: () => estado, diarioOtro, diarioHttp, informeHttp, limpiaTitulo, apuntesLimpios, leeApuntes, tituloHilo, temaDe, CANALES, REPO, horasTrabajo, enHorario, sumaHorasTrabajo, proximo805, leeOps, entreIAs, vivasEntre, cuentaCanalDia, canalHoy, ponAlDia, run, esGitRed, gitRed, analizar, bloquesDeTexto, horaBloque, opcionesDe, botonesDe, esTrabajo, gastoSesiones, setConsumo: (c) => { consumo = c; }, conTurno, sinTurno, setTurno: (t) => { turno = t; }, asuntoClaves, temasDesde, leerSemana, raices: () => raicesSemana, relanzaPendientes, sinRelanzados: () => { relanzados = []; }, lineas, rotaLogs, jiraVigia, cambioOficina, DEP_OFICINA, DEP_ESCUCHA, leerConsumo, verConsumo: () => consumo, anotados, prVigia, prCada, prs: () => prEstado, slackPost, cfg, jiraCred, huellaEstado, subeSobra, FICH_ESTADO, huellaEstadoAsync, gastoSesionesAsync, cursorApagado, grokApagado, fechaSinBloqueo, versionPagina, existeSinBloqueo, INDEX_HTML, miraInforme, quizaSubirEstado, fetchConTope, authClaude, estadoEscucha, vigilaEscucha, latidosDe, ordenLatido, turnoHuerfano, notaLatido, desdeTurno, leerTurno, verTurno: () => turno, turnoRuta, turnoAuto, decideTurnoAuto, enFranjaAuto, horarioAuto, HORARIO_AUTO, pasaTurno, escuchaVivaAqui, esperaDeFrase, iasNombradas, sinRegistroDe, turnosDe, cerrojoAuto, verErrores: () => ({ ...errores }), sinLatido: () => { latidoT = 0; }, vigiaParado, parseProcesos, hacenFaltaProcesos, miraWorktrees, avisoSucio, rescataSucio, rescataSucios, avisoRescate, sesionesPorHilo, noEnviadas, claudesColgados, transcriptDe, miraCodigo, avisoCodigo, ritmoDe, leerLogs, leerSlack, leerGit, leerProcesos, etiquetaDe, okParaClaude, esOkHumano, esCortesia, llanoS, llevarDe, quePasaDe, borradorDe, borradorCitado, chatDe, verViejos: () => slackViejos, tareaManual, hastaCuando, RETENIDO_TUYO, seguridadProd, SEG_PROD_ENTORNO, SEG_PROD_ACCION, AVISO_SEG_PROD, porEntregarDe, setOrgs: (xs) => { orgsAqui = new Set(xs); }, llevaASlack, resumenRendimiento, anotaRetraso, sinEstrenarAhora, cuerpoEstado, marcaArranque, marcaFin, enMovimiento, guionRelanzar, relacionadosDe, escribeRelacionados, quizaInforme, gastoSesionesCada, avisoGit, precargaLogs, sueltaPrecarga, lineasAsync, notaLento, vigilaFsSync, refrescaConfig, pideRefresco, avisaOyentes, verArrancando: () => arrancando,
   leeRed, leeFuente, ESPERA_FUENTE, notaPaso, resumenFuentes, trasExcepcion, tic, leerCursor, slack, setRefrescar: (f) => { refrescarDe = f; ultimoRefresco = 0; corriendo = false; },
   COORD, leeDelegados, leeJuntados, leeEnEllo, mandaEnEllo, enElloRuta, HOSTS, apuntaDelegado, coordinadores, delegarRuta, juntarRuta, trasCursor, cursorApagado, quizaCalendario, sinCalendario: () => { calT = 0; calEnCurso = false; reuniones = null; delete errores.calendario; }, verReuniones: () => reuniones, CLAVE, TEXTO_EN_ELLO, setPR: (o) => { prEstado = o || {}; }, setCorteTitulo1: (t) => { corteTitulo1 = t === null ? ARRANQUE_TIT1 : t; }, setJira: (o) => { jiraContestados = o; }, setJiraCreadas: (o) => { jiraCreadas = o; } };
+
+module.exports.quienTrabaja = quienTrabaja;   // v723

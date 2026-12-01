@@ -346,7 +346,7 @@ function pintaDemas(){
     (PC?(()=>{ const t=toca(); return `<div class="mv-grupo" id="mv-pc-toca"><h3><span>Te toca</span><span>${t.length}</span></h3>${lista(t,"",h=>porque(h),"Nada te espera: las IAs se apañan solas.")}</div>`; })():"")+
     `<div class="mv-grupo"><div class="mv-tarjeta"><button class="mv-fila" type="button" data-abre-actualizar data-act-punto>${I.rec}<span class="mv-txt"><b>Actualizar la app</b><small>recargar o aplicar la versión nueva</small></span>${I.ir}</button></div></div>`+
     (fij.length?`<div class="mv-grupo"><h3><span>📌 Fijados</span><span>${fij.length}</span></h3>${lista(fij,"",h=>porque(h)||limpia(h.cajaPor))}</div>`:"")+
-    `<div class="mv-grupo"><h3><span>Trabajando</span><span>${tra.length}</span></h3>${lista(tra,"tra",h=>limpia(h.cajaPor||h.motivo))}</div>`+
+    `<div class="mv-grupo"><h3><span>Trabajando</span><span>${tra.filter(h=>(h.trabajan||[]).length).length/* v723: la misma fuente que salas y Comedor (h.trabajan) */}</span></h3>${lista(tra,"tra",h=>limpia(h.cajaPor||h.motivo))}</div>`+
     `<div class="mv-grupo"><h3><span>Esperando a otros</span><span>${esp.length}</span></h3>${lista(esp,"esp",aQuien)}</div>`+
     `<div class="mv-grupo"><h3><span>Cerrados hoy</span><span>${cer.length}</span></h3>${lista(cer,"cer",h=>limpia(h.cajaPor||h.motivo),"Ninguno todavía.")}</div>`+
     (ias?`<div class="mv-grupo"><h3><span>Las IAs</span></h3><div class="mv-tarjeta mv-ias">${ias}</div></div>`:"")+

@@ -7194,7 +7194,7 @@ function pintaEquipo(j){
   const cols=act.length>3?"repeat(auto-fill,minmax(240px,1fr))":[...act.map(()=>"minmax(0,1fr)"),lib.length?(act.length?"auto":"1fr"):""].filter(Boolean).join(" ");
   if(html!==ultimoEquipo){ ultimoEquipo=html; el.innerHTML=html; el.style.setProperty("--eq-cols",cols); el.classList.toggle("eq-muchas",act.length>3); }
   // v596 (bug 2): cuenta los temas de las filas con señal real; lo avisado o delegado (caja «trabajando») sale en su ⏳ y no suma
-  const eh=document.getElementById("equipo-h"), nT=new Set(Object.values(tareas).flat().map(x=>x.ts||x.tit)).size, cabTxt=`⚙️ Trabajando${nT?` <span class="sec-n">· ${nT}</span>`:""}`;
+  const eh=document.getElementById("equipo-h"), nT=new Set((((j||{}).hilos)||[]).filter(h=>(h.trabajan||[]).length).map(h=>h.ts)).size||new Set(Object.values(tareas).flat().map(x=>x.ts||x.tit)).size, cabTxt=`⚙️ Trabajando${nT?` <span class="sec-n">· ${nT}</span>`:""}`;
   if(eh&&eh.innerHTML!==cabTxt) eh.innerHTML=cabTxt;
 }
 
