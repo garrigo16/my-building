@@ -190,6 +190,8 @@ try { const j = JSON.parse(require("fs").readFileSync(process.env.F, "utf8")); c
 } catch (e) {}' 2>/dev/null)
 # v751: el contexto del hilo va DENTRO del prompt (también lo de coordinadores/apps y los «te toca»): al reanudar, Claude no releía el hilo
 CTX_HILO=$(SLACK_HUMANO_ID="$HUMANO_ID" node "$AQUI/contexto-hilo.js" "$CH" "$HILO" 2>/dev/null) || CTX_HILO=""
+# v761: la ficha del proyecto (carpeta «fichas» de config), elegida por el hilo (título en CTX_HILO) y el mensaje; sin config, nada
+FICHA=$( { printf '%s\n' "$CTX_HILO"; cat "$TXTF"; } | node "$AQUI/ficha-proyecto.js" --bloque 2>/dev/null) || FICHA=""
 REGLA_CANAL="REGLA: lo TÉCNICO entre IAs (análisis, cifras, veredictos, encargos a Coo o a Cursor) va por el CANAL GIT, no por Slack: LEIDO=<sha> NOTA=<fichero de nota, no un texto> bash $AQUI/publicar-canal.sh principal|<segundo-canal> <bloque.md> \"[skip ci] Canal: ...\" (formato de la nota en la cabecera de $AQUI/nota-slack.sh; para: Cursor/Claude/Coo y @cursor si toca a Cursor; en la cabecera del bloque, al final, «| estado: lo hace: <IA> — <qué>», «| estado: te toca: <pregunta a Humano>» o «| estado: hecho», y en el título la etiqueta del tema entre corchetes). La publicación despierta sola a quien va dirigida y deja una línea en el hilo de timbre de Slack. NO menciones a Coo ni a Cursor en Slack para hablar de trabajo. En Slack, a HUMANO solo le llega: (a) una decisión que solo puede tomar él, y ANTES cruzada con Coo y Cursor en el canal (si no la habéis hablado los tres, no es decisión suya todavía); (b) un OK de escritura; (c) el resultado final de lo que pidió, en 3 líneas como máximo. Nada de estados intermedios, acuses ni preguntas que podáis resolver entre vosotros. Si Humano te pregunta algo directamente, contéstale en el hilo, corto."
 SIN_SLACK=(); REGLA_IA=""   # v250: lo propio de un mensaje de una IA, aparte de la regla fija del canal
 # v618 (24/11, «usuario congelado en PROD»): Coo encargó a Claude una LECTURA en PROD que pidió Humano; Claude la dejó en el canal
@@ -250,6 +252,7 @@ fi
 [ -n "$REGLA_UNA" ] && printf '%s\n' "$REGLA_UNA"
 [ -n "$RELACIONADOS" ] && printf '%s\n' "$RELACIONADOS"   # v512
 [ -n "$CTX_HILO" ] && printf '%s\n' "$CTX_HILO"   # v751
+[ -n "$FICHA" ] && printf '%s\n' "$FICHA"   # v761
 [ "$PIDE_MULE" = 1 ] && printf 'MuleSoft en solo lectura: bash %s/mule.sh entornos | apps <entorno> | app <entorno> <app> | logs <entorno> <app> [n] [texto]. Para cambiar algo en MuleSoft, prepara los pasos y que lo haga Humano.\n' "$AQUI"
 [ "$OK_PR" = 1 ] && printf 'En este mensaje Humano da su OK para ABRIR la PR que pide (solo abrirla).\n'
 [ "$OK_PRIV" = 1 ] && printf 'En este mensaje Humano da su OK para CONTESTAR por privado lo que pide (solo eso).\n'
@@ -276,6 +279,7 @@ Cómo trabajar:
 2. Lee el hilo entero antes de actuar (conversations.replies, canal $CH, ts $HILO, con SLACK_BOT_TOKEN de ~/.config/canal-slack.env; nunca muestres el token). Busca también encargos de Coo o Cursor que no hayas atendido.
 $( [ -n "$RELACIONADOS" ] && printf '2b. %s' "$RELACIONADOS" )
 $( [ -n "$CTX_HILO" ] && printf '2c. %s' "$CTX_HILO" )
+$( [ -n "$FICHA" ] && printf '2d. %s' "$FICHA" )
 3. Si el mensaje no es para ti (charla, va para otra IA, o ya lo está resolviendo otra), escribe exactamente NADA en el fichero de respuesta y no envíes nada.
 4. Tienes Bash (Git Bash) y PowerShell. Los orgs se tocan con sf SOLO desde PowerShell (en Git Bash no funciona); alias: QA, UAT, PRODOCA (PROD).${SANDBOX_TXT} Las lecturas (sf data query, retrieve a una carpeta temporal, sf org list metadata) son libres. Las escrituras en un org (deploy, DML, apex anónimo, asignar permisos) están BLOQUEADAS en este turno: prepara el comando exacto, explica en una línea qué cambia y pide a Humano que conteste en el hilo empezando por «ok». Con ese ok, el siguiente turno se abre con las escrituras habilitadas y ejecutas exactamente lo propuesto, nada más. Nunca cambios en PROD en viernes. La MISMA lectura en varios orgs: `node "$AQUI/sf-varios.js" [--orgs QA,UAT,PRODOCA] data query -q "..."` (sin -o; va en paralelo y saca un bloque por org), no un foreach.
 5. $REGLA_CANAL$REGLA_IA

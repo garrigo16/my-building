@@ -1,5 +1,7 @@
 {
   "vault": "",
+  "fichas": "",
+  "fichasMapa": "",
   "persona": {
     "nombre": "TU-NOMBRE",
     "slackId": ""
