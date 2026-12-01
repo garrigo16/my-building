@@ -75,6 +75,8 @@ CH="$CH" HILO="$HILO" TS="$TS" QUIEN="$QUIEN" VARIAS="$VARIAS" ADJ="$ADJ" VARIAS
     temas: "Nunca publiques en Slack con la cuenta de Humano (conector de Slack/app ACONECTOR01): ni temas «_Hilo: …_», ni respuestas, ni «Charla:»/«Gus:». Contesta dentro del hilo con TU bot o por el canal git. Un tema nuevo lo abre Claude con herramientas/crear-tema.js (bot): pídeselo por el canal git.",
     // v779: el mismo texto de Coo salió dos veces en el mismo hilo, con 24 s, tras un solo aviso
     una_vez: "Publica UNA sola vez cada mensaje. Si el envío falla o no ves que ha salido, lee el hilo antes de reintentar: si ya está, no lo repitas.",
+    // v787 (#325: lo que ve en la oficina es EXACTAMENTE lo que sale): la orden de oficina/public/correo-respuesta.js ORDEN_COO
+    correo_tal_cual: "Si Humano te manda «@Coo envía este correo tal cual, sin cambiar nada (De, Para, CC, Asunto, cuerpo y cita):» con un correo debajo, envíalo exactamente así desde su cuenta, sin reescribir nada: ni Para, ni CC, ni Asunto, ni el cuerpo, ni la firma, ni el original citado.",
     instruccion: "Publica UNA sola vez; si falla, lee el hilo antes de reintentar (si ya está, no lo repitas). No menciones a Humano con @ (ni <@su id>): escribe «Humano» en texto plano (v762). " + (encargo
       ? `Te despierta la OFICINA, no una IA: en este hilo tienes un encargo de Humano sin cerrar (su pregunta del mensaje enlazado y «[lo hace: Coo — juntar la respuesta]»). Las partes de Claude y Cursor ya están en el canal git. Da AHORA la respuesta única a Humano EN ESTE HILO DE SLACK (no en el canal git), en 3 líneas, con [hecho] o [te toca: …].`
       : deIA

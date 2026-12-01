@@ -2567,6 +2567,25 @@ function pideDato(q){
   return /^¿\s*(?:y\s+|pero\s+|entonces,?\s+)?(?:(?:a|con|de|en|para|por|desde|hasta|sobre)\s+)?(?:cu[aá]l(?:es)?|qu[eé]|qui[eé]n(?:es)?|c[oó]mo|cu[aá]ndo|d[oó]nde|cu[aá]nt[oa]s?)(?=[\s,:?])/i.test(ps[ps.length-1]);
 }
 function esDeElegir(q){ return /¿[^?¿]*\s(o|ó)\s[^?¿]*\?/i.test(String(q||"").replace(/[,;:]?\s*\bs[ií]\s+(?:o|ó)\s+no\b/gi,"")); }
+// v787 (#325): contestar un correo se ve como un correo de verdad. El servidor lo arma entero (P.correo.texto: Para,
+// CC, «RE:», saludo, cuerpo, firma y el original citado) y aquí se enseña TAL CUAL; «OK, envíalo» manda a Coo ese mismo texto
+// (P.correo.orden). Sin el original, una línea lo dice (P.correoFalta) y queda la tarjeta de siempre.
+function tarjetaRespuesta(co){
+  return `<div class="correo co-resp-caja" data-cr-para="${esc(co.para||"")}" data-cr-cc="${esc(co.cc||"")}" data-cr-as="${esc(co.asunto||"")}"><div class="co-top">✉️ Así sale el correo</div>`
+    +`<pre class="co-resp">${esc(co.texto)}</pre>`
+    +`<div class="co-bot"><button type="button" class="btn" data-cr-copia>📋 Copiar</button><button type="button" class="btn" data-cr-abre>✉️ Abrir en el correo</button><span class="co-ok"></span></div></div>`;
+}
+const tarjetaOK=P=>P.correo&&P.correo.texto?tarjetaRespuesta(P.correo):(P.correoFalta?`<div class="dec-nota">${esc(P.correoFalta)}</div>`:"")+(P.borrador?tarjetaBorrador(P):"");
+{ const st=document.createElement("style"); st.textContent=`.co-resp-caja .co-resp{margin:0;padding:12px 14px;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;font-size:14px;line-height:1.55;border-top:1px solid var(--line)}`; document.head.appendChild(st); }
+document.addEventListener("click",async e=>{ const b=e.target.closest&&e.target.closest("[data-cr-copia],[data-cr-abre]"); if(!b) return; e.stopPropagation();
+  const c=b.closest(".co-resp-caja"), ok=c.querySelector(".co-ok"), t=c.querySelector(".co-resp").textContent;
+  if(b.hasAttribute("data-cr-copia")){ try{ await navigator.clipboard.writeText(t); ok.textContent="✓ copiado"; }catch(err){ ok.textContent="no he podido copiar"; } return; }
+  // «Abrir en el correo»: Para, CC y Asunto a sus casillas y el cuerpo entero (saludo, firma y cita); si no cabe en el enlace, al portapapeles
+  const cuerpo=t.slice(t.indexOf("\n\n")+2), dir=s=>(String(s).match(/[\w.+-]+@[\w.-]+/g)||[]).join(",");
+  const base=`mailto:${dir(c.dataset.crPara)}?subject=${encodeURIComponent(c.dataset.crAs)}${dir(c.dataset.crCc)?`&cc=${encodeURIComponent(dir(c.dataset.crCc))}`:""}`;
+  const largo=(base+"&body="+encodeURIComponent(cuerpo)).length>1800;
+  if(largo){ try{ await navigator.clipboard.writeText(cuerpo); ok.textContent="El correo es largo: lo he copiado, pégalo en el cuerpo"; }catch(err){ ok.textContent="El correo es largo y no he podido copiarlo: usa «Copiar»"; } }
+  location.href=largo?base:base+"&body="+encodeURIComponent(cuerpo); },true);
 function botonesOK(P){
   P=conSeguridad(P);   // v618
   if(P&&P.manual&&P.manual.tipo==="seguridad"){ const q=llano(P.manual.titulo||P.pregunta||"");   // v618: sin sí
@@ -2580,7 +2599,7 @@ function botonesOK(P){
   if(Array.isArray(P.opciones)&&P.opciones.length){ const rec=P.recomendada||(P.opciones.find(o=>o.recomendada)||{}).l;
     const porque=P.porque&&rec?(/^(si|porque|para|ya que|as[ií])\b/i.test(P.porque)?`Recomiendan la ${rec} ${P.porque}`:`Recomiendan la ${rec}: ${P.porque}`):"";
     return `<div class="dec-j"><div class="dec-t">${esc(P.pregunta||"Elige una")}${P.bloque?` <span class="dec-id">bloque ${esc(P.bloque)}</span>`:""}</div>`+(porque?`<div class="dec-nota">${esc(porque)}</div>`:"")
-      +(P.borrador?tarjetaBorrador(P):"")+opcionesOk(P,"o")
+      +tarjetaOK(P)+opcionesOk(P,"o")
       +`<div class="dec-fila"><button type="button" class="btn" data-o="${esc("@"+nombreVisible(P.de||"Coo")+" cámbialo: ")}">Cámbialo…</button></div></div>`; }
   const a=`@${nombreVisible(P.de||"Coo")} `;
   const deElegir=esDeElegir(P.pregunta);
@@ -2591,8 +2610,8 @@ function botonesOK(P){
     +`<div class="dec-fila"><button type="button" class="btn pri" data-o="${esc(a+(deElegir?"elijo: ":"respuesta: "))}">Escribir respuesta…</button>${urlSegura(P.url)?`<a class="btn" href="${urlSegura(P.url)}" target="_blank" rel="noopener">Ver en Slack ↗</a>`:""}</div></div>`;
   return `<div class="dec-j"><div class="dec-t">${esc(P.pregunta)}</div>`
     +(P.detalle?`<div class="dec-nota">Lo que hará: ${esc(P.detalle)}</div>`:"")
-    +(P.borrador?tarjetaBorrador(P):"")
-    +`<div class="dec-fila"><button type="button" class="btn pri" data-o="${esc(a+"ok")}">${P.borrador?"OK, envíalo":"OK, adelante"}</button>`
+    +tarjetaOK(P)
+    +`<div class="dec-fila"><button type="button" class="btn pri" data-o="${esc(P.correo&&P.correo.orden?P.correo.orden:a+"ok")}">${P.borrador?"OK, envíalo":"OK, adelante"}</button>`
     +`<button type="button" class="btn" data-o="${esc(a+"no, espera")}">No</button>`
     +`<button type="button" class="btn" data-o="${esc(a+"cámbialo: ")}">Cámbialo…</button></div>`
     +(J&&J.envio&&J.envio.directo?"":`<div class="dec-nota">Pulsa y luego «Enviar al hilo».</div>`)+`</div>`;   // v163: con envío directo, el botón ya envía (5 s para deshacer)

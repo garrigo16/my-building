@@ -631,7 +631,8 @@ function avisoCodigo(est, ahora = Date.now(), cambios = []) {
 }
 const DEP_OFICINA = [__filename, path.join(__dirname, "calendario.js"), path.join(__dirname, "privados.js"), path.join(__dirname, "..", "herramientas", "git-bash.js"),
   path.join(__dirname, "..", "herramientas", "canal-bloques.js"), path.join(__dirname, "..", "herramientas", "regla-ok.js"), path.join(__dirname, "..", "herramientas", "llano.js"),   // v390: también los que carga con require
-  path.join(__dirname, "diario.js"), path.join(__dirname, "update.js"), path.join(__dirname, "adjuntos.js"), path.join(__dirname, "..", "herramientas", "tapar-secretos.js"), path.join(__dirname, "..", "herramientas", "humano-activo.js"), path.join(__dirname, "..", "herramientas", "cursor-motivo.js"), path.join(__dirname, "..", "herramientas", "lleva-hilo.js"), path.join(__dirname, "relevo-auto.js")];   // v563, v566, v572, v592, v599, v632, v639
+  path.join(__dirname, "diario.js"), path.join(__dirname, "update.js"), path.join(__dirname, "adjuntos.js"), path.join(__dirname, "..", "herramientas", "tapar-secretos.js"), path.join(__dirname, "..", "herramientas", "humano-activo.js"), path.join(__dirname, "..", "herramientas", "cursor-motivo.js"), path.join(__dirname, "..", "herramientas", "lleva-hilo.js"), path.join(__dirname, "relevo-auto.js"), path.join(__dirname, "public", "correo-respuesta.js")];   // v563, v566, v572, v592, v599, v632, v639, v787
+const CORREO_R = require("./public/correo-respuesta.js");   // v787: el correo de respuesta entero (vista = envío)
 const DEP_ESCUCHA = ["escucha-slack.js", "git-bash.js", "regla-ok.js", "humano-activo.js", "lleva-hilo.js"].map((f) => path.join(__dirname, "..", "herramientas", f));
 const mtimeDe = (f) => { try { return fs.statSync(f).mtimeMs; } catch (e) { return 0; } };
 const hashDe = (f) => { try { return require("crypto").createHash("sha1").update(fs.readFileSync(f)).digest("hex"); } catch (e) { return ""; } };
@@ -2909,6 +2910,13 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
         cerca.filter((b) => !preguntan(b)).map((b) => b.cuerpo));
       const { fuente, hace, quien, ...resto } = pideOk;
       pideOkFuera = { ...resto, opciones: opc ? botonesDe(opc, hace, quien || pideOk.de) : [], recomendada: opc ? opc.voto : "", porque: opc ? opc.porque : "" };
+      // v787 (#325): contestar un correo → el correo de verdad (Para, CC, «RE:», saludo, cuerpo, firma y el original
+      // citado), armado aquí UNA vez: la página lo enseña tal cual y «OK, envíalo» manda a Coo ese mismo texto (correo.orden).
+      // El original sale del bloque «📧 Correo original» que pone Gus en el primer mensaje; sin él no se inventa nada.
+      if (pideOk.borrador && (!pideOk.canal || /correo|e-?mail|gmail/i.test(pideOk.canal)) && (/^Correo/i.test(origen0) || /Correo original/i.test(raiz.texto || ""))) {
+        const co = CORREO_R.armaCorreo({ original: CORREO_R.leeOriginal(textoPlano(raiz.texto)), borrador: pideOk.borrador });
+        if (co.falta) pideOkFuera.correoFalta = co.falta; else pideOkFuera.correo = co;
+      }
       const man = tareaManual(pideOk.pregunta, fuente, tituloHilo(raiz.texto), hace, enlace(ult.ts, h.ts));
       if (man) { pideOkFuera.manual = man; pideOkFuera.opciones = []; }
       // v618: seguridad en PROD: ni OK ni opciones; la pregunta y el aviso (se mira la pregunta y cada opción)
@@ -5029,7 +5037,8 @@ function enviar(req, res) {
     // v656: adjuntos (ids de /api/adjunto): con alguno, el texto puede ir vacío
     const ra = ADJ.resuelve(j.adjuntos, ADJ_DIR); if (ra.error) return fin(400, { ok: false, error: ra.error });
     const adjs = ra.adjs;
-    if ((!texto && !adjs.length) || texto.length > 3000) return fin(400, { ok: false, error: "texto vacío o demasiado largo" });
+    // v787: el correo entero para Coo (con el original citado) puede pasar de 3000: ese, hasta 12000
+    if ((!texto && !adjs.length) || texto.length > (texto.startsWith(CORREO_R.ORDEN_COO) ? 12000 : 3000)) return fin(400, { ok: false, error: "texto vacío o demasiado largo" });
     if (!(estado.hilos || []).some((h) => h.ts === hilo)) return fin(400, { ok: false, error: "hilo desconocido" });
     const tok = tokenHumano();
     if (!tok) return fin(409, { ok: false, error: "falta el token en ~/.config/oficina-slack.env" });
