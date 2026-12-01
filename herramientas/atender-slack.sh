@@ -43,6 +43,13 @@ OK_PR=0
 if [ "$QUIEN" = "Humano" ] && [ "$OK_INICIO" = 1 ] \
    && grep -qiE '(^|[^[:alpha:]])PRs?([^[:alpha:]]|$)|pull ?request' "$TXTF"; then OK_PR=1; fi
 [ "$OK_TODO" = 1 ] && OK_PR=1   # v153
+# v777: en una copia de la oficina de un compañero, «abre la PR a PROD» quedó en OK_PR=0 y la oficina le dijo «le denegaron el permiso».
+# el OK de la PR solo se leía en un «ok/adelante» AL PRINCIPIO y, con él, regla-ok.js lo tomaba como OK de escritura en PROD y lo
+# tumbaba (l. «v589c» abajo). El dueño de la copia (QUIEN=Humano: su id de config.local.json, comprobado abajo con AUTOR_ID) que PIDE
+# expresamente abrir una PR («abre la PR a PROD», «crea la pull request…») da con eso su OK para ABRIRLA (solo abrirla: nunca
+# aprobar ni mergear). La guardia sigue: un tercero, un ID sin comprobar, una negación o una espera, no abren nada.
+PIDE_PR=0
+if [ "$QUIEN" = "Humano" ]    && grep -qiE '(^|[^[:alpha:]])((a|á)bre|abrid|abrir|crea|crear|lanza|lanzar|monta|montar)([[:space:]]+[^[:space:]]+){0,2}[[:space:]]+(PRs?|pull ?request)([^[:alpha:]]|$)' "$TXTF"    && ! grep -qiE '(^|[^[:alpha:]])(no (la |las )?(abras|abr(a|á)is|abrir|crees|lances|montes)|espera|todav(i|í)a no|a(u|ú)n no|cancela)([^[:alpha:]]|$)' "$TXTF"; then PIDE_PR=1; OK_PR=1; fi
 if [ "$DESDE_OFICINA" = "true" ]; then ES_OK=0; [ "$ESCRITURA_OFI" = "true" ] && ES_OK=1; fi
 if [ "$SOLO_PR" = "true" ]; then ES_OK=0; [ "$QUIEN" = "Humano" ] && OK_PR=1; fi   # v129: desde la oficina, el ok solo abre PRs
 [ "$SOLO_PRIV" = "true" ] && ES_OK=0   # v135: desde la oficina, el ok solo contesta por privado
@@ -96,7 +103,7 @@ OK_LECTURA=$(node "$AQUI/solo-lectura.js" < "$TXTF" 2>/dev/null) || OK_LECTURA=0
 OK_HER=0
 if [ "$OK_FINAL" = 1 ] && [ "$QUIEN" = "Humano" ]; then ES_OK=1
 elif [ "$OK_FINAL" = 1 ]; then OK_HER=1
-else ES_OK=0; [ "$OK_ANTES" = 1 ] && [ "$DESDE_OFICINA" != "true" ] && [ "$OK_SIN_ENTORNO" != 1 ] && { OK_TODO=0; OK_PR=0; OK_PRIV=0; }; fi   # v589c: sin entorno no se abre el org, pero la PR y el privado no tocan ninguno
+else ES_OK=0; [ "$OK_ANTES" = 1 ] && [ "$DESDE_OFICINA" != "true" ] && [ "$OK_SIN_ENTORNO" != 1 ] && { OK_TODO=0; [ "$PIDE_PR" = 1 ] || OK_PR=0; OK_PRIV=0; }; fi   # v589c (v777: pedir abrir la PR no es escribir en el org): sin entorno no se abre el org, pero la PR y el privado no tocan ninguno
 # sin ID verificado, tampoco valen la PR ni el privado
 if [ "$QUIEN" = "Humano" ] && [ "$DESDE_OFICINA" != "true" ] && { [ -z "$AUTOR_ID" ] || [ "$AUTOR_ID" != "$HUMANO_ID" ] || [ -n "$APP_ID" ]; }; then OK_TODO=0; OK_PR=0; OK_PRIV=0; fi
 INSTR_PRIV="Privados de Slack: si en este hilo se trajo la respuesta de alguien por privado («💬 X contestó por privado»), puedes contestarle en ese mismo privado con bash $AQUI/responder-privado.sh $HILO <fichero_texto> (prueba antes con --prueba). Sale con la cuenta de Humano y deja copia en el hilo. SOLO con el OK de Humano en su mensaje para ESA respuesta; si no lo hay, propón el texto y pídeselo. Tono de Humano: cercano, corto, sin firmas."
