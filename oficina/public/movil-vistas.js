@@ -14,6 +14,23 @@
 // detalle de cada propuesta (se envuelve abrir()). En horizontal (html.apaisado) cada una tiene su colocación.
 (function(){
 "use strict";
+// v724 (menú coherente): reglas puras del menú, antes del return de abajo para poder probarlas sin DOM (pruebas/menu-util.js).
+//  · cajaMenu: un tema aparcado fuera de horario que te toca (aparcado.caja "toca") y que no espera a nadie va a «Te toca» con
+//    «a las HH:MM»; si no, la caja del servidor.  · dedupMenu: un tema por título+proyecto (el más reciente, con «×N»).
+//  · fueraDelMenu: los cerrados y los informes internos de coordinación de los canales no salen.
+const hhmm=v=>{ if(v==null||v==="") return ""; if(typeof v==="number"){ const d=new Date(v); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); } const m=String(v).match(/(\d{1,2}):(\d{2})/); return m?m[1].padStart(2,"0")+":"+m[2]:String(v); };
+function cajaMenu(h){ h=h||{}; const a=h.aparcado;
+  if(a&&a.caja==="toca"&&!(h.esperaA&&h.esperaA.quien)){ const x=hhmm(a.hasta)||hhmm(a.abreTxt); return {caja:"toca",et:x?"a las "+x:""}; }
+  return {caja:h.caja,et:""}; }
+const normaMenu=s=>String(s||"").replace(/^[\p{Extended_Pictographic}️\s]+/u,"").replace(/\s+/g," ").trim().toLowerCase();
+const tMenu=h=>Number(h.tSlack||h.t||h.desde||0);
+function dedupMenu(hs){ const m=new Map();
+  for(const h of hs||[]){ const k=normaMenu(h.titulo||h.tema)+"|"+normaMenu(h.proyecto); const o=m.get(k);
+    if(!o) m.set(k,{h,n:1}); else { o.n++; if(tMenu(h)>tMenu(o.h)) o.h=h; } }
+  return [...m.values()].map(({h,n})=>n>1?Object.assign({},h,{n}):h); }
+function fueraDelMenu(h){ h=h||{}; if(h.estado==="cerrado") return true; const t=String(h.titulo||h.tema||"");
+  return /^canal/i.test(String(h.proyecto||"").trim())&&/cierre|informe|resumen|balance|parte/i.test(t)&&/coordinaci/i.test(t); }
+window.menuUtil={cajaMenu,dedupMenu,fueraDelMenu};
 const r=document.documentElement, M=window.oficinaMovil;
 // v664 (26/11, Humano: «yo lo que quería era solo el refugio y luego un menú funcional, con el resto de cosas que pudiera mirarlo como
 // la versión móvil, pero en pc»). En el PC (vista clásica, sin pantalla táctil) este mismo fichero pone, sobre el Refugio a toda la
@@ -79,7 +96,7 @@ body.oficina-caida .mv-vivo{background:#ef4444}
 .mv-fila:active{background:var(--panel-2)}
 .mv-fila+.mv-fila{border-top:1px solid var(--line)}
 .mv-fila .mv-txt{flex:1;min-width:0}
-.mv-fila b{display:block;font-size:15.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mv-fila b{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;font-size:15.5px;font-weight:650;line-height:1.25;white-space:normal;overflow:hidden;overflow-wrap:anywhere}
 .mv-fila small{display:block;margin-top:1px;color:var(--muted);font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .mv-fila .mv-hace{flex:none;color:var(--muted);font-size:12.5px;font-variant-numeric:tabular-nums}
 .mv-punto{flex:none;width:10px;height:10px;border-radius:50%;background:var(--humano)}
@@ -262,10 +279,11 @@ html.mv-a.apaisado body #panel :is(button,a.btn,summary){min-height:44px}
 
 /* ---------- datos: los de la página (J), sin pedir nada más ---------- */
 const hilos=()=>(typeof J!=="undefined"&&J&&Array.isArray(J.hilos))?J.hilos:[];
-const deCaja=c=>hilos().filter(h=>h.caja===c&&!h.juntado);
+const deCaja=c=>dedupMenu(hilos().filter(h=>!h.juntado&&!fueraDelMenu(h)&&cajaMenu(h).caja===c));   // v724
 function toca(){ const orden=((typeof J!=="undefined"&&J&&J.deTi)||[]).map(d=>d.hilo);
   return deCaja("toca").sort((a,b)=>{ const ia=orden.indexOf(a.ts), ib=orden.indexOf(b.ts); return (ia<0?99:ia)-(ib<0?99:ib)||(b.desde||0)-(a.desde||0); }); }
-const porque=h=>limpia(h.teToca||h.cajaPor||h.motivo||"");
+const porque=h=>cajaMenu(h).et||limpia(h.teToca||h.cajaPor||h.motivo||"");
+const aQuien=h=>{ const e=h.esperaA; if(e&&e.quien) return "a "+e.quien+(e.t?" · "+haceT(e.t):""); if(e&&e.proceso) return "a "+e.proceso; return limpia(h.cajaPor||h.motivo); };
 const titulo=h=>limpia(h.titulo||h.tema)||"Tema";
 const busca=ts=>hilos().find(h=>h.ts===ts)||null;
 
@@ -317,7 +335,7 @@ function envuelveAbrir(){
 }
 
 /* ---------- lo demás (fuera del edificio) ---------- */
-const filaTema=(h,cl,txt)=>`<button class="mv-fila" type="button" data-mv-hilo="${escH(h.ts)}"><span class="mv-punto ${cl}"></span><span class="mv-txt"><b>${escH(titulo(h))}</b><small>${escH(txt)}</small></span><span class="mv-hace">${escH(haceT(h.desde))}</span></button>`;
+const filaTema=(h,cl,txt)=>`<button class="mv-fila" type="button" data-mv-hilo="${escH(h.ts)}"><span class="mv-punto ${cl}"></span><span class="mv-txt"><b title="${escH(titulo(h))}">${escH(titulo(h))}${h.n>1?` ×${h.n}`:""}</b><small>${escH(txt)}</small></span><span class="mv-hace">${escH(haceT(h.desde))}</span></button>`;
 const lista=(hs,cl,txt,vacio="Nada.")=>`<div class="mv-tarjeta">${hs.length?hs.map(h=>filaTema(h,cl,txt(h))).join(""):`<p class="mv-vacio">${vacio}</p>`}</div>`;
 function pintaDemas(){
   const tra=deCaja("trabajando"), esp=deCaja("esperando"), hoy=new Date(); hoy.setHours(0,0,0,0);
@@ -332,7 +350,7 @@ function pintaDemas(){
     `<div class="mv-grupo"><div class="mv-tarjeta"><button class="mv-fila" type="button" data-abre-actualizar data-act-punto>${I.rec}<span class="mv-txt"><b>Actualizar la app</b><small>recargar o aplicar la versión nueva</small></span>${I.ir}</button></div></div>`+
     (fij.length?`<div class="mv-grupo"><h3><span>📌 Fijados</span><span>${fij.length}</span></h3>${lista(fij,"",h=>porque(h)||limpia(h.cajaPor))}</div>`:"")+
     `<div class="mv-grupo"><h3><span>Trabajando</span><span>${tra.length}</span></h3>${lista(tra,"tra",h=>limpia(h.cajaPor||h.motivo))}</div>`+
-    `<div class="mv-grupo"><h3><span>Esperando a otros</span><span>${esp.length}</span></h3>${lista(esp,"esp",h=>h.esperaA&&h.esperaA.quien?"a "+h.esperaA.quien+" · "+haceT(h.esperaA.t):limpia(h.cajaPor||h.motivo))}</div>`+
+    `<div class="mv-grupo"><h3><span>Esperando a otros</span><span>${esp.length}</span></h3>${lista(esp,"esp",aQuien)}</div>`+
     `<div class="mv-grupo"><h3><span>Cerrados hoy</span><span>${cer.length}</span></h3>${lista(cer,"cer",h=>limpia(h.cajaPor||h.motivo),"Ninguno todavía.")}</div>`+
     (ias?`<div class="mv-grupo"><h3><span>Las IAs</span></h3><div class="mv-tarjeta mv-ias">${ias}</div></div>`:"")+
     `<div class="mv-grupo"><h3><span>Datos, Mi trabajo, Esta semana, coordinador…</span></h3><div class="mv-tarjeta"><button class="mv-fila" type="button" id="mv-entera">${I.pc}<span class="mv-txt"><b>La oficina entera</b><small>${PC?"la página de antes, con todo; «Volver al Refugio» la cierra":"la vista de siempre; ATRÁS vuelve al edificio"}</small></span>${I.ir}</button></div></div>`+
@@ -491,5 +509,5 @@ const tic=setInterval(()=>{
 new MutationObserver(()=>{ if(listo&&!fuera&&r.classList.contains("mv")&&!document.body.classList.contains("rv-lleno")) setTimeout(llena,0); }).observe(document.body,{attributes:true,attributeFilter:["class"]});
 // si el Refugio no puede (navegador sin lienzo, error): a los 12 s, la oficina de siempre, con aviso
 if(!PC) setTimeout(()=>{ if(!listo){ clearInterval(tic); r.classList.remove("mv","mv-"+V); capa.hidden=true; try{ toast("No he podido abrir el Refugio: te enseño la oficina de siempre"); }catch(e){} } },12000);
-window.mvVistas={ modo:PC?"pc":V, abreDemas, abreLista:()=>abreLista(), abreTema:ts=>abreTema(ts), toca, listo:()=>listo, fuera:()=>fuera };
+window.mvVistas={ modo:PC?"pc":V, abreDemas, abreLista:()=>abreLista(), abreTema:ts=>abreTema(ts), toca, cajaMenu, dedupMenu, fueraDelMenu, listo:()=>listo, fuera:()=>fuera };
 })();
