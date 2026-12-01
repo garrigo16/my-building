@@ -32,3 +32,6 @@ CONTEXTO-TRABAJO.md
 .local/
 Microsoft/
 oficina-arranque.vbs
+
+# v740: DLL del NuGet Microsoft.Web.WebView2 1.0.4314.35; se bajan aparte (ver oficina/app-pc/construir.ps1)
+oficina/app-pc/webview2/

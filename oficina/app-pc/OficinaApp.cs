@@ -31,7 +31,7 @@ using Microsoft.Win32;
 
 static class OficinaApp
 {
-    const string AUMID = "HumanoAvila.Oficina";
+    const string AUMID = "EdificioIAs.Oficina";
     const int PUERTO_DEF = 4317;
 
     [STAThread]
@@ -50,7 +50,7 @@ static class OficinaApp
         if (Array.IndexOf(args, "--solo-decir") >= 0)
         {
             bool r = Responde(oficina);
-            Console.Out.Write("{\"puerto\":" + puerto + ",\"responde\":" + (r ? "true" : "false") + ",\"url\":" + Json(r ? oficina : esperaUrl) + ",\"datos\":" + Json(datos) + "}\n");
+            Console.Out.Write("{\"puerto\":" + puerto + ",\"responde\":" + (r ? "true" : "false") + ",\"url\":" + Json(r ? oficina : esperaUrl) + ",\"datos\":" + Json(datos) + "," + Json("motor") + ":" + Json(OficinaVentana.Motor()) + "}\n");
             Console.Out.Flush();
             return 0;
         }
@@ -63,7 +63,9 @@ static class OficinaApp
             if (!mio) return 0;   // otro Oficina.exe está abriendo la misma: ya la traerá él
             try
             {
-                IntPtr hw = VentanaAbierta(perfil);
+                IntPtr hw = OficinaVentana.Abierta();
+                if (hw != IntPtr.Zero) { AlFrente(hw); return 0; }
+                hw = VentanaAbierta(perfil);
                 if (hw != IntPtr.Zero) { AlFrente(hw); Marcar(hw, puerto); mutex.ReleaseMutex(); soltado = true; Vigilar(hw, sitio, puerto); return 0; }
 
                 Directory.CreateDirectory(datos);
@@ -71,6 +73,12 @@ static class OficinaApp
                 File.WriteAllText(espera, Recurso("espera.html"), new UTF8Encoding(false));
                 string url = Responde(oficina) ? oficina : esperaUrl;
 
+                // v721: primero la ventana propia (WebView2 sin marco, OficinaVentana.cs); si no puede, lo de antes (Edge --app)
+                if (Array.IndexOf(args, "--edge") < 0)
+                {
+                    Action soltar = delegate { if (!soltado) { mutex.ReleaseMutex(); soltado = true; } };
+                    if (OficinaVentana.Abrir(url, Path.Combine(datos, "perfil-webview2"), AUMID, soltar, delegate (IntPtr h) { Marcar(h, puerto); })) return 0;
+                }
                 string edge = Edge();
                 if (edge == null) { Aviso("No encuentro Microsoft Edge (msedge.exe). Abre la oficina en el navegador: " + oficina); return 1; }
                 string a = "--app=\"" + url + "\" --user-data-dir=\"" + perfil + "\" --no-first-run --no-default-browser-check --disable-extensions"
@@ -84,7 +92,7 @@ static class OficinaApp
                     hw = VentanaAbierta(perfil);
                     if (hw != IntPtr.Zero) { Marcar(hw, puerto); Colocar(hw, sitio); AlFrente(hw); break; }
                 }
-                mutex.ReleaseMutex(); soltado = true;
+                if (!soltado) { mutex.ReleaseMutex(); soltado = true; }
                 if (hw != IntPtr.Zero) Vigilar(hw, sitio, puerto);
                 return 0;
             }

@@ -4,11 +4,15 @@
 #   powershell -ExecutionPolicy Bypass -File oficina\app-pc\construir.ps1                (deja oficina\app-pc\Oficina.exe)
 #   ... -SiHaceFalta   solo compila si Oficina.exe no existe o es más viejo que el código
 #   ... -Salida <ruta.exe> -SinAccesos   (lo que usan las pruebas: compila en una carpeta temporal y no toca el menú Inicio)
+# v740 (H1, ventana propia): las DLL de WebView2 NO van al repo (.gitignore: oficina/app-pc/webview2/). Salen del NuGet oficial
+# Microsoft.Web.WebView2 1.0.4314.35 (nuget.org, firmadas por Microsoft): lib\net462\Microsoft.Web.WebView2.Core.dll y
+# .WinForms.dll + runtimes\win-x64\native\WebView2Loader.dll, copiadas a oficina\app-pc\webview2\. Si están, se copian a
+# <carpeta del exe>\webview2\; si no, el exe compila igual y abre con Edge --app (OficinaVentana.cs las carga por reflexión).
 param([string]$Salida = "", [switch]$SinAccesos, [switch]$SiHaceFalta)
 $ErrorActionPreference = "Stop"
 $dir = $PSScriptRoot
 if (-not $Salida) { $Salida = Join-Path $dir "Oficina.exe" }
-$fuentes = @((Join-Path $dir "OficinaApp.cs"), (Join-Path $dir "espera.html"), $MyInvocation.MyCommand.Path)
+$fuentes = @((Join-Path $dir "OficinaApp.cs"), (Join-Path $dir "OficinaVentana.cs"), (Join-Path $dir "espera.html"), $MyInvocation.MyCommand.Path)
 
 $compilar = $true
 if ($SiHaceFalta -and (Test-Path $Salida)) {
@@ -52,10 +56,20 @@ if ($compilar) {
     $salDir = Split-Path -Parent ([IO.Path]::GetFullPath($Salida))
     if (-not (Test-Path $salDir)) { New-Item -ItemType Directory -Force $salDir | Out-Null }
     $out = & $csc /nologo /target:winexe /optimize+ /platform:anycpu "/out:$Salida" "/win32icon:$ico" `
-      "/resource:$(Join-Path $dir 'espera.html'),espera.html" /r:System.Management.dll (Join-Path $dir "OficinaApp.cs") 2>&1
+      "/resource:$(Join-Path $dir 'espera.html'),espera.html" /r:System.Management.dll /r:System.Windows.Forms.dll /r:System.Drawing.dll (Join-Path $dir "OficinaApp.cs") (Join-Path $dir "OficinaVentana.cs") 2>&1
     if ($LASTEXITCODE -ne 0) { $out | Write-Host; throw "csc ha fallado ($LASTEXITCODE)" }
   } finally { Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue }
   Write-Host "Oficina.exe listo: $Salida"
+}
+
+# v740: las DLL de WebView2 junto al exe (si existen en app-pc\webview2 y el exe sale en otra carpeta)
+$wv = Join-Path $dir "webview2"
+$wvSal = Join-Path (Split-Path -Parent ([IO.Path]::GetFullPath($Salida))) "webview2"
+if ((Test-Path (Join-Path $wv "WebView2Loader.dll")) -and ([IO.Path]::GetFullPath($wv) -ne [IO.Path]::GetFullPath($wvSal))) {
+  New-Item -ItemType Directory -Force $wvSal | Out-Null
+  foreach ($f in "Microsoft.Web.WebView2.Core.dll", "Microsoft.Web.WebView2.WinForms.dll", "WebView2Loader.dll") {
+    if (Test-Path (Join-Path $wv $f)) { Copy-Item -Force (Join-Path $wv $f) $wvSal }
+  }
 }
 
 if (-not $SinAccesos) {
