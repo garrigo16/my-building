@@ -4,14 +4,15 @@
 // mensajes sin leer. La primera vez Humano inicia sesión en Google en ese perfil con gchat-login.cmd (doble clic): ventana normal.
 //   node herramientas/gchat-leer.js            → JSON { ok, items:[{nombre,texto,hora}], motivo?, diag }
 //   node herramientas/gchat-leer.js --login    → abre ESE perfil en chat.google.com con ventana (solo para iniciar sesión)
-//   node herramientas/gchat-leer.js --volcado  → además guarda en ~/.oficina/gchat-volcado.json lo que vio (para ajustar el lector)
+//   node herramientas/gchat-leer.js --volcado  → además guarda en %TEMP%\gchat-volcado.json (+ .png) lo que vio (para ajustar el lector; nombres reales: nunca al repo)
 // Mismo navegador para login y lectura (navegadorCompleto(): Chrome, si no el Chromium de Playwright): las cookies son del binario.
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os"), { spawn } = require("child_process");
 const URL_CHAT = process.env.GCHAT_URL || "https://chat.google.com/";
+const URL_LEER = process.env.GCHAT_URL || "https://chat.google.com/app/home";   // v789: siempre «Inicio": nunca abre una conversación (eso la daría por leída)
 const perfil = () => process.env.GCHAT_PERFIL || path.join(os.homedir(), ".oficina", "navegador-gchat");
 const VISTOS = () => process.env.GCHAT_VISTOS || path.join(os.homedir(), ".oficina", "gchat-vistos.json");
-const VOLCADO = () => path.join(os.homedir(), ".oficina", "gchat-volcado.json");
+const VOLCADO = () => process.env.GCHAT_VOLCADO || path.join(os.tmpdir(), "gchat-volcado.json");   // v789: en %TEMP%, solo local
 const navegador = () => process.env.GCHAT_NAV || require("../oficina/pruebas/navegadores.js").navegadorCompleto();
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // ¿hay sesión guardada en el perfil? (sin ella ni se intenta: «sin-sesion» y el doble clic que toca)
@@ -37,26 +38,62 @@ const anota = (s) => { try { fs.mkdirSync(path.dirname(LOG_COOKIES()), { recursi
 
 // Se ejecuta DENTRO de la página. No depende de clases (cambian): roles y aria-label de la lista de conversaciones; «sin leer» por la
 // etiqueta accesible (es/en) o porque el nombre va en negrita. Sin sesión: la página de cuentas de Google o un campo de correo.
+// v789 (#317, volcado real: 0 de 75 con 1 sin leer en «Inicio»): las 75 eran la lista de la izquierda (primera línea el
+// estado de la persona, «No disponible», o «No leídos») y las 25 de «Inicio»; ninguna con aria-label y la negrita no caía en las 6
+// primeras cajas. Ahora: «sin leer» por data-is-unread="true" o el texto oculto «No leídos» (además de aria-label y negrita); texto por
+// trozos del DOM (no innerText, que parte las menciones en líneas) quitando botones, tooltips y lo aria-hidden; ruido conocido fuera
+// («Pulsa el tabulador…», «Resumir», «1 notificación», estado de la persona…); hora por data-display-timestamp (estable: «14 min»
+// cambiaba en cada lectura y nuevos() lo daba por nuevo); la misma conversación a la izquierda y en «Inicio» sale una vez.
+function horaDe(ms, ahora = Date.now()) {
+  const o = { timeZone: "Europe/Madrid" }, d = new Date(ms), h = d.toLocaleTimeString("es-ES", { ...o, hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString("es-ES", o) === new Date(ahora).toLocaleDateString("es-ES", o) ? h : d.toLocaleDateString("es-ES", { ...o, day: "2-digit", month: "2-digit" }) + " " + h;
+}
 const EXTRACTOR = `(() => {
-  const host = location.hostname, txt = (e) => (e && (e.innerText || e.textContent) || "").trim();
+  const host = location.hostname, horaDe = ${horaDe.toString()};
   if (/^accounts\\.google\\./.test(host) || document.querySelector('input[type=email]')) return { sesion: false, host, items: [], candidatos: 0 };
   const sel = '[role=listitem],[role=treeitem],[role=option],[role=row],[data-group-id]';
-  const vistos = new Set(), items = []; let candidatos = 0;
-  const HORA = /^(\\d{1,2}[:.]\\d{2}( ?[ap]\\.? ?m\\.?)?|ayer|yesterday|ahora|now|lun|mar|mié|jue|vie|sáb|dom|mon|tue|wed|thu|fri|sat|sun|\\d{1,2}( de)? [a-zé]{3,})\\b/i;
-  const NOLEIDO = /\\b(unread|no le[ií]d[oa]s?|sin leer|mensajes? nuevos?|new messages?)\\b/i;
+  const HORA = /^(\\d{1,2}[:.]\\d{2}(\\s?[ap]\\.?\\s?m\\.?)?|ayer|yesterday|ahora|now|lun|mar|mié|jue|vie|sáb|dom|mon|tue|wed|thu|fri|sat|sun|\\d{1,2}\\s?(min|h|d)|\\d{1,2}(\\s+de)?\\s+[a-zé]{3,}\\.?)$/i;
+  const NOLEIDO = /\\b(unread|no le[ií]d[oa]s?|sin leer|mensajes? nuevos?|new messages?)\\b/i, MARCA = /^(no le[ií]d[oa]s?|unread|sin leer)$/i;
+  const RUIDO = /^(pulsa (el )?tabulador.*|press tab.*|abrir en una ventana emergente|open in a pop-?up( window)?|opciones|options|m[aá]s opciones|more options|resumir|summari[sz]e|cerrar|close|\\d+ notificaci[oó]n(es)?|\\d+ notifications?|espacio|space|conversaci[oó]n de la reuni[oó]n|meeting chat|silenciado,?|muted,?|activo|active|ausente|away|no disponible|inactivo|inactive|no molestar|do not disturb|desconectado|offline)$/i;
+  const trozos = (raiz) => { const out = [];
+    const rec = (el) => { if (el.nodeType !== 1 || /^(BUTTON|SCRIPT|STYLE|svg|SVG|IMG)$/.test(el.tagName) || el.getAttribute('aria-hidden') === 'true' || el.getAttribute('role') === 'tooltip') return;
+      if ([...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) { const t = el.textContent.replace(/\\s+/g, ' ').trim(); if (t) out.push({ t, el }); return; }
+      for (const c of el.children) rec(c); };
+    rec(raiz); return out; };
+  const porClave = new Map(); let candidatos = 0, inicio = 0;
   for (const e of document.querySelectorAll(sel)) {
     if (e.parentElement && e.parentElement.closest(sel)) continue;   // el de fuera manda
-    const et = (e.getAttribute('aria-label') || '').trim(), lin = txt(e).split(/\\n+/).map((s) => s.trim()).filter(Boolean);
-    if (!et && !lin.length) continue; candidatos++;
-    const negrita = [...e.querySelectorAll('span,div')].slice(0, 6).some((s) => +getComputedStyle(s).fontWeight >= 600 && txt(s) && txt(s) === lin[0]);
-    if (!(NOLEIDO.test(et) || negrita)) continue;
-    const nombre = (lin[0] || et.split(',')[0] || '').replace(NOLEIDO, '').replace(/[,.]\\s*$/, '').trim();
-    const hora = lin.find((s) => HORA.test(s)) || '';
-    const texto = lin.slice(1).filter((s) => s !== hora && !NOLEIDO.test(s)).sort((a, b) => b.length - a.length)[0] || '';
-    if (!nombre || vistos.has(nombre + '|' + texto)) continue; vistos.add(nombre + '|' + texto);
-    items.push({ nombre: nombre.slice(0, 80), texto: texto.slice(0, 300), hora: hora.slice(0, 20) });
+    const et = (e.getAttribute('aria-label') || '').trim(), tz = trozos(e);
+    if (!et && !tz.length) continue; candidatos++;
+    const attr = e.getAttribute('data-is-unread'); if (attr !== null) inicio++;
+    const limpios = tz.filter((x) => !MARCA.test(x.t) && !RUIDO.test(x.t));
+    const ts = +e.getAttribute('data-display-timestamp') || 0;
+    const nombre = ((limpios.find((x) => !HORA.test(x.t)) || {}).t || et.split(',')[0] || '').replace(NOLEIDO, '').replace(/[,.]\\s*$/, '').trim();
+    const horaT = (limpios.find((x) => HORA.test(x.t)) || {}).t || '';
+    const texto = limpios.filter((x) => x.t !== nombre && x.t !== horaT).map((x) => x.t).join(' ').replace(/@ /g, '@').trim();
+    const elN = (limpios.find((x) => x.t === nombre) || {}).el;
+    const negrita = attr === null && !!elN && +getComputedStyle(elN).fontWeight >= 600;
+    const noLeido = attr === 'true' || tz.some((x) => MARCA.test(x.t)) || NOLEIDO.test(et) || negrita;
+    if (!nombre) continue;
+    const k = e.getAttribute('data-group-id') || nombre, ya = porClave.get(k), it = { nombre, texto, hora: ts ? horaDe(ts) : horaT, ts, noLeido };
+    if (!ya) porClave.set(k, it); else { ya.noLeido = ya.noLeido || noLeido; if (!ya.texto && texto) Object.assign(ya, { nombre, texto, hora: it.hora, ts: ts || ya.ts }); }
   }
-  return { sesion: true, host, items, candidatos, titulo: document.title.slice(0, 80) };
+  const items = [...porClave.values()].filter((x) => x.noLeido).sort((a, b) => (b.ts || 0) - (a.ts || 0))
+    .map((x) => ({ nombre: x.nombre.slice(0, 80), texto: (x.texto || 'sin vista previa').slice(0, 300), hora: String(x.hora).slice(0, 20) }));
+  return { sesion: true, host, ruta: location.pathname, items, candidatos, inicio, titulo: document.title.slice(0, 80) };
+})()`;
+
+// v789 --volcado: lo que hay en la página para ajustar el lector (URL, marcos, roles y los candidatos con su HTML recortado). Solo local.
+const VOLCAR = `(() => {
+  const sel = '[role=listitem],[role=treeitem],[role=option],[role=row],[data-group-id]', txt = (e) => (e && (e.innerText || e.textContent) || "").trim();
+  const cand = [...document.querySelectorAll(sel)].filter((e) => !(e.parentElement && e.parentElement.closest(sel)));
+  const roles = {}; for (const e of document.querySelectorAll('[role]')) { const k = e.getAttribute('role'); roles[k] = (roles[k] || 0) + 1; }
+  return { url: location.href, titulo: document.title, roles,
+    marcos: [...document.querySelectorAll('iframe')].map((f) => ({ src: (f.src || '').slice(0, 200), name: f.name, aria: f.getAttribute('aria-label') })),
+    candidatos: cand.slice(0, 120).map((e) => ({ tag: e.tagName, role: e.getAttribute('role'), aria: (e.getAttribute('aria-label') || '').slice(0, 300),
+      attrs: [...e.attributes].map((a) => a.name + '=' + a.value.slice(0, 80)), lineas: txt(e).split(/\\n+/).slice(0, 10),
+      pesos: [...e.querySelectorAll('*')].filter((s) => s.childElementCount === 0 && txt(s)).slice(0, 12).map((s) => [txt(s).slice(0, 60), getComputedStyle(s).fontWeight, s.tagName]),
+      html: e.outerHTML.slice(0, 5000) })) };
 })()`;
 
 // solo lo que no se trajo antes (nombre + hora + texto); guarda la marca. Devuelve los nuevos.
@@ -92,15 +129,16 @@ async function leer({ tope = 30e3, volcado = false } = {}) {
     const tid = (await manda("Target.createTarget", { url: "about:blank" })).targetId, S =(await manda("Target.attachToTarget", { targetId: tid, flatten: true })).sessionId;
     const ua = (await manda("Browser.getVersion")).userAgent.replace(/HeadlessChrome/g, "Chrome");   // Google no sirve Chat a «HeadlessChrome»
     await manda("Network.setUserAgentOverride", { userAgent: ua }, S); await manda("Page.enable", {}, S);
-    await manda("Page.navigate", { url: URL_CHAT }, S);
+    await manda("Page.navigate", { url: URL_LEER }, S);
     const ev = async (x) => { const r = await manda("Runtime.evaluate", { expression: x, returnByValue: true }, S); return r.result && r.result.value; };
     const fin = Date.now() + tope; let r = null, quieto = 0, ult = -1;
     while (Date.now() < fin) {   // hasta que la lista se pinta y deja de cambiar (dos vueltas iguales) o el tope
       await espera(1500); try { r = await ev(EXTRACTOR); } catch (e) { r = null; }
       if (r && r.sesion === false) break;
-      if (r && r.candidatos > 0) { quieto = r.candidatos === ult ? quieto + 1 : 0; ult = r.candidatos; if (quieto >= 1) break; }
+      if (r && r.candidatos > 0) { quieto = r.candidatos === ult ? quieto + 1 : 0; ult = r.candidatos; if (quieto >= (r.inicio ? 1 : 3)) break; }
     }
-    if (volcado) { try { const d = await ev(`[...document.querySelectorAll('[role],[aria-label]')].slice(0,400).map(e=>[e.tagName,e.getAttribute('role'),(e.getAttribute('aria-label')||'').slice(0,160)])`); fs.writeFileSync(VOLCADO(), JSON.stringify({ t: Date.now(), r, d }, null, 1)); } catch (e) {} }
+    if (volcado) { try { const d = await ev(VOLCAR); let png = ""; try { png = (await manda("Page.captureScreenshot", { format: "png" }, S)).data; fs.writeFileSync(VOLCADO().replace(/\.json$/, ".png"), Buffer.from(png, "base64")); } catch (e) {}
+      fs.writeFileSync(VOLCADO(), JSON.stringify({ t: Date.now(), r, d }, null, 1)); } catch (e) {} }
     if (!r) return { ok: false, motivo: "sin-pagina", error: "Google Chat no cargó en " + Math.round(tope / 1000) + " s" };
     if (r.sesion === false) return { ok: false, motivo: "sin-sesion", error: "la sesión de Google caducó: doble clic en herramientas\\gchat-login.cmd" };
     if (!r.candidatos) return { ok: false, motivo: "sin-lista", error: "no encuentro la lista de conversaciones (¿cambió Google Chat?)", diag: { titulo: r.titulo, host: r.host } };
@@ -122,7 +160,7 @@ function login() {
   console.log("Abierto Google Chat con el perfil de la oficina: inicia sesión con tu cuenta de Google del trabajo y, cuando veas tus chats, cierra esa ventana.");
 }
 
-module.exports = { leer, nuevos, haySesion, EXTRACTOR, perfil, login, sidsDe, guardaSesion, FLAGS };
+module.exports = { leer, nuevos, haySesion, EXTRACTOR, perfil, login, sidsDe, guardaSesion, FLAGS, horaDe, VOLCADO, URL_LEER };
 if (require.main === module) {
   if (process.argv.includes("--login")) login();
   else leer({ volcado: process.argv.includes("--volcado") }).then((r) => console.log(JSON.stringify(r)));
