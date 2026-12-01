@@ -1223,6 +1223,32 @@ function borradorInterno(texto, sol) {
 // v810 P3: tema de la propia Oficina: el título habla del Edificio, de la Oficina, de sus beta testers o de cómo trabajamos (no la planta
 // «Canal e IAs» entera: «prueba» o «canal» salen también en temas de clientes)
 const temaDeLaOficina = (titulo) => /\b(edificio|oficina)\b|beta[- ]?testers?|c[oó]mo trabajamos/i.test(String(titulo || ""));
+// v806: el informe posterior de la IA que preguntó o de la que lo iba a
+// hacer, sin etiqueta y sin preguntar nada, que da por hecho lo que se preguntaba (hecho/rebasada/actualizada… del mismo asunto: el mismo
+// ticket o PR y una palabra más, o tres palabras si no hay ticket), deja la pregunta vieja fuera de «Te toca». Una pregunta viva se queda:
+// si el informe dice que falta algo o que espera el OK («sin tocar nada hasta tu OK»), pregunta otra cosa o habla de otro asunto.
+const IAS_INF = ["Coo", "Claude", "Cursor", "Grok"];
+const HECHO_INF = /\b(hech[oa]s?|list[oa]s?|terminad[oa]s?|completad[oa]s?|aplicad[oa]s?|rebasad[oa]s?|actualizad[oa]s?|alinead[oa]s?|enviad[oa]s?|mergead[oa]s?|integrad[oa]s?|subid[oa]s?|desplegad[oa]s?|publicad[oa]s?|cread[oa]s?|corregid[oa]s?|arreglad[oa]s?|asignad[oa]s?|resuelt[oa]s?|ya esta(?:n)? (?:hech|list|aplicad|subid|en qa|en prod))/;
+const FALTA_INF = /\b(list[oa]s? para|tienes que|falta|faltan|pendiente|pendientes|aun no|todavia no|sin tocar|sin hacer|no (?:he|hemos|ha) (?:tocado|hecho|empezado)|no (?:esta|estan|queda|quedan) (?:hech|list|aplicad|termin|actualiz|rebasad)|(?:hasta|espero|esperando|necesito|pendiente de) (?:tu|el) (?:ok|si)\b|cuando (?:me )?(?:des|digas)|tras (?:tu|el) ok)/;
+const STOP_INF = /^(como|para|sobre|desde|hasta|cuando|antes|despues|tras|este|esta|esto|estos|estas|todo|toda|todos|todas|mismo|misma|claude|cursor|grok|humano|que|pero|porque|solo|tambien|ahora|luego|hace|hacer|tiene|tienen|puede|queda|quedan|sigue|siguen)$/;
+const clavesInf = (t) => {
+  const x = sinTildes(String(t || "").replace(/«[^»]*»/g, " ")), ID = /\b[a-z]{2,8}-\d{2,6}\b|#\d{3,5}\b/g;
+  return { ids: new Set(x.match(ID) || []), pal: new Set((x.replace(ID, " ").match(/[a-zñ0-9]{4,}/g) || []).filter((w) => !STOP_INF.test(w)).map((w) => w.slice(0, 5))) };
+};
+function informeCierraPregunta(conv, mEtq, etq) {
+  if (!mEtq || !etq || !etq.toca || !IAS_INF.includes(mEtq.quien)) return null;
+  const tras = (conv || []).filter((m) => tsMs(m.ts) > tsMs(mEtq.ts));
+  const mI = tras.filter((m) => !m.ofi && !/^\s*(?:🤖|:robot_face:)\s*[*_]*\s*Oficina\b/u.test(textoPlano(m.texto || ""))).pop();
+  if (!mI || !IAS_INF.includes(mI.quien) || etiquetaDe(mI) || tras.some((m) => m.quien === "Humano")) return null;
+  const hace = (etq.hace && (etq.hace.ias || [etq.hace.ia])) || [];
+  const suyos = new Set([mEtq.quien, ...hace, ...IAS_INF.filter((ia) => new RegExp("\\b" + ia + "\\b").test(etq.toca))]);
+  if (!suyos.has(mI.quien)) return null;
+  const txt = textoPlano(mI.texto || ""), x = sinTildes(txt).replace(/\s+/g, " ");
+  if (/¿[^?¿]{3,}\?/.test(txt.replace(/«[^»]*»|"[^"]*"|“[^”]*”/g, "")) || FALTA_INF.test(x) || !HECHO_INF.test(x)) return null;
+  const q = clavesInf(etq.toca), r = clavesInf(txt);
+  const idsC = [...q.ids].filter((i) => r.ids.has(i)).length, palC = [...q.pal].filter((w) => r.pal.has(w)).length;
+  return (idsC ? palC >= 1 : (!q.ids.size || !r.ids.size) && palC >= 3) ? mI : null;
+}
 const esRaiz = (m) => (!m.subtype || m.subtype === "bot_message") && (!m.thread_ts || m.thread_ts === m.ts);
 const DIAS_SLACK = 14, VIEJOS_POR_VUELTA = 6;
 let slackViejos = [];
@@ -2598,7 +2624,10 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       else { estado = "espera_ia"; motivo = `${ult.quien} se ha comprometido: «${frase}»`; }
     } else if (ahora - tUlt < 30 * MIN) { estado = "pausa"; motivo = `${ult.quien} acaba de contestar`; }
     else { estado = "cerrado"; motivo = "sin nada pendiente a la vista"; }
-    const mEtq = conv.filter((m) => m.quien !== "Humano" && tsMs(m.ts) > tJx && etiquetaDe(m)).pop();
+    const mEtq0 = conv.filter((m) => m.quien !== "Humano" && tsMs(m.ts) > tJx && etiquetaDe(m)).pop();
+    // v806: el informe posterior de esa IA (sin etiqueta) que da por hecho lo que preguntaba deja la pregunta vieja fuera (informeCierraPregunta)
+    const infCierra = informeCierraPregunta(conv, mEtq0, etiquetaDe(mEtq0));
+    const mEtq = infCierra ? null : mEtq0;
     const etq = etiquetaDe(mEtq);
     let pideOk = null, propio = null, solPend = null, borradorSol = null;   // v778
     const mEsp = conv.filter((m) => m.quien !== "Humano" && etiquetaDe(m)).pop();
@@ -3059,6 +3088,10 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       else if (hechoIA) {   // v756: a «Esperando» (caja por el «⏳»), no a «Te toca»
         estado = "pausa"; espera = []; pendExterno = false;
         motivo = `⏳ ✔ ${mEtq.quien} lo da por hecho (${hhmm(tsMs(mEtq.ts))}): ciérralo tú si está${obj0 ? ` · ${obj0}` : ""}`;
+      }
+      else if (infCierra) {   // v806: el informe de la IA da por hecho lo que preguntaba: a «Esperando», como el [hecho] de v756
+        estado = "pausa"; espera = []; pendExterno = false;
+        motivo = `⏳ ✔ ${infCierra.quien} lo da por hecho (${hhmm(tsMs(infCierra.ts))}): ciérralo tú si está${obj0 ? ` · ${obj0}` : ""}`;
       }
       else {
         estado = "humano"; espera = []; pendExterno = true;
