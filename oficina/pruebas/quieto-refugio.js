@@ -33,7 +33,7 @@ module.exports = async ({ prueba, igual }) => {
   const hay = await conNavegador("quieto-refugio", estado, async ({ ev, abre, errores, manda, sesion }) => {
     const { esperaF, fija } = require("./refugio-reloj.js").reloj(ev);
     await prueba(`v660: 3826×638 (dpr 1,5): en reposo y tras alejar y acercar, la hierba no cambia más del ${XS} % ni el lienzo más del ${X} % en ningún fotograma con la cámara quieta, y en reposo no se rehace ninguna losa`, async () => {
-      await abre(2551, 425, 1.5, false); await ev("document.getElementById('rv-lleno')&&document.getElementById('rv-lleno').click()"); await espera(1500); await fija();
+      await abre(2551, 425, 1.5, false); await ev("window.refugioVivo.lleno(true)"); await espera(1500); await fija();
       try {
         const r = await ev("(()=>{const c=document.getElementById('rv-lienzo').getBoundingClientRect();return {x:c.x+c.width*.45,y:c.y+c.height*.55}})()");
         // la gente anda y abre puertas: no se pinta (lo que se mide es lo quieto: terreno, hierba, casco y capas)

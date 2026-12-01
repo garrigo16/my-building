@@ -31,7 +31,7 @@ module.exports = async ({ prueba, igual }) => {
     const { esperaF, hastaF, fija } = require("./refugio-reloj.js").reloj(ev);
     await prueba("v645: PC 2560×1440 (dpr 1,5): al reordenarse las salas, la caché sigue y las puertas no se cierran de golpe", async () => {
       pausa = false; await abre(2560, 1440, 1.5, false); await fija();
-      await ev("document.getElementById('rv-lleno').click()"); await esperaF(1000);
+      await ev("window.refugioVivo.lleno(true)"); await esperaF(1000);
       const conPuertas = (await ev("typeof refugioVivo.puertas")) === "function";   // antes de v645 no existía: la apertura no se puede leer
       // una puerta entre dos salas de una fila que no se mueve al reordenar (la del tema 0 se mueve), con alguien al lado para cruzarla
       const p = await ev(`(()=>{ const nav=refugioVivo.nav(), c=refugioVivo.censo(), r0=(nav.filas.findIndex(f=>(f||[]).some(s=>s.id==='t:400.0')));

@@ -13,7 +13,6 @@ body{padding-left:var(--sa-l);padding-right:var(--sa-r)}
 body>header{border-top:var(--sa-t) solid transparent}
 #panel{padding-top:var(--sa-t);padding-right:var(--sa-r)}
 body.rv-lleno .torre-caja.rv-on{padding:var(--sa-t) var(--sa-r) 0 var(--sa-l);background:${CIELO}}
-body.rv-lleno .rv-mandos{bottom:calc(10px + var(--sa-b))}
 #pwa-instalar{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px;border:1px solid var(--line,#ccc);border-radius:99px;background:var(--panel,#fff);color:var(--ink,#111);font:600 13px var(--fuente,system-ui);cursor:pointer;white-space:nowrap}
 #pwa-instalar[hidden]{display:none!important}
 #pwa-instalar.flota{position:fixed;z-index:40;top:calc(var(--sa-t) + 10px);left:50%;transform:translateX(-50%);box-shadow:0 4px 14px rgba(0,0,0,.35);background:#211b19;color:#eadfcb;border-color:#6a5a4c}

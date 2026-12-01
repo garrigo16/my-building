@@ -69,7 +69,7 @@ module.exports = async ({ prueba, igual }) => {
       const r = await porFotograma(); if (!(r > 0 && r <= 1.05)) throw new Error("dibujos por fotograma: " + r); igual((await motor()).nodosTorre, 0, "nodos del corte");
     });
     await prueba("v593c: pantalla completa ocupa la ventana, abre el hilo del tema (v619, sin ficha) y sale con Esc", async () => {
-      await ev("document.getElementById('rv-lleno').click()"); await hasta("refugioVivo.motor().lleno", "pantalla completa"); await espera(150);
+      await ev("refugioVivo.lleno(true)"); await hasta("refugioVivo.motor().lleno", "pantalla completa"); await espera(150);   // v726: sin botón #rv-lleno
       const c = await ev("(()=>{const r=document.querySelector('.torre-caja').getBoundingClientRect();return [r.left,r.top,r.width===innerWidth,r.height===innerHeight]})()"); igual(c, [0, 0, true, true], "ocupa la ventana");
       await ev("[...document.querySelectorAll('.rv-sala')].find(b=>b.dataset.id.startsWith('t:')).click()"); await hasta("document.body.classList.contains('abierto')", "el hilo");
       const esc = () => ev("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");

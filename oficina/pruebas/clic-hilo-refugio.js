@@ -87,12 +87,12 @@ module.exports = async ({ prueba, igual }) => {
       await clic(p); igual([await hilo(), await panel()], [null, false], "tras el clic en el comedor");
     });
     await prueba("v619: a pantalla completa, el clic en un tema también abre el hilo, a la vista", async () => {
-      await ev("document.getElementById('rv-lleno').click()"); await hasta("refugioVivo.motor().lleno", "pantalla completa"); await espera(300);
+      await ev("window.refugioVivo.lleno(true)"); await hasta("refugioVivo.motor().lleno", "pantalla completa"); await espera(300);
       const p = await punto("t:200.2"); if (!p||p.no) throw new Error("sin punto visible del tema "+JSON.stringify(p));
       await clic(p); igual([await hilo(), await panel()], ["200.2", false], "tras el clic");
       await hasta("(()=>{const r=document.getElementById('panel').getBoundingClientRect(),e=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!(e&&e.closest('#panel'))})()", "el hilo se ve por encima");   // v626: el panel entra con una transición; sin GPU acaba después de 350 ms
       await tecla("Escape", "Escape", 27); igual(await hilo(), null, "Esc cierra el hilo");
-      await ev("refugioVivo.motor().lleno&&document.getElementById('rv-lleno').click()");
+      await ev("refugioVivo.motor().lleno&&window.refugioVivo.lleno(false)");
     });
     await prueba("v619: en el móvil, un toque en un tema abre su hilo; deslizar no abre nada", async () => {
       await manda("Emulation.setDeviceMetricsOverride", { width: 375, height: 812, deviceScaleFactor: 1, mobile: true }, S); await manda("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }, S);

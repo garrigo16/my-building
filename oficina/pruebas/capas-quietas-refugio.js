@@ -25,7 +25,7 @@ module.exports = async ({ prueba, igual }) => {
   const hay = await conNavegador("capas-quietas-refugio", estado, async ({ ev, abre, errores, manda, sesion }) => {
     const { esperaF, fija } = require("./refugio-reloj.js").reloj(ev);
     await prueba("v666: 3826×638 (dpr 1,5): tras el reposo, zoom, paseo y dos reordenaciones: 0 láminas rehechas, 0 capas hechas con la cámara y 0 capas rehechas", async () => {
-      await abre(2551, 425, 1.5, false); await ev("document.getElementById('rv-lleno')&&document.getElementById('rv-lleno').click()"); await espera(1500); await fija();
+      await abre(2551, 425, 1.5, false); await ev("window.refugioVivo.lleno(true)"); await espera(1500); await fija();
       try {
         const r = await ev("(()=>{const c=document.getElementById('rv-lienzo').getBoundingClientRect();return {x:c.x+c.width*.45,y:c.y+c.height*.55}})()");
         await ev("window.RefugioPersonajes.pinta=()=>{};refugioVivo.sinGente&&refugioVivo.sinGente(true)");

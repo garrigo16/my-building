@@ -8270,7 +8270,7 @@ carga();setInterval(carga,15000);
   const visible=id=>{ const e=el(id); return !!(e&&!e.hidden); };
   const pulsaCerrar=id=>{ const e=el(id); if(!e) return; const b=e.querySelector("[data-cerrar]"); if(b) b.click(); else e.hidden=true; };
   const CAPAS=[   // en el orden en que se apilan si aparecen a la vez
-    {n:"refugio", abierta:()=>cuerpo("rv-lleno")&&!document.documentElement.classList.contains("mv"), cierra:()=>{ const b=el("rv-lleno"); if(b) b.click(); }},   // (v625: en las vistas del móvil el Refugio ES la pantalla, no una vista encima)
+    {n:"refugio", abierta:()=>cuerpo("rv-lleno")&&!document.documentElement.classList.contains("mv"), cierra:()=>{ if(window.refugioVivo&&window.refugioVivo.lleno) window.refugioVivo.lleno(false); }},   // (v625: en las vistas del móvil el Refugio ES la pantalla, no una vista encima)
     {n:"tema", abierta:()=>cuerpo("abierto"), cierra:()=>cerrar()},
     {n:"ficha", abierta:()=>visible("ficha"), cierra:()=>cerrarFicha()},
     {n:"kanban", abierta:()=>visible("kgr"), cierra:()=>cierraKanban()},

@@ -80,7 +80,7 @@ module.exports = async ({ prueba, igual }) => {
       await tecla("Escape", "Escape", 27); await ev("document.getElementById('kgr')&&(document.getElementById('kgr').hidden=true)");
     });
     await prueba("v629: a pantalla completa, «Pizarra» sale de la pantalla completa y abre el kanban a la vista", async () => {
-      await ev("document.getElementById('rv-lleno').click()"); await hasta("refugioVivo.motor().lleno", "pantalla completa"); await espera(300);
+      await ev("window.refugioVivo.lleno(true)"); await hasta("refugioVivo.motor().lleno", "pantalla completa"); await espera(300);
       await ev("document.getElementById('rv-pizarra').click()"); await hasta("(()=>{const m=document.getElementById('kgr');return !!(m&&!m.hidden)})()", "el kanban");
       igual([await ev("refugioVivo.motor().lleno"), await ev("(()=>{const r=document.querySelector('#kgr .kg-caja').getBoundingClientRect(),e=document.elementFromPoint(r.left+r.width/2,r.top+30);return !!(e&&e.closest('#kgr'))})()")], [false, true], "sin pantalla completa y el kanban por encima");
     });

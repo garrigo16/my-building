@@ -57,9 +57,6 @@ html.mv{--mv-marcha:#16a34a;--mv-espera:#a16207;--mv-cerrado:#8a857b;--mv-top:en
 @media (prefers-color-scheme:dark){html.mv:not([data-theme="light"]){--mv-marcha:#4ade80;--mv-espera:#facc15;--mv-cerrado:#a8a29e}}
 html.mv[data-theme="dark"]{--mv-marcha:#4ade80;--mv-espera:#facc15;--mv-cerrado:#a8a29e}
 html.mv .rv-barra,html.mv #rv-salir{display:none!important}
-html.mv.mv-a .rv-mandos{left:10px;right:auto;bottom:calc(var(--mv-bot) + 18px)}
-html.mv.mv-b .rv-mandos{right:10px;bottom:calc(var(--mv-bot) + 80px)}
-html.mv.mv-c .rv-mandos{left:10px;right:auto;bottom:calc(var(--mv-bot) + 12px)}
 #mv{font:15px/1.4 var(--fuente,system-ui);color:var(--ink)}
 #mv[hidden],#mv [hidden]{display:none!important}
 .mv-i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
@@ -292,8 +289,8 @@ let fuera=false;   // «Ver la oficina entera»: la vista clásica un momento (A
 function llena(){
   if(fuera||!r.classList.contains("mv")) return false;
   if(document.body.classList.contains("rv-lleno")) return true;
-  const b=document.getElementById("rv-lleno"); if(!b||!window.refugioVivo) return false;
-  b.click(); return document.body.classList.contains("rv-lleno");
+  if(!window.refugioVivo||!window.refugioVivo.lleno) return false;
+  window.refugioVivo.lleno(true); return document.body.classList.contains("rv-lleno");
 }
 // la cámara a la sala del tema, sin acercarse del todo (se ve la sala entera y su gente); «subir» la deja por encima de una hoja
 // («lado»: px que se corre a la izquierda, para que la sala no quede detrás de un panel a la derecha; «div»: cuánto se aleja)
@@ -372,7 +369,7 @@ const soloRv=()=>document.body.classList.contains("rv-solo"), pulsaVer=()=>{ con
 function salAOficina(){
   if(PC){ cierraCapa("mv-demas"); if(soloRv()) pulsaVer(); scrollTo(0,0); return; }
   fuera=true; cierraCapa("mv-demas"); r.classList.add("mv-fuera"); r.classList.remove("mv","mv-"+V);   // p0b: mv-fuera, para que v659 (solo el Refugio) no esconda la oficina entera
-  const b=document.getElementById("rv-lleno"); if(b&&document.body.classList.contains("rv-lleno")) b.click();
+  if(window.refugioVivo&&window.refugioVivo.lleno&&document.body.classList.contains("rv-lleno")) window.refugioVivo.lleno(false);
   $("#mv-vista").hidden=true; $("#mv-volver").hidden=false; scrollTo(0,0);
 }
 function vuelveAlEdificio(){

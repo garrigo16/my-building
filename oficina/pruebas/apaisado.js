@@ -39,7 +39,7 @@ module.exports = async ({ prueba, igual }) => {
       igual(await ev("document.documentElement.classList.contains('teclado')"), false, "sin teclado, todo vuelve");
     });
     await prueba("v625 apaisado: el Refugio cabe en la pantalla y se ve el edificio entero de alto; en vertical, como siempre", async () => {
-      const conRefugio = "!!(window.refugioVivo&&refugioVivo.camara&&J&&J.hilos)", lleno = async (q) => { await ev("document.getElementById('rv-lleno').click(); 1"); await hasta("refugioVivo.camara().vw>0", q); await espera(1200); };
+      const conRefugio = "!!(window.refugioVivo&&refugioVivo.camara&&J&&J.hilos)", lleno = async (q) => { await ev("window.refugioVivo.lleno(true); 1"); await hasta("refugioVivo.camara().vw>0", q); await espera(1200); };
       muchos = true; await pantalla(812, 375, true); await va(of.url, conRefugio); await lleno("el Refugio apaisado");
       const c = await ev("(()=>{const c=refugioVivo.camara(),v=document.getElementById('rv-vista').getBoundingClientRect(),b=document.querySelector('.rv-barra').getBoundingClientRect();return {zMin:c.zMin,z:c.obj.z,cabe:Math.round(v.bottom)<=innerHeight&&b.top>=0}})()");
       igual([c.zMin < 44 / 146, Math.abs(c.z - c.zMin) < 1e-6, c.cabe], [true, true, true], "apaisado: se aleja más que el tope de siempre (0,30) y encuadra el edificio entero: " + JSON.stringify(c));

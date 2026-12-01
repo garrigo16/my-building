@@ -26,7 +26,7 @@ module.exports = async ({ prueba, igual }) => {
   const hay = await conNavegador("desliza-refugio", estado, async ({ ev, abre, errores }) => {
     const { esperaF, fija } = require("./refugio-reloj.js").reloj(ev);
     await prueba("v666b: 3826×638 (dpr 1,5): al reordenar, cada sala que se mueve pasa por sitios intermedios, llega al nuevo, y 0 capas rehechas y 0 láminas", async () => {
-      await abre(2551, 425, 1.5, false); await ev("document.getElementById('rv-lleno')&&document.getElementById('rv-lleno').click()"); await espera(1500); await fija();
+      await abre(2551, 425, 1.5, false); await ev("window.refugioVivo.lleno(true)"); await espera(1500); await fija();
       try {
         await ev("window.RefugioPersonajes.pinta=()=>{};refugioVivo.sinGente&&refugioVivo.sinGente(true)");
         await esperaF(8000);   // reposo: caché y precarga

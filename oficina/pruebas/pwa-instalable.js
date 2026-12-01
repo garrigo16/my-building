@@ -80,16 +80,16 @@ module.exports = async ({ prueba, igual }) => {
     await prueba("v637 PWA (móvil): el Refugio a pantalla completa con el cielo hasta arriba y sus mandos fuera de la zona insegura", async () => {
       await va(of.url);
       await ev("document.body.classList.add('ver-todo-on');const d=document.getElementById('det-torre');if(d)d.open=true;true");
-      await hasta("!!document.querySelector('#rv-lleno')&&document.querySelector('#rv-lleno').getClientRects().length>0", "el botón de pantalla completa", 100);
-      await ev("document.querySelector('#rv-lleno').click()"); await hasta("document.body.classList.contains('rv-lleno')", "pantalla completa"); await espera(500);
-      const r = await ev(FUERA(".rv-barra button,.rv-mandos button"));
+      await hasta("!!window.refugioVivo&&!!window.refugioVivo.lleno&&!!document.querySelector('.rv-vista')&&document.querySelector('.rv-vista').getClientRects().length>0", "el Refugio", 100);
+      await ev("window.refugioVivo.lleno(true)"); /* v726: ya no hay botón de pantalla completa (queda F) */ await hasta("document.body.classList.contains('rv-lleno')", "pantalla completa"); await espera(500);
+      const r = await ev(FUERA(".rv-barra button"));
       igual([r.hay, r.malos], [true, []], "barra y mandos del Refugio");
       igual(await ev("(()=>{const c=document.querySelector('.torre-caja.rv-on'),b=c.getBoundingClientRect(),v=document.querySelector('.rv-vista').getBoundingClientRect();return {arriba:Math.round(b.top),fondo:getComputedStyle(c).backgroundColor,vistaAbajo:Math.round(v.bottom)===innerHeight}})()"),
         { arriba: 0, fondo: "rgb(11, 16, 38)", vistaAbajo: true }, "el cielo llega arriba del todo y la vista hasta abajo");
     });
     await prueba("v637 PWA (móvil, vista A): los botones de la vista del móvil tampoco quedan debajo", async () => {
       await va(of.url + "?movil=a"); await espera(500);
-      const r = await ev(FUERA("#mv button:not(.mv-hoja button),.rv-mandos button"));
+      const r = await ev(FUERA("#mv button:not(.mv-hoja button)"));
       igual([r.hay, r.malos], [true, []], "vista A");
       // el chat de la A (v633, cabecera propia de una línea): fuera de la zona insegura y sin la franja de la barra de estado dos veces
       await ev("abrir('637.1')"); await hasta("document.body.classList.contains('abierto')", "el chat del tema en la A"); await espera(400);
