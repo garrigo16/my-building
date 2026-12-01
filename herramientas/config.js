@@ -64,7 +64,7 @@ function config(o = {}) {
   // Listas a medida de cada persona. Con config.local.json, lo que no pongas queda VACÍO (sin reglas de nadie). Sin fichero
   // (pruebas, modo demo) valen null: el código usa entonces sus reglas de ejemplo.
   const lo = (local && local.oficina) || {}, lista = (x) => (Array.isArray(x) ? x : local ? [] : null);
-  c.oficina = { proyectos: lista(lo.proyectos), temas: lista(lo.temas), visitantes: lista(lo.visitantes), appId: lo.appId || env.OFICINA_APP_ID || (comp && comp.oficina && comp.oficina.appId) || "" };
+  c.oficina = { proyectos: lista(lo.proyectos), temas: lista(lo.temas), visitantes: lista(lo.visitantes), appId: lo.appId || env.OFICINA_APP_ID || (comp && comp.oficina && comp.oficina.appId && comp.oficina.appId !== "AOFICINA001" ? comp.oficina.appId : "") };
   c.coordinadores = lista(local && local.coordinadores);
   // cada canal tiene su worktree en la carpeta de usuario: el primero, wt-canal-claude; los demás, wt-<nombre>-claude
   c.canalGit.canales = c.canalGit.canales.map((x, i) => ({ ...x, worktree: i === 0 ? "wt-canal-claude" : "wt-" + x.nombre + "-claude" }));

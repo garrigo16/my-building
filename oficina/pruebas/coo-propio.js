@@ -9,12 +9,12 @@ const RAIZ = path.join(__dirname, "..", ".."), HERR = path.join(RAIZ, "herramien
 module.exports = async ({ prueba, igual }) => {
   console.log("Coo propio por usuario: sin ID de Coo compartido y avisos de salud.js");
   const { aplicaIds, leeCompartidos } = require(path.join(HERR, "ids-slack.js"));
-  const { avisosCoo, COO_COMPARTIDO } = require(path.join(HERR, "salud.js"));
+  const { avisosCoo, avisosEjemplo } = require(path.join(HERR, "salud.js")), COO_COMPARTIDO = "U0TESTCOMP";
 
   await prueba("coo-a: ids-compartidos.json no trae Coo (ni el ID del bot compartido); Claude y Cursor siguen", () => {
     const txt = fs.readFileSync(path.join(RAIZ, "ids-compartidos.json"), "utf8"), x = JSON.parse(txt);
-    igual("coo" in ((x.slack || {}).ias || {}), false, "sin slack.ias.coo"); igual(txt.includes(COO_COMPARTIDO), false, "sin el ID compartido");
-    const c = leeCompartidos(); igual([!!c.SLACK_CLAUDE_ID, !!c.SLACK_CURSOR_ID, c.SLACK_COO_ID], [true, true, undefined], "compartidos");
+    igual("coo" in ((x.slack || {}).ias || {}), false, "sin slack.ias.coo"); igual(/U0[0-9A-Z]{8,}/.test(txt), false, "sin IDs reales (solo marcadores)");
+    const c = leeCompartidos(); igual([c.SLACK_CLAUDE_ID, c.SLACK_CURSOR_ID, c.SLACK_COO_ID], [undefined, undefined, undefined], "los marcadores se ignoran");
   });
   await prueba("coo-b: sin Coo configurado queda sin Coo; con slack.ias.coo en config.local.json vale el tuyo", () => {
     const o = {}; aplicaIds(o, { env: { EDIFICIO_CONFIG: "x.json" }, leer: () => JSON.stringify({ actualizar: "manual" }) });
@@ -30,7 +30,10 @@ module.exports = async ({ prueba, igual }) => {
     } finally { fs.rmSync(T, { recursive: true, force: true }); }
   });
   await prueba("coo-c: salud.js avisa del bot compartido, del webhook sin ID y del ID sin webhook (sin mostrar valores)", () => {
-    const a = avisosCoo({ cooId: COO_COMPARTIDO, webhook: true });
+    const a = avisosCoo({ cooId: COO_COMPARTIDO, webhook: true, compartido: COO_COMPARTIDO });
+    igual(avisosCoo({ cooId: "U0TESTCOO", webhook: true, compartido: "" }).length, 0, "sin cooCompartido en la config: no hay compartido que avisar");
+    igual(avisosEjemplo({ slack: { espacio: "https://tuempresa.slack.com", ias: { claude: "UCLAUDE0001", cursor: "UCURSOR0001" } }, salesforce: { orgProd: "PRODORG" }, jira: { sitio: "https://tuempresa.atlassian.net" } }).length, 4, "con los ejemplos: 4 avisos sin valores");
+    igual(avisosEjemplo({ slack: { espacio: "https://x.slack.com", ias: { claude: "U0TEST1", cursor: "U0TEST2" } }, salesforce: { orgProd: "XPROD" }, jira: { sitio: "https://x.atlassian.net" } }).length, 0, "lo tuyo puesto: nada");
     igual(a.length, 1, "un aviso"); igual(/bot compartido de otra persona.*slack\.ias\.coo/.test(a[0].texto), true, "texto (a)");
     igual(a.some((x) => (x.texto + x.que).includes(COO_COMPARTIDO)), false, "no muestra el ID");
     igual(/webhook de Grok pero falta el ID/.test((avisosCoo({ cooId: "", webhook: true })[0] || {}).texto || ""), true, "(b) webhook sin ID");

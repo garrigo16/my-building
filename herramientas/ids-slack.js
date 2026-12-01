@@ -6,14 +6,15 @@
 // Instalaciones sin esas claves (o sin fichero): todo como antes. Los IDs de ejemplo de config.js se ignoran.
 // v704: slack.cooBotId / slack.cooAppId (opcionales) son el bot y la app PROPIOS de Coo; lo que llega con ese bot_id o app_id es
 // de Coo (antes Coo solo publicaba con la cuenta de Humano vía una app ajena, regla que se queda de respaldo). En shell: COO_BOT_ID / COO_APP_ID.
-// P2.7: los IDs de las apps compartidas (Claude, Coo, Cursor, appId) vienen en ids-compartidos.json y valen si faltan en los dos sitios.
+// P2.7: los IDs de las apps compartidas (Claude, Coo, Cursor, appId) pueden ir en ids-compartidos.json y valen si faltan en los dos sitios.
+// En la beta ese fichero solo trae marcadores de ejemplo (se ignoran): cada uno pone los suyos en config.local.json.
 // Uso en shell: eval "$(node ids-slack.js --sh)".
 "use strict";
 const fs = require("fs"), path = require("path");
 const MAPA = { "persona.slackId": "SLACK_HUMANO_ID", "slack.ias.claude": "SLACK_CLAUDE_ID", "slack.ias.coo": "SLACK_COO_ID", "slack.ias.cursor": "SLACK_CURSOR_ID", "oficina.appId": "OFICINA_APP_ID", "slack.cooBotId": "COO_BOT_ID", "slack.cooAppId": "COO_APP_ID" };
 // v704: ¿lo publicó el bot propio de Coo? (c con COO_BOT_ID / COO_APP_ID, como sale de aplicaIds). Sin configurar: siempre false.
 const esCooBot = (m, c) => !!(m && c && ((c.COO_BOT_ID && m.bot_id === c.COO_BOT_ID) || (c.COO_APP_ID && m.app_id === c.COO_APP_ID)));
-const EJEMPLO = /^(UHUMANO0001|UCLAUDE0001|UCOO0000001|UCURSOR0001)$/;
+const EJEMPLO = /^(UHUMANO0001|UCLAUDE0001|UCOO0000001|UCURSOR0001|AOFICINA001)$/;
 const dame = (x, ruta) => ruta.split(".").reduce((a, k) => (a && typeof a === "object" ? a[k] : undefined), x);
 
 // IDs de las apps compartidas (Claude, Coo, Cursor, app de la oficina): vienen en ids-compartidos.json (raíz del repo) y valen
@@ -22,7 +23,7 @@ function leeCompartidos(dir = __dirname, leer = (f) => fs.readFileSync(f, "utf8"
   const r = {};
   try {
     const x = JSON.parse(String(leer(path.join(dir, "..", "ids-compartidos.json"))).replace(/^﻿/, ""));
-    for (const [k, v] of Object.entries(MAPA)) if (k !== "persona.slackId") { const val = String(dame(x, k) == null ? "" : dame(x, k)).trim(); if (val) r[v] = val; }
+    for (const [k, v] of Object.entries(MAPA)) if (k !== "persona.slackId") { const val = String(dame(x, k) == null ? "" : dame(x, k)).trim(); if (val && !EJEMPLO.test(val)) r[v] = val; }
   } catch (e) {}
   return r;
 }
@@ -53,7 +54,7 @@ function aplicaIds(o, opc = {}) {
   return avisos;
 }
 
-module.exports = { leeIds, leeCompartidos, aplicaIds, MAPA, esCooBot };
+module.exports = { leeIds, leeCompartidos, aplicaIds, MAPA, esCooBot, EJEMPLO };
 
 if (require.main === module && process.argv[2] === "--sh") {
   const q = (s) => "'" + String(s).replace(/'/g, "'\''") + "'";

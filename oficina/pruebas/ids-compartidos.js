@@ -6,13 +6,15 @@ const fs = require("fs"), path = require("path"), os = require("os"), { spawnSyn
 const RAIZ = path.join(__dirname, "..", ".."), HERR = path.join(RAIZ, "herramientas");
 
 module.exports = async ({ prueba, igual }) => {
-  console.log("P2.7: IDs de bots compartidos ya rellenos en el repo");
+  console.log("P2.7: IDs de bots compartidos: el repo solo trae marcadores");
   const { aplicaIds, leeCompartidos } = require(path.join(HERR, "ids-slack.js"));
   const vacia = { env: { EDIFICIO_CONFIG: "x.json" }, leer: () => JSON.stringify({ actualizar: "manual" }) };
 
-  await prueba("P2.7-a: instalación nueva sin IDs: quedan los compartidos (Claude, Cursor, appId); Coo no (es de cada uno) y no el de la persona", () => {
+  await prueba("P2.7-a: instalación nueva sin IDs: el repo solo trae marcadores (se ignoran); Coo y la persona tampoco vienen", () => {
     const o = {}; aplicaIds(o, vacia);
-    for (const k of ["SLACK_CLAUDE_ID", "SLACK_CURSOR_ID", "OFICINA_APP_ID"]) igual(/^[UA][0-9A-Z]{8,}$/.test(o[k] || ""), true, k + " viene del repo");
+    for (const k of ["SLACK_CLAUDE_ID", "SLACK_CURSOR_ID", "OFICINA_APP_ID"]) igual(o[k], undefined, k + " no viene del repo (marcador)");
+    const o2 = {}; aplicaIds(o2, { ...vacia, leerCompartidos: () => JSON.stringify({ slack: { ias: { claude: "U0TEST7" } }, oficina: { appId: "A0TEST7" } }) });
+    igual([o2.SLACK_CLAUDE_ID, o2.OFICINA_APP_ID], ["U0TEST7", "A0TEST7"], "con IDs de verdad en el fichero, valen");
     igual(o.SLACK_COO_ID, undefined, "el ID de Coo no viene del repo (Coo propio)");
     igual(o.SLACK_HUMANO_ID, undefined, "el ID de la persona no viene del repo");
     igual("persona" in JSON.parse(fs.readFileSync(path.join(RAIZ, "ids-compartidos.json"), "utf8")), false, "el fichero no tiene persona");
@@ -32,10 +34,10 @@ module.exports = async ({ prueba, igual }) => {
       const env = { ...process.env, EDIFICIO_CONFIG: f, HOME: T, USERPROFILE: T };
       for (const k of ["SLACK_CLAUDE_ID", "SLACK_COO_ID", "SLACK_CURSOR_ID", "OFICINA_APP_ID"]) delete env[k];
       const r = spawnSync("node", [path.join(HERR, "ids-slack.js"), "--sh"], { windowsHide: true, encoding: "utf8", env });
-      igual(/export SLACK_CLAUDE_ID='U/.test(r.stdout || ""), true, "--sh exporta Claude"); igual(/export OFICINA_APP_ID='A/.test(r.stdout || ""), true, "--sh exporta appId");
+      igual(/export SLACK_CLAUDE_ID=/.test(r.stdout || ""), false, "--sh no exporta el marcador de Claude"); igual(/export OFICINA_APP_ID=/.test(r.stdout || ""), false, "--sh no exporta el marcador del appId");
       const c = spawnSync("node", ["-e", "const c=require(process.argv[1]).config();console.log(JSON.stringify([c.slack.ias,c.oficina.appId]))", path.join(HERR, "config.js")], { windowsHide: true, encoding: "utf8", env });
       const [ias, app] = JSON.parse(c.stdout || "[{},\"\"]");
-      igual(/^U0/.test(ias.claude || "") && /^U0/.test(ias.cursor || ""), true, "config() trae Claude y Cursor"); igual(ias.coo, "UCOO0000001", "Coo queda en el de ejemplo (sin Coo)"); igual(/^A0/.test(app || ""), true, "config() trae el appId");
+      igual([ias.claude, ias.cursor], ["UCLAUDE0001", "UCURSOR0001"], "config() deja Claude y Cursor de ejemplo"); igual(ias.coo, "UCOO0000001", "Coo queda en el de ejemplo (sin Coo)"); igual(app, "", "config() sin appId");
     } finally { fs.rmSync(T, { recursive: true, force: true }); }
   });
 };

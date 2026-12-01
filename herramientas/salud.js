@@ -24,15 +24,25 @@ function caducidadClaude(expira, ahora = Date.now()) {
   return { nivel: "bien", texto: `sesión del CLI de Claude válida hasta el ${fecha}` };
 }
 // Coo propio por usuario: el ID del bot de Coo (slack.ias.coo) es de cada uno y va con su webhook de Grok. Nunca muestra valores.
-const COO_COMPARTIDO = "U0CHC344K6H";   // el bot Coo compartido que traía antes ids-compartidos.json (de otra persona)
-function avisosCoo({ cooId = "", webhook = false } = {}) {
+// El bot Coo compartido del equipo (si lo hay) sale de config.local.json (slack.cooCompartido); vacío: no hay.
+const COO_COMPARTIDO = (() => { try { return String(require("./config.js").config().slack.cooCompartido || "").trim(); } catch (e) { return ""; } })();
+function avisosCoo({ cooId = "", webhook = false, compartido = COO_COMPARTIDO } = {}) {
   const id = /^UCOO0000001$/.test(cooId || "") ? "" : String(cooId || "").trim(), r = [];
-  if (id === COO_COMPARTIDO) r.push({ texto: "Coo apunta al bot compartido de otra persona: pon el ID de tu bot en config.local.json (slack.ias.coo)", que: "SETUP.md, paso 6; sin Coo, déjalo vacío" });
+  if (compartido && id === compartido) r.push({ texto: "Coo apunta al bot compartido de otra persona: pon el ID de tu bot en config.local.json (slack.ias.coo)", que: "SETUP.md, paso 6; sin Coo, déjalo vacío" });
   else if (webhook && !id) r.push({ texto: "hay webhook de Grok pero falta el ID de tu Coo en config.local.json (slack.ias.coo)", que: "ID de miembro del bot de tu Coo (SETUP.md, paso 6)" });
   if (id && !webhook) r.push({ texto: "hay ID de Coo pero no webhook de Grok (GROK_WEBHOOK_URL en canal-slack.env): Coo no se despierta", que: "SETUP.md, paso 11; o deja slack.ias.coo vacío si no usas Coo" });
   return r;
 }
-module.exports = { caducidadClaude, UMBRAL_CADUCIDAD_DIAS, avisosCoo, COO_COMPARTIDO };
+// Beta sin datos de la empresa: si siguen los valores de ejemplo, avisa en claro (sin mostrar valores)
+function avisosEjemplo(c) {
+  const r = [], s = (c && c.slack) || {}, ias = s.ias || {};
+  if (!s.espacio || /tuempresa/i.test(s.espacio)) r.push("falta tu dominio de Slack en config.local.json (slack.espacio)");
+  if (!ias.claude || /^UCLAUDE0001$/.test(ias.claude) || !ias.cursor || /^UCURSOR0001$/.test(ias.cursor)) r.push("faltan los IDs de bots (Claude, Cursor) en config.local.json (slack.ias)");
+  if (!(c && c.salesforce && c.salesforce.orgProd) || /^PRODORG$/i.test(c.salesforce.orgProd)) r.push("falta tu alias de org de producción en config.local.json (salesforce.orgProd)");
+  if (!(c && c.jira && c.jira.sitio) || /tuempresa/i.test(c.jira.sitio)) r.push("falta tu sitio de Atlassian en config.local.json (jira.sitio)");
+  return r;
+}
+module.exports = { caducidadClaude, UMBRAL_CADUCIDAD_DIAS, avisosCoo, COO_COMPARTIDO, avisosEjemplo };
 if (require.main !== module) return;   // requerido (pruebas): solo la función, sin repasar el equipo
 
 (async () => {
@@ -179,10 +189,11 @@ if (require.main !== module) return;   // requerido (pruebas): solo la función,
     fs.existsSync(path.join(__dirname, "grok-apagado")) ? bien("Grok Bot (Coo y Grok): apagado (herramientas/grok-apagado); su trabajo lo hace Claude")
       : bien("Grok Bot (Coo y Grok): encendido");
   }
-  const ocaRepo = process.env.CANAL_REPO || path.join(HOME, "Documents", "Oca Global Repository", "oca-salesforce");
-  fs.existsSync(ocaRepo) ? bien("repo de OCA en su sitio") : fallo("no está el repo de OCA en Documents\Oca Global Repository\oca-salesforce", "SETUP.md, paso 3");
   // el worktree del segundo canal solo se pide si la config tiene segundo canal
-  const CONF = require("./config.js").config();   // sin config.local.json el segundo canal es solo el de ejemplo: no se pide
+  const CONF = require("./config.js").config();
+  for (const t of avisosEjemplo(CONF)) ojo(t, "SETUP.md (config.local.json)");
+  const repoEmpresa = process.env.CANAL_REPO || CONF.canalGit.repoLocal;
+  fs.existsSync(repoEmpresa) ? bien("repo de tu empresa en su sitio") : fallo("no está el repo de tu empresa en canalGit.repoLocal (config.local.json)", "SETUP.md, paso 3");   // sin config.local.json el segundo canal es solo el de ejemplo: no se pide
   for (const wt of (CONF.origen.fichero ? CONF.canalGit.canales : CONF.canalGit.canales.slice(0, 1)).map((c) => c.worktree)) {
     if (!fs.existsSync(path.join(HOME, wt))) { fallo(`falta el worktree ~/${wt}`, "SETUP.md, paso 4"); continue; }
     // v258: con cambios a medias, publicar-canal.sh no deja publicar a ninguna IA en ese canal
