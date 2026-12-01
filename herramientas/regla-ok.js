@@ -158,7 +158,47 @@ function okCubreCamino({ pregunta, oks }) {
   if (pide.some((x) => !alcance.includes(x))) return pasa(`el OK de Humano no nombra ${pide.filter((x) => !alcance.includes(x)).join(", ")}`);
   return { cubre: true, ok, alcance: pide.length ? pide : alcance, causa: "" };
 }
-module.exports = { esOk, okDeCambialo, alcanceDe, alcanceDePregunta, decideEscritura, okHeredado, okCubreCamino, METODO, AMPLIA };
+// v795 (#305): una IA bloqueada por la guardia preguntó «¿Lo desinstalas tú desde Setup o se autoriza el comando en la guardia?»
+// y a Humano le llegaban dos botones.
+// Un encargo que la IA tiene PARADO (la guardia o un permiso se lo bloquea) y que pregunta por el camino (quién lo hace, cómo, o
+// autorizar la guardia) no le pide a Humano que elija el MÉTODO: eso se escala al coordinador. Lo crítico (desinstalar, borrar, sin
+// vuelta atrás, dinero, terceros) sin su sí le sigue llegando, pero como UNA pregunta de sí o no (siNo) y sin botones de «cómo»
+// Cuenta como su sí una orden suya que nombra esa acción y esos entornos («fuera PaqueteX en QA y
+// PROD»), o su OK a un mensaje de la IA que los nombra; un «no/espera/cancela» después lo anula. Dinero o terceros: siempre sí/no.
+const PARADA = /guardia[^.\n]{0,60}bloque|bloquead[oa]s?\b|no me deja|no (?:se )?puede|no puedo|rechaza|sin permiso|no tengo (?:acceso|permiso)/iu;
+const CAMINO = /autoriz\w*[^?]{0,60}guardia|guardia[^?]{0,60}autoriz|desbloque/iu;
+const SIEMPRE = /dinero|\bpago|\bfactur|transferen|€|\beuros?\b|env[ií]a(?:r|rle|rles|lo)? (?:a |un correo|el correo)|manda(?:r|rle|rles|lo)? (?:a |un correo)|\bcliente|proveedor|terceros?\b|\bmarta\b/iu;
+const ACCIONES = [[/desinstal/iu, /desinstal|(^|[^\p{L}])(fuera|quita(?:r|lo)?)(?!\p{L})/iu, "desinstalar"],
+  [/\bborr|elimin|\bdelete\b|\bdrop\b|truncat|\bpurg/iu, /\bborr|elimin|purg|(^|[^\p{L}])(fuera|quita(?:r|lo)?|limpia(?:r|lo)?)(?!\p{L})/iu, "borrar"]];
+// texto: el mensaje de la IA; pregunta: su «te toca»; ordenes: [{ t, texto, responde? }] mensajes de Humano anteriores, en orden
+// (responde: el mensaje de la IA al que contesta). Devuelve { escala, siNo, porque, causa }: escala = al coordinador, sin preguntar a
+// Humano; siNo = la pregunta de sí o no que le llega (sin el cómo); ni una ni otra = como siempre.
+function encargoParado({ texto, pregunta, ordenes }) {
+  const t = String(texto || ""), p = String(pregunta || "").replace(/<@[A-Z0-9]+>/g, " ");
+  const no = (causa) => ({ escala: false, siNo: "", porque: "", causa });
+  if (!PARADA.test(t)) return no("la IA no dice que esté parada");
+  if (!METODO.test(p) && !CAMINO.test(p)) return no("no pregunta solo por el camino");
+  const porque = /guardia/i.test(t) ? "la guardia le bloquea el comando" : "no puede seguir solo (bloqueado)";
+  const crit = ACCIONES.filter(([a]) => a.test(p)), dinero = SIEMPRE.test(p);
+  if (dinero || crit.length || /sin vuelta atr[aá]s|irreversible|definitiv/iu.test(p)) {
+    const ent = alcanceDe(t).length ? alcanceDe(t) : alcanceDe(p);
+    const nombra = (x) => crit.length > 0 && crit.every(([, o]) => o.test(x)) && ent.every((e) => alcanceDe(x).includes(e));
+    let orden = null;
+    for (const o of ordenes || []) {
+      const l = primeraLinea(o.texto);
+      if (esOk(l) && o.responde && nombra(String(o.responde))) orden = o;
+      else if (/(^|[^\p{L}])(no|espera|cancela)(?!\p{L})/iu.test(l)) orden = null;
+      else if (!/\?/.test(l) && nombra(l)) orden = o;
+    }
+    if (dinero || !orden) {
+      const que = crit.length ? crit.map(([, , n]) => n).join(" y ") : "hacerlo";
+      const siNo = `¿Das el sí a ${que}${ent.length ? ` en ${ent.join(" y ")}` : ""}?${dinero ? " Hay dinero o terceros de por medio." : crit.length ? "" : " No tiene vuelta atrás."} El cómo lo resuelve el coordinador.`;
+      return { escala: false, siNo, porque, causa: "acción crítica sin el sí de Humano: se le pregunta sí o no, sin el cómo" };
+    }
+  }
+  return { escala: true, siNo: "", porque, causa: "" };
+}
+module.exports = { esOk, okDeCambialo, alcanceDe, alcanceDePregunta, decideEscritura, okHeredado, okCubreCamino, encargoParado, METODO, AMPLIA };
 
 // atender-slack.sh: texto por stdin, datos por entorno; una línea «ok|alcance|pide|causa»
 if (require.main === module && process.argv[2] === "--decide") {

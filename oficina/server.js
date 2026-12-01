@@ -2526,7 +2526,25 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
             texto: `${String(mEtq.texto || "").slice(0, 2000)}\n\n(La oficina: hazlo. El OK de Humano de las ${hOk} (${enlace}) cubre este paso${c.alcance.length ? ` en ${c.alcance.join(", ")}` : ""}: no se le pregunta cómo ni quién. Solo vuelve a él lo que amplía el alcance o no tiene vuelta atrás.)` });
       }
     }
-    if (etq && !enMarcha.length && !esperaA && !okCamino) {
+    // v795 (#305): encargo de IA parado (la guardia se lo bloquea) que pregunta por el camino: no es «Te toca» ni
+    // botones; se escala al coordinador (abajo, con atascado de v772). Lo crítico sin el sí de Humano le sigue llegando, pero como UNA
+    // pregunta de sí o no y sin botones de «cómo» (siNoParado; coordinador: «desinstalar es crítico»).
+    let bloqueado = null, siNoParado = "";
+    if (etq && etq.toca && mEtq && IAS.includes(mEtq.quien) && !enMarcha.length && !esperaA && !okCamino) {
+      const tP = tsMs(mEtq.ts), R = require(path.join(__dirname, "..", "herramientas", "regla-ok.js"));
+      const ordenes = conv.filter((m) => m.quien === "Humano" && tsMs(m.ts) < tP).map((m) => {
+        const r = conv.filter((x) => tsMs(x.ts) < tsMs(m.ts)).sort((a, b) => tsMs(b.ts) - tsMs(a.ts))[0];   // a lo que contesta
+        return { t: tsMs(m.ts), texto: textoPlano(m.texto || ""), responde: r && IAS.includes(r.quien) ? textoPlano(r.texto || "") : "" };
+      });
+      const c = R.encargoParado({ texto: textoPlano(mEtq.texto || ""), pregunta: etq.toca, ordenes });
+      if (!conv.some((m) => m.quien === "Humano" && tsMs(m.ts) > tP)) {
+        if (c.escala) {
+          bloqueado = { ia: (etq.hace && IAS.includes(etq.hace.ia) && etq.hace.ia) || mEtq.quien, desde: tP, n: 1, parado: true, porque: c.porque };
+          estado = "pausa"; espera = [];
+        } else if (c.siNo) siNoParado = c.siNo;
+      }
+    }
+    if (etq && !enMarcha.length && !esperaA && !okCamino && !bloqueado) {
       const mins = (ahora - tUlt) / MIN;
       if (etq.toca) {
         estado = "humano"; espera = []; motivo = `🙋 ${etq.toca}${etq.hace ? ` (lo hará ${etq.hace.ia})` : ""}`;
@@ -2536,6 +2554,10 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
         const bo = (mBorr && chatDe(textoPlano(mBorr.texto))) || borradorDe(textoPlano(mEtq.texto)) || borradorCitado(etq.toca);
         pideOk = { pregunta: etq.toca, de: deOk, para: bo ? bo.para : "", canal: bo ? bo.canal : "", borrador: bo ? bo.borrador : "", t: tsMs(mEtq.ts),
           fuente: textoPlano(mEtq.texto), hace: etq.hace, quien: mEtq.quien };   // v163: de aquí salen las opciones A/B (abajo)
+        if (siNoParado) {   // v795: la IA parada pregunta el cómo de algo crítico sin su sí: a Humano, solo el sí o no (sin A/B de método)
+          pideOk = { ...pideOk, pregunta: siNoParado, fuente: siNoParado, para: "", canal: "", borrador: "", siNo: true };
+          motivo = `🙋 ${siNoParado}`;
+        }
       }
       else if (etq.hace) {
         const ia = etq.hace.ia; espera = [ia];
@@ -2917,6 +2939,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
         const co = CORREO_R.armaCorreo({ original: CORREO_R.leeOriginal(textoPlano(raiz.texto)), borrador: pideOk.borrador });
         if (co.falta) pideOkFuera.correoFalta = co.falta; else pideOkFuera.correo = co;
       }
+      if (pideOk.siNo) Object.assign(pideOkFuera, { opciones: [], recomendada: "", porque: "" });   // v795: sin botones de «cómo»
       const man = tareaManual(pideOk.pregunta, fuente, tituloHilo(raiz.texto), hace, enlace(ult.ts, h.ts));
       if (man) { pideOkFuera.manual = man; pideOkFuera.opciones = []; }
       // v618: seguridad en PROD: ni OK ni opciones; la pregunta y el aviso (se mira la pregunta y cada opción)
@@ -3020,6 +3043,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
         if (!relanzar.some((r) => r.hilo === h.ts && relanzable(r, L.desdeAqui))) { despierta = null; esperaPerdida = true; }
       }
     }
+    if (!atascado && bloqueado) atascado = bloqueado;   // v795
     if (atascado) {
       const tt0 = limpiaTitulo(tituloHilo(raiz.texto || "")), tt = tt0.length > 70 ? tt0.slice(0, 69).replace(/[\s,;:·]+\S*$/, "") + "…" : tt0;
       // v772: la oficina le enseñaba a Humano «(A) vuelve a lanzar a Claude / (B) pásaselo a Coo»: una IA parada NUNCA le pide acción a Humano. La oficina ya la ha
@@ -3029,6 +3053,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       atascado.escalado = escaladosT.get(kE); atascado.tema = tt;
       estado = "pausa"; espera = [];
       motivo = `⏫ ${atascado.ia} ${atascado.parado ? "parado" : "atascado"} en «${tt}»: ${atascado.parado ? "relanzado por la oficina" : `despertado${atascado.n > 1 ? ` ${atascado.n} veces${hhmmSi(atascado.desde) ? "; la última," : ""}` : ""}`}${hhmmSi(atascado.desde) ? ` a las ${hhmmSi(atascado.desde)}` : ""} y sigue sin bloque ni latido · escalado al coordinador ${hhmm(atascado.escalado)}`;
+      if (atascado.porque) motivo = `⏫ ${atascado.ia} parado en «${tt}»: ${atascado.porque} · escalado al coordinador ${hhmm(atascado.escalado)}`;   // v795
       ultTexto = motivo; ultQuien = "la oficina"; ultT = atascado.desde || ahora;
     }
     if (esperaA && !esperaA.proceso && estado === "espera_otro" && !enMarcha.length) {
@@ -3379,7 +3404,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     const at = h.atascado; if (!at || !at.escalado || h.delegado || h.estado === "cerrado" || h.estado === "humano") continue;
     const sf = h.sf || COORD.detectaSF(h, ((hilosSlack.find((x) => x.ts === h.ts) || { msgs: [] }).msgs[0] || {}).texto || "");
     const a = sf ? COORD.SF : "el jefe";
-    h.escalado = { ia: at.ia, a, t: at.escalado, desde: at.desde, n: at.n, tema: at.tema };
+    h.escalado = { ia: at.ia, a, t: at.escalado, desde: at.desde, n: at.n, tema: at.tema, ...(at.porque ? { porque: at.porque } : {}) };
     if (sf && h.sf) h.sf.modo = "escalado";
     h.motivo = String(h.motivo || "").replace(/escalado al coordinador (\d\d:\d\d)$/, `escalado al coordinador (${a}) $1`);
     if (h.caja === "esperando" && /^escalado al coordinador/.test(h.cajaPor || "")) h.cajaPor = h.cajaPor.replace(/^escalado al coordinador/, `escalado al coordinador (${a})`);
@@ -4623,6 +4648,7 @@ function anotaEscalado(h) {
   // relanzamiento, con hhmmSi (ms o segundos) y, si no se sabe, sin «a las …» (antes, «a las Invalid Date»)
   const comp = String(e.desde || "").match(/^comp:(.*)$/), hr = hhmmSi(comp ? comp[1] : e.desde), tema = e.tema || h.titulo || "";
   const que = comp ? `La comprobación de ${e.ia} en «${tema}» no ha llegado${hr ? ` (era para las ${hr})` : ""}`
+    : e.porque ? `${e.ia} parado en «${tema}»: ${e.porque}${hr ? ` (desde las ${hr})` : ""}; no se le pregunta a Humano`   // v795
     : `${e.ia} parado en «${tema}»: relanzado por la oficina${hr ? ` a las ${hr}` : ""} y sigue sin bloque ni latido (${e.n || 1} despertar${(e.n || 1) > 1 ? "es" : ""})`;
   const linea = `${new Date(e.t).toLocaleString("sv-SE", { timeZone: "Europe/Madrid" })} | escalado | ${h.ts} | ${e.a} | ${que}\n`;
   try { fs.mkdirSync(require("path").dirname(LE), { recursive: true }); fs.appendFileSync(LE, linea); } catch (x) {}
