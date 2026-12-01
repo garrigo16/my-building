@@ -1998,6 +1998,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
   const bloquesGit = (git || []).flatMap((g) => (g.todos || []).map((b) => ({ ...b, canal: g.canal })));
   const ahora = Date.now();
   hilosSlack = (hilosSlack || []).map(encargoCruzado);   // v684
+  for (const hs of hilosSlack) alarmaConfusion(hs, ahora);   // v783: confusión o fallo de un humano → alarma al coordinador (escalados.log)
   const pideJ = (b) => !!b.pideHumano || (!!b.enPreparacion && !b.retenido && !!b.prepT && ahora - b.prepT > 2 * 3600e3);
   // quién trabaja en cada hilo AHORA
   const trabajando = {};  // hilo -> Set(IA)
@@ -4522,8 +4523,27 @@ const logEscalados = () => process.env.OFICINA_ESCALADOS_LOG || (PRUEBAS ? "" : 
 function anotaEscalado(h) {
   const e = h.escalado, k = `${h.ts}:${e.desde || 0}`; if (escaladosVistos.has(k)) return; escaladosVistos.add(k);
   const LE = logEscalados(); if (!LE) return;
+  // v783: una alarma con su propio texto (la de confusión: «!! confusión HH:MM <persona> en «tema»: …») va tal cual
+  if (e.texto) { try { fs.mkdirSync(require("path").dirname(LE), { recursive: true }); fs.appendFileSync(LE, `${new Date(e.t).toLocaleString("sv-SE", { timeZone: "Europe/Madrid" })} | ${e.tipo || "escalado"} | ${h.ts} | ${e.a} | ${e.texto}\n`); } catch (x) {} return; }
   const linea = `${new Date(e.t).toLocaleString("sv-SE", { timeZone: "Europe/Madrid" })} | escalado | ${h.ts} | ${e.a} | ${e.ia} parado en «${e.tema || h.titulo || ""}»: relanzado por la oficina a las ${hhmm(e.desde)} y sigue sin bloque ni latido (${e.n || 1} despertar${(e.n || 1) > 1 ? "es" : ""})\n`;
   try { fs.mkdirSync(require("path").dirname(LE), { recursive: true }); fs.appendFileSync(LE, linea); } catch (x) {}
+}
+// v783: un humano (Humano o un compañero; nunca una IA ni un bot) que responde en un hilo con señales de confusión o de
+// fallo abre al momento una alarma para el coordinador, antes de que Humano lo vea: una línea en escalados.log vía anotaEscalado
+// («!! confusión HH:MM <persona> en «tema»: <texto, 120>»). Una sola por mensaje (clave hilo:conf:ts; no se repite en cada vuelta).
+// Solo mensajes de las últimas 6 h (al arrancar no se reabren las de días pasados). No publica nada en Slack.
+const NO_HUMANO = new Set(["Coo", "Claude", "Cursor", "Grok", "Charla", "Gus", "Sistema", "la oficina", "canal", "?", ""]);
+const CONFUSION = /\bwtf\b|no entiendo|otra vez|\?\?|\bjoe+r\b|\bfallos?\b|qu[eé] ha pasado|no me entero/i;
+function alarmaConfusion(hs, ahora) {
+  for (const m of (hs && hs.msgs) || []) {
+    if (!m || NO_HUMANO.has(String(m.quien || ""))) continue;
+    const t = tsMs(m.ts), txt = textoPlano(m.texto || "").replace(/\s+/g, " ").trim();
+    if (!(ahora - t >= 0 && ahora - t < 6 * 3600e3) || /^\s*(?:🤖|:robot_face:)/u.test(txt) || !CONFUSION.test(txt)) continue;
+    const tema = hs.titulo || textoPlano(((hs.msgs || [])[0] || {}).texto || "").replace(/\s+/g, " ").trim().slice(0, 60);
+    const sf = hs.sf || (() => { try { return COORD.detectaSF(hs, ((hs.msgs || [])[0] || {}).texto || ""); } catch (x) { return null; } })();
+    anotaEscalado({ ts: hs.ts, titulo: tema, escalado: { tipo: "confusión", a: sf ? COORD.SF : "el jefe", t, desde: `conf:${m.ts}`,
+      texto: `!! confusión ${hhmm(t)} ${m.quien} en «${tema}»: ${txt.slice(0, 120)}` } });
+  }
 }
 function cierreBloqueado(hilo, m) {
   const k = `${hilo}:${m && m.ts}`; if (cierresVistos.has(k)) return; cierresVistos.add(k);
