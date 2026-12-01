@@ -23,7 +23,16 @@ function caducidadClaude(expira, ahora = Date.now()) {
   }
   return { nivel: "bien", texto: `sesión del CLI de Claude válida hasta el ${fecha}` };
 }
-module.exports = { caducidadClaude, UMBRAL_CADUCIDAD_DIAS };
+// Coo propio por usuario: el ID del bot de Coo (slack.ias.coo) es de cada uno y va con su webhook de Grok. Nunca muestra valores.
+const COO_COMPARTIDO = "U0CHC344K6H";   // el bot Coo compartido que traía antes ids-compartidos.json (de otra persona)
+function avisosCoo({ cooId = "", webhook = false } = {}) {
+  const id = /^UCOO0000001$/.test(cooId || "") ? "" : String(cooId || "").trim(), r = [];
+  if (id === COO_COMPARTIDO) r.push({ texto: "Coo apunta al bot compartido de otra persona: pon el ID de tu bot en config.local.json (slack.ias.coo)", que: "SETUP.md, paso 6; sin Coo, déjalo vacío" });
+  else if (webhook && !id) r.push({ texto: "hay webhook de Grok pero falta el ID de tu Coo en config.local.json (slack.ias.coo)", que: "ID de miembro del bot de tu Coo (SETUP.md, paso 6)" });
+  if (id && !webhook) r.push({ texto: "hay ID de Coo pero no webhook de Grok (GROK_WEBHOOK_URL en canal-slack.env): Coo no se despierta", que: "SETUP.md, paso 11; o deja slack.ias.coo vacío si no usas Coo" });
+  return r;
+}
+module.exports = { caducidadClaude, UMBRAL_CADUCIDAD_DIAS, avisosCoo, COO_COMPARTIDO };
 if (require.main !== module) return;   // requerido (pruebas): solo la función, sin repasar el equipo
 
 (async () => {
@@ -59,8 +68,9 @@ if (require.main !== module) return;   // requerido (pruebas): solo la función,
   else { const faltan = deben.filter((k) => !hay.includes(k)); faltan.length ? fallo("faltan en canal-slack.env: " + faltan.join(", "), "añade esas líneas (.env.example); aunque no uses esa pieza, deja la línea con el valor vacío. CLAUDE_CODE_OAUTH_TOKEN es el de este equipo") : bien(`canal-slack.env completo (${deben.length} claves)`); }
   // vault de Obsidian (opcional, solo para Claude) y Grok sin webhook (solo si la línea no tiene nada tras «=»; nunca se muestra el valor)
   { const V = require("./config.js"); const v = V.vault(V.config(), { aviso: () => {} }); console.log("  · vault: " + (v ? v + " ✔" : "no configurado"));
-    let grok = false; try { grok = /^GROK_WEBHOOK_URL=s*S/m.test(fs.readFileSync(path.join(CFG, "canal-slack.env"), "utf8")); } catch (e) {}
-    if (!grok) console.log("  · Grok sin webhook → lo hace Claude"); }
+    let grok = false; try { grok = /^(GROK|COO)_WEBHOOK_URL=[ \t]*\S/m.test(fs.readFileSync(path.join(CFG, "canal-slack.env"), "utf8")); } catch (e) {}
+    if (!grok) console.log("  · Grok sin webhook → lo hace Claude");
+    for (const a of avisosCoo({ cooId: (V.config().slack.ias || {}).coo, webhook: grok })) ojo(a.texto, a.que); }
   for (const f of ["oficina-slack.env", "mulesoft.env", "oficina-calendario.env"]) fs.existsSync(path.join(CFG, f)) ? bien(f) : ojo(`no está ~/.config/${f} (opcional)`, "solo si usas esa pieza: ver .env.example");
 
   console.log("Piezas");

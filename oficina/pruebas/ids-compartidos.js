@@ -10,9 +10,10 @@ module.exports = async ({ prueba, igual }) => {
   const { aplicaIds, leeCompartidos } = require(path.join(HERR, "ids-slack.js"));
   const vacia = { env: { EDIFICIO_CONFIG: "x.json" }, leer: () => JSON.stringify({ actualizar: "manual" }) };
 
-  await prueba("P2.7-a: instalación nueva sin IDs: quedan los compartidos (Claude, Coo, Cursor, appId) y no el de la persona", () => {
+  await prueba("P2.7-a: instalación nueva sin IDs: quedan los compartidos (Claude, Cursor, appId); Coo no (es de cada uno) y no el de la persona", () => {
     const o = {}; aplicaIds(o, vacia);
-    for (const k of ["SLACK_CLAUDE_ID", "SLACK_COO_ID", "SLACK_CURSOR_ID", "OFICINA_APP_ID"]) igual(/^[UA][0-9A-Z]{8,}$/.test(o[k] || ""), true, k + " viene del repo");
+    for (const k of ["SLACK_CLAUDE_ID", "SLACK_CURSOR_ID", "OFICINA_APP_ID"]) igual(/^[UA][0-9A-Z]{8,}$/.test(o[k] || ""), true, k + " viene del repo");
+    igual(o.SLACK_COO_ID, undefined, "el ID de Coo no viene del repo (Coo propio)");
     igual(o.SLACK_HUMANO_ID, undefined, "el ID de la persona no viene del repo");
     igual("persona" in JSON.parse(fs.readFileSync(path.join(RAIZ, "ids-compartidos.json"), "utf8")), false, "el fichero no tiene persona");
   });
@@ -34,7 +35,7 @@ module.exports = async ({ prueba, igual }) => {
       igual(/export SLACK_CLAUDE_ID='U/.test(r.stdout || ""), true, "--sh exporta Claude"); igual(/export OFICINA_APP_ID='A/.test(r.stdout || ""), true, "--sh exporta appId");
       const c = spawnSync("node", ["-e", "const c=require(process.argv[1]).config();console.log(JSON.stringify([c.slack.ias,c.oficina.appId]))", path.join(HERR, "config.js")], { encoding: "utf8", env });
       const [ias, app] = JSON.parse(c.stdout || "[{},\"\"]");
-      igual(/^U0/.test(ias.claude || "") && /^U0/.test(ias.coo || "") && /^U0/.test(ias.cursor || ""), true, "config() trae las tres IAs"); igual(/^A0/.test(app || ""), true, "config() trae el appId");
+      igual(/^U0/.test(ias.claude || "") && /^U0/.test(ias.cursor || ""), true, "config() trae Claude y Cursor"); igual(ias.coo, "UCOO0000001", "Coo queda en el de ejemplo (sin Coo)"); igual(/^A0/.test(app || ""), true, "config() trae el appId");
     } finally { fs.rmSync(T, { recursive: true, force: true }); }
   });
 };

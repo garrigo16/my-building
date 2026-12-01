@@ -14,6 +14,7 @@
     "espacio": "https://ocaglobal-grupo.slack.com",
     "canalId": "",
     "canalNombre": "canal-TU-USUARIO",
+    "_nota_ias": "claude y cursor: si los dejas vacios valen los del repo (ids-compartidos.json). coo: el ID de miembro del bot de Slack de TU Coo (tu rutina de Grok); no viene en el repo. Sin Coo, dejalo vacio: la oficina funciona igual.",
     "ias": {
       "claude": "",
       "coo": "",

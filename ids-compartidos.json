@@ -1,5 +1,5 @@
 {
-  "_nota": "IDs fijos de las apps compartidas del Slack de OCA (los ve cualquiera del espacio, no son secretos). Valen si config.local.json no los trae. El ID de cada persona NO va aqui.",
-  "slack": { "ias": { "claude": "U0CH9TC0PQD", "coo": "U0CHC344K6H", "cursor": "U0CJ98G7LJU" } },
+  "_nota": "IDs fijos de las apps compartidas del Slack de OCA (los ve cualquiera del espacio, no son secretos). Valen si config.local.json no los trae. El ID de cada persona NO va aqui, ni el de Coo: Coo es la rutina de Grok de cada uno y su bot es propio (config.local.json -> slack.ias.coo).",
+  "slack": { "ias": { "claude": "U0CH9TC0PQD", "cursor": "U0CJ98G7LJU" } },
   "oficina": { "appId": "A0CJYNDLMS4" }
 }
