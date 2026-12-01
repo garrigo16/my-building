@@ -31,7 +31,7 @@ module.exports = async ({ prueba, igual, casa }) => {
   const LOG = path.join(base, "subidas.log"), RELEVO = path.join(base, "relevo.md");
   const corre = (script, args, extra = {}) => new Promise((ok) => execFile("bash", [script, ...args], { cwd: prod, encoding: "utf8", timeout: 120000, env: { ...process.env,
     SUBE_AQUI: path.dirname(SUBE), SUBE_REPO: prod, SUBE_TESTS: "true", SUBE_REINICIO: "echo x >> '" + REIN.split(String.fromCharCode(92)).join("/") + "'", SUBE_VIGILA: "0", SUBE_PUERTA: PUERTA, SUBE_LOG: LOG, SUBE_RELEVO: RELEVO,
-    SUBE_HUMO_URL: "http://127.0.0.1:" + srv.address().port, SUBE_HUMO_SEG: "4", SUBE_SUITE_FONDO: "0", SUBE_TOCA_SEG: "10", SUBE_OK_TERCEROS: "0",
+    SUBE_HUMO_URL: "http://127.0.0.1:" + srv.address().port, SUBE_HUMO_SEG: "4", SUBE_HUMO_CADA: "1", SUBE_SUITE_FONDO: "0", SUBE_TOCA_SEG: "10", SUBE_OK_TERCEROS: "0",
     GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", ...extra } },
     (e, so, se) => ok({ rc: e ? e.code : 0, out: so + se })));
   const sube = (rama, extra) => corre(SUBE, [rama], extra);

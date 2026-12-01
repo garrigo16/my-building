@@ -24,7 +24,10 @@ RELEVO_CASA="${SUBE_RELEVO_DEFECTO:-$HOME/.claude/handoffs/oficina/coordinador.m
 if [ -n "${SUBE_PUERTA:-}" ]; then PUERTA="$SUBE_PUERTA"; elif [ -f "$PUERTA_CASA" ]; then PUERTA="$PUERTA_CASA"; elif [ -f "${SUBE_PUERTA_REPO:-$AQUI/puerta_main.py}" ]; then PUERTA="${SUBE_PUERTA_REPO:-$AQUI/puerta_main.py}"; else PUERTA=""; fi   # logs-portatil: copia que viaja con el repo
 if [ -n "${SUBE_RELEVO+x}" ]; then RELEVO="$SUBE_RELEVO"; elif [ -d "$(dirname "$RELEVO_CASA")" ]; then RELEVO="$RELEVO_CASA"; else RELEVO=""; fi
 LOG="${SUBE_LOG:-$REPO/.evidencia/subidas.log}"
-HUMO_URL="${SUBE_HUMO_URL:-http://127.0.0.1:4317}"; HUMO_SEG="${SUBE_HUMO_SEG:-60}"
+HUMO_URL="${SUBE_HUMO_URL:-http://127.0.0.1:4317}"; HUMO_SEG="${SUBE_HUMO_SEG:-60}"   # sin responder o con error HTTP: como mucho HUMO_SEG
+# v791: responde (200 y /api/estado) pero aún arrancando (listo:false o 0 hilos): se espera hasta HUMO_MAX, mirando cada HUMO_CADA s
+HUMO_MAX="${SUBE_HUMO_MAX_SEG:-180}"; HUMO_CADA="${SUBE_HUMO_CADA:-5}"
+CERROJO="${SUBE_CERROJO:-$REPO/.evidencia/actualizar-ahora.pid}"   # v791: uno a la vez (pid del que está; si ya no vive, se limpia)
 REMOTO="${SUBE_REMOTO:-origin}"
 TOCA_MAX="${SUBE_TOCA_MAX:-3}"; TOCA_SEG="${SUBE_TOCA_SEG:-90}"; TOCA_ANTES="-"; TOCA_DESPUES="-"
 PY="${SUBE_PY:-$(command -v python || command -v python3 || command -v py)}"
@@ -48,14 +51,28 @@ reinicio() {  # e) mata SOLO los node de escucha y oficina de este repo (por su 
   if [ -n "${SUBE_REINICIO+x}" ]; then bash -c "$SUBE_REINICIO"; return $?; fi
   powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(cygpath -w "$AQUI/reinicia-oficina.ps1")" -Repo "$(cygpath -w "$REPO")"
 }
-humo() {  # f) 200 en la oficina y /api/estado con datos; como mucho HUMO_SEG segundos
-  local fin=$(( $(date +%s) + HUMO_SEG )) c
-  while [ "$(date +%s)" -le "$fin" ]; do
-    c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$HUMO_URL/" 2>/dev/null)
-    if [ "$c" = "200" ] && curl -s --max-time 5 "$HUMO_URL/api/estado" 2>/dev/null | grep -q '"hilos"'; then echo "humo: $HUMO_URL 200 y /api/estado con hilos"; return 0; fi
-    sleep 2
+humo_mira() {  # v791: «ok N» (200 y /api/estado listo:true con N hilos), «arrancando …» (responde, pero listo:false o 0 hilos) o «malo …»
+  local c
+  c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$HUMO_URL/" 2>/dev/null)
+  [ "$c" = "200" ] || { echo "malo $HUMO_URL da «${c:-nada}»"; return 0; }
+  curl -s -w '\n%{http_code}' --max-time 10 "$HUMO_URL/api/estado" 2>/dev/null | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{
+    const i=s.lastIndexOf("\n"),c=s.slice(i+1).trim(),b=s.slice(0,i);if(c!=="200"){console.log("malo /api/estado da "+(c||"nada"));return}
+    let j;try{j=JSON.parse(b)}catch(e){console.log("malo /api/estado no es JSON");return}
+    const n=j&&Array.isArray(j.hilos)?j.hilos.length:0;console.log(j&&j.listo===true&&n>0?"ok "+n:"arrancando listo="+(j&&j.listo)+" y "+n+" hilos")})' 2>/dev/null \
+    || echo "malo /api/estado sin leer"
+}
+humo() {  # f) v791: sin responder o con error HTTP, FALLA tras HUMO_SEG; respondiendo pero arrancando, espera hasta HUMO_MAX
+  local t0 n r visto=""; t0=$(date +%s)
+  while :; do
+    r=$(humo_mira); n=$(( $(date +%s) - t0 ))
+    case "$r" in
+      ok\ *) echo "humo: $HUMO_URL lista en $n s (200 y /api/estado con ${r#ok } hilos)"; return 0;;
+      arrancando*) [ -n "$visto" ] || echo "humo: responde pero aún arrancando (${r#arrancando }): espero hasta ${HUMO_MAX} s"; visto=1
+        [ "$n" -lt "$HUMO_MAX" ] || { echo "humo: FALLA (/api/estado sin hilos tras $n s: ${r#arrancando })"; return 1; };;
+      *) [ "$n" -lt "$HUMO_SEG" ] || { echo "humo: FALLA (${r#malo } tras $n s)"; return 1; };;
+    esac
+    sleep "$HUMO_CADA"
   done
-  echo "humo: FALLA ($HUMO_URL da «${c:-nada}» o /api/estado sin hilos tras ${HUMO_SEG} s)"; return 1
 }
 toca_mide() {  # v759: nº de hilos con caja «toca» en /api/estado; vacío si no responde, no es JSON o aún no está listo
   curl -s --max-time 10 "$HUMO_URL/api/estado" 2>/dev/null | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{try{const j=JSON.parse(s);
@@ -77,6 +94,23 @@ atras() {  # g) y --atras: revert, push, reinicio, humo
   g push "$REMOTO" main >/dev/null 2>&1 || aviso "push del revert a $REMOTO falló"
   reinicio; humo
 }
+toma_cerrojo() {  # v791: noclobber = creación atómica. Pid que ya no vive, o cerrojo de hace > 30 min, se limpia
+  local p="" i
+  mkdir -p "$(dirname "$CERROJO")"
+  for i in 1 2 3 4 5; do
+    ( set -o noclobber; echo "$$" > "$CERROJO" ) 2>/dev/null && return 0
+    p=$(tr -dc '0-9' < "$CERROJO" 2>/dev/null)
+    if [ -n "$(find "$CERROJO" -mmin +30 2>/dev/null)" ]; then :   # viejo: de uno que murió con él puesto
+    elif [ -n "$p" ]; then kill -0 "$p" 2>/dev/null && { OTRO="$p"; return 1; }
+    else sleep 1; continue; fi   # recién creado por el otro y aún sin pid
+    rm -f "$CERROJO"
+  done
+  OTRO="${p:-?}"; return 1
+}
+suelta_cerrojo() { [ "$(tr -dc '0-9' < "$CERROJO" 2>/dev/null)" = "$$" ] && rm -f "$CERROJO"; }
+OTRO=""
+if ! toma_cerrojo; then echo "actualizar-ahora: ya hay otra actualización en marcha (pid $OTRO): esta no hace nada"; exit 0; fi
+trap suelta_cerrojo EXIT
 MARCA="$REPO/.evidencia/version-preparada.json"
 mk() { node -e 'try{const j=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));console.log(j[process.argv[2]]||"")}catch(e){}' "$MARCA" "$1" 2>/dev/null; }
 RAMA="$(mk rama)"; RAMA="${RAMA:--}"; ANTES="$(mk antes)"; ANTES="${ANTES:--}"; NUEVO="$(g rev-parse --short HEAD)"
@@ -88,26 +122,27 @@ CIERRES_N=$(node -e 'try{console.log(Object.keys(JSON.parse(require("fs").readFi
 echo "f3) cierres: ${CIERRES_N:-0} temas abiertos antes del reinicio"
 reinicio; paso reinicio
 MOTIVO=""
-if humo; then HUMO_OK=1
+if humo; then HUMO_OK=1; else HUMO_OK=0; fi; paso humo   # v791: humo=NN en subidas.log = lo que tardó en estar lista (o en rendirse)
+if [ "$HUMO_OK" = 1 ]; then
   if [ "$TOCA_ANTES" != "-" ]; then   # f2) v759 guardia de «toca»
     if TOCA_DESPUES=$(toca_espera); then echo "f2) «toca» $TOCA_ANTES→$TOCA_DESPUES (máximo +$TOCA_MAX)"
       [ $(( TOCA_DESPUES - TOCA_ANTES )) -gt "$TOCA_MAX" ] && MOTIVO="toca $TOCA_ANTES→$TOCA_DESPUES (sube más de $TOCA_MAX)"
     else TOCA_DESPUES="?"; echo "f2) /api/estado sin listo:true tras ${TOCA_SEG} s: sin medida de «toca» (no bloquea)"; fi
   fi
-else HUMO_OK=0; fi
+fi
 if [ "$HUMO_OK" = 1 ] && [ -z "$MOTIVO" ] && [ "${CIERRES_N:-0}" -gt 0 ]; then   # f3) v765: ¿alguno pasó a cerrado sin [hecho] válido?
   toca_espera >/dev/null 2>&1
   CIERRES_MAL=$(curl -s --max-time 10 "$HUMO_URL/api/estado" 2>/dev/null | node "$AQUI/guardia-cierres.js" revisa "$CIERRES_F" 2>/dev/null)
   rm -f "$CIERRES_F"
-  if [ -n "$CIERRES_MAL" ]; then paso humo; CIERRES_UNA=$(printf '%s' "$CIERRES_MAL" | tr '\n' ';' | sed 's/;$//; s/;/; /g')
+  if [ -n "$CIERRES_MAL" ]; then paso guardias; CIERRES_UNA=$(printf '%s' "$CIERRES_MAL" | tr '\n' ';' | sed 's/;$//; s/;/; /g')
     echo "✘ cierres sin [hecho] válido: $CIERRES_UNA"; linea "CIERRES sin [hecho] válido: $CIERRES_UNA (sin vuelta atrás)"
     aviso "$RAMA subida ($NUEVO) pero cerró temas sin [hecho] válido: $CIERRES_UNA. No se revierte: mirar a mano."; exit 3; fi
   echo "f3) cierres: ninguno sin [hecho] válido"
 fi
-if [ "$HUMO_OK" = 1 ] && [ -z "$MOTIVO" ]; then paso humo; linea "ACTUALIZADO con el botón: OK"; echo "✔ main $NUEVO en producción en $(( $(date +%s) - T0 )) s"
+if [ "$HUMO_OK" = 1 ] && [ -z "$MOTIVO" ]; then paso guardias; linea "ACTUALIZADO con el botón: OK"; echo "✔ main $NUEVO en producción en $(( $(date +%s) - T0 )) s"
   [ -z "${SUBE_REPO:-}" ] && [ -f "$REPO/herramientas/contexto-trabajo.js" ] && node "$REPO/herramientas/contexto-trabajo.js" >/dev/null 2>&1   # v680: CONTEXTO-TRABAJO.md al día
   exit 0; fi
-paso humo
+[ "$HUMO_OK" = 1 ] && paso guardias   # f2 «toca» (la vuelta atrás por «toca»)
 # ---------- g) el humo falla: vuelta atrás ----------
 if [ -n "$MOTIVO" ]; then QUE="TOCA $TOCA_ANTES→$TOCA_DESPUES"; POR="«$MOTIVO»"; echo "✘ actualizar-ahora: $MOTIVO: vuelta atrás"; else QUE="HUMO FALLA"; POR="el humo falló"; fi
 if [ "$ANTES" = "-" ]; then linea "$QUE tras «Actualizar ahora» (sin versión de antes: sin vuelta atrás)"; aviso "«Actualizar ahora» de $NUEVO: $POR y no hay versión de antes para volver. Mirar a mano."; exit 1; fi
