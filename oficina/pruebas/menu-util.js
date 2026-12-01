@@ -36,4 +36,36 @@ module.exports = async ({ prueba, igual }) => {
     igual(/-webkit-line-clamp:2/.test(css) && !/nowrap/.test(css), true, "CSS .mv-fila b");
     igual(/<b title="\$\{escH\(titulo\(h\)\)\}">/.test(SRC), true, "title en filaTema");
   });
+  // v728: menú útil
+  const HS = [{ ts: "1", titulo: "Noemí · Accesos de Bitbucket", proyecto: "Salesforce", caja: "esperando" },
+    { ts: "2", titulo: "Luis · Revisar factura", proyecto: "Odoo", caja: "trabajando" },
+    { ts: "3", titulo: "Noemi · Informe mensual", proyecto: "Odoo", caja: "trabajando" },
+    { ts: "4", titulo: "Sin persona aquí", persona: "Ana", proyecto: "Salesforce", caja: "esperando" }];
+  await prueba("menú v728: el buscador filtra por título, persona y proyecto (sin tildes)", () => {
+    igual(typeof U.filtraMenu, "function", "filtraMenu existe");
+    igual(U.filtraMenu(HS, "noemi").map((h) => h.ts), ["1", "3"], "persona sin tilde");
+    igual(U.filtraMenu(HS, "odoo factura").map((h) => h.ts), ["2"], "proyecto + título");
+    igual(U.filtraMenu(HS, "ana").map((h) => h.ts), ["4"], "h.persona");
+    igual(U.filtraMenu(HS, "").length, 4, "vacío = todo");
+  });
+  await prueba("menú v728: agrupar por persona/proyecto/estado cambia los grupos", () => {
+    igual(typeof U.agrupaMenu, "function", "agrupaMenu existe");
+    const n = (gs) => gs.map((g) => [g.nombre, g.hs.map((h) => h.ts)]);
+    igual(n(U.agrupaMenu(HS, "estado")), [["Esperando a otros", ["1", "4"]], ["Trabajando", ["2", "3"]]], "estado");
+    igual(n(U.agrupaMenu(HS, "proyecto")), [["Odoo", ["2", "3"]], ["Salesforce", ["1", "4"]]], "proyecto");
+    igual(n(U.agrupaMenu(HS, "persona")), [["Ana", ["4"]], ["Luis", ["2"]], ["Noemi", ["3"]], ["Noemí", ["1"]]], "persona");
+    igual(/data-mv-agrupa/.test(SRC) && /localStorage\.setItem\(CLAVE_AGRUPA/.test(SRC), true, "conmutador recordado");
+  });
+  await prueba("menú v728: «Actualizar la app» arriba solo con versión nueva; si no, al pie", () => {
+    igual(typeof U.dondeActualizar, "function", "dondeActualizar existe");
+    igual(U.dondeActualizar({ aplicar: true }), "arriba", "con versión");
+    igual(U.dondeActualizar({ aplicar: false }), "pie", "sin versión");
+    igual(U.dondeActualizar(null), "pie", "sin estado");
+  });
+  await prueba("menú v728: cada fila con Abrir y Contestar; Te toca con su botón principal (pintaBotones)", () => {
+    igual(typeof U.accionesMenu, "function", "accionesMenu existe");
+    const a = U.accionesMenu('9"9');
+    igual(/data-mv-abre="9&quot;9">Abrir</.test(a) && /data-mv-contesta="9&quot;9">Contestar</.test(a), true, "botones");
+    igual(/pintaBotones\(h,"okb"\)/.test(SRC), true, "botón principal en Te toca");
+  });
 };

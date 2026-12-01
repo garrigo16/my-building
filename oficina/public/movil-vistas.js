@@ -30,7 +30,23 @@ function dedupMenu(hs){ const m=new Map();
   return [...m.values()].map(({h,n})=>n>1?Object.assign({},h,{n}):h); }
 function fueraDelMenu(h){ h=h||{}; if(h.estado==="cerrado") return true; const t=String(h.titulo||h.tema||"");
   return /^canal/i.test(String(h.proyecto||"").trim())&&/cierre|informe|resumen|balance|parte/i.test(t)&&/coordinaci/i.test(t); }
-window.menuUtil={cajaMenu,dedupMenu,fueraDelMenu};
+// v728: buscador (filtraMenu, por título/persona/proyecto, sin tildes), agrupar por estado/persona/proyecto
+// (agrupaMenu; persona = h.persona o lo de antes de « · » en el título), «Actualizar la app» arriba solo con versión nueva
+// (dondeActualizar: estadoActualizar(J).aplicar de index.html; si no, al pie y discreta) y «Abrir/Contestar» en cada fila (accionesMenu).
+const sinTilde=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
+const personaMenu=h=>{ h=h||{}; if(h.persona) return String(h.persona).trim(); const t=String(h.titulo||h.tema||"").replace(/^[\p{Extended_Pictographic}️\s]+/u,""), i=t.indexOf(" · "); return i>0?t.slice(0,i).trim():"Sin persona"; };
+const proyectoMenu=h=>String((h&&h.proyecto)||"").trim()||"Sin proyecto";
+const textoMenu=h=>sinTilde([h&&h.titulo,h&&h.tema,personaMenu(h),h&&h.proyecto].filter(Boolean).join(" "));
+const coincideMenu=(texto,q)=>sinTilde(q).split(/\s+/).filter(Boolean).every(p=>String(texto||"").includes(p));
+const filtraMenu=(hs,q)=>(hs||[]).filter(h=>coincideMenu(textoMenu(h),q));
+const MODOS_MENU=["estado","persona","proyecto"], ESTADOS_MENU={toca:"Te toca",trabajando:"Trabajando",esperando:"Esperando a otros",cerrado:"Cerrados hoy"};
+function agrupaMenu(hs,modo){ const k=modo==="persona"?personaMenu:modo==="proyecto"?proyectoMenu:(h=>{ const c=cajaMenu(h).caja; return ESTADOS_MENU[c]||c||"Otros"; });
+  const m=new Map(); for(const h of hs||[]){ const g=k(h); if(!m.has(g)) m.set(g,[]); m.get(g).push(h); }
+  const gs=[...m].map(([nombre,hs])=>({nombre,hs})); if(modo==="persona"||modo==="proyecto") gs.sort((a,b)=>b.hs.length-a.hs.length||a.nombre.localeCompare(b.nombre,"es")); return gs; }
+const dondeActualizar=e=>e&&e.aplicar?"arriba":"pie";
+const escMenu=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const accionesMenu=ts=>`<div class="mv-acc"><button type="button" class="mv-acc-b" data-mv-abre="${escMenu(ts)}">Abrir</button><button type="button" class="mv-acc-b" data-mv-contesta="${escMenu(ts)}">Contestar</button></div>`;
+window.menuUtil={cajaMenu,dedupMenu,fueraDelMenu,personaMenu,textoMenu,coincideMenu,filtraMenu,agrupaMenu,dondeActualizar,accionesMenu,MODOS_MENU};
 const r=document.documentElement, M=window.oficinaMovil;
 // v664 (26/11, Humano: «yo lo que quería era solo el refugio y luego un menú funcional, con el resto de cosas que pudiera mirarlo como
 // la versión móvil, pero en pc»). En el PC (vista clásica, sin pantalla táctil) este mismo fichero pone, sobre el Refugio a toda la
@@ -103,6 +119,19 @@ body.oficina-caida .mv-vivo{background:#ef4444}
 .mv-grupo h3{display:flex;justify-content:space-between;margin:0 0 6px;padding:0 2px;font-size:13px;font-weight:700;color:var(--muted)}
 .mv-tarjeta{background:var(--panel);border:1px solid var(--line);border-radius:14px;overflow:hidden}
 .mv-tarjeta .mv-fila{padding-left:14px;padding-right:14px}
+/* v728: menú útil (buscador, agrupar, Abrir/Contestar) */
+.mv-herr{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}
+.mv-busca{width:100%;box-sizing:border-box;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);font:inherit;font-size:16px}
+.mv-agrupa{display:flex;gap:6px}
+.mv-agrupa button{flex:1;min-height:40px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);font:inherit;font-size:14px}
+.mv-agrupa button[aria-pressed="true"]{background:var(--panel-2);border-color:var(--muted);font-weight:650}
+.mv-fm+.mv-fm{border-top:1px solid var(--line)}
+#mv .mv-fm[hidden],#mv .mv-grupo[hidden]{display:none}
+.mv-acc{display:flex;flex-wrap:wrap;gap:8px;padding:0 14px 10px}
+.mv-acc-b{min-height:36px;padding:4px 14px;border:1px solid var(--line);border-radius:999px;background:var(--panel);color:var(--ink);font:inherit;font-size:13.5px;cursor:pointer}
+.mv-acc-b:active{background:var(--panel-2)}
+#mv .mv-deti{background:none;border:0;border-radius:0;box-shadow:none;padding:0 14px 12px;transform:none;gap:0}
+.mv-act-pie .mv-fila{min-height:44px;opacity:.7}
 .mv-ias{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px}
 .mv-ia{display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:0 10px;border-radius:99px;background:var(--panel-2);font-size:13.5px}
 .mv-ia i{width:8px;height:8px;border-radius:50%;background:var(--mv-cerrado)}
@@ -334,6 +363,9 @@ function envuelveAbrir(){
 /* ---------- lo demás (fuera del edificio) ---------- */
 const filaTema=(h,cl,txt)=>`<button class="mv-fila" type="button" data-mv-hilo="${escH(h.ts)}"><span class="mv-punto ${cl}"></span><span class="mv-txt"><b title="${escH(titulo(h))}">${escH(titulo(h))}${h.n>1?` ×${h.n}`:""}</b><small>${escH(txt)}</small></span><span class="mv-hace">${escH(haceT(h.desde))}</span></button>`;
 const lista=(hs,cl,txt,vacio="Nada.")=>`<div class="mv-tarjeta">${hs.length?hs.map(h=>filaTema(h,cl,txt(h))).join(""):`<p class="mv-vacio">${vacio}</p>`}</div>`;
+// v728: en el menú cada fila lleva «Abrir/Contestar» (y, en Te toca, el botón principal de pintaBotones) y su texto para el buscador
+const filaMenu=(h,cl,txt,mas)=>`<div class="mv-fm" data-busca="${escH(textoMenu(h))}">${filaTema(h,typeof cl==="function"?cl(h):cl,txt)}${accionesMenu(h.ts)}${mas?mas(h):""}</div>`;
+const listaM=(hs,cl,txt,vacio="Nada.",mas)=>`<div class="mv-tarjeta">${hs.length?hs.map(h=>filaMenu(h,cl,txt(h),mas)).join(""):`<p class="mv-vacio">${vacio}</p>`}</div>`;
 function pintaDemas(){
   const tra=deCaja("trabajando"), esp=deCaja("esperando"), hoy=new Date(); hoy.setHours(0,0,0,0);
   const cer=hilos().filter(h=>h.caja==="cerrado"&&(h.desde||0)>=hoy.getTime());
@@ -341,20 +373,46 @@ function pintaDemas(){
   const monis=(typeof J!=="undefined"&&J&&J.monis)||[];
   const ias=monis.map(m=>`<span class="mv-ia${/trabaj|ocupad|marcha/.test(String(m.estado||""))?" trabaja":""}"><i></i>${escH(m.nombre||m.ia||"")}</span>`).join("");
   const caida=document.body.classList.contains("oficina-caida");
-  $("#mv-demas-cuerpo").innerHTML=
+  // v728: herramientas (buscador + agrupar) una sola vez; al repintar solo cambia #mv-demas-lista y el texto buscado se conserva
+  const cu=$("#mv-demas-cuerpo"); if(!cu.querySelector("#mv-demas-lista")) cu.innerHTML=`<div class="mv-herr"><input id="mv-busca" class="mv-busca" type="search" placeholder="Buscar por tema, persona o proyecto" aria-label="Buscar en el menú" autocomplete="off"><div class="mv-agrupa" role="group" aria-label="Agrupar">${MODOS_MENU.map(m=>`<button type="button" data-mv-agrupa="${m}">Por ${m}</button>`).join("")}</div></div><div id="mv-demas-lista"></div>`;
+  const modo=modoMenu(); cu.querySelectorAll("[data-mv-agrupa]").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.mvAgrupa===modo)));
+  const t=toca(), est=(()=>{ try{ return typeof estadoActualizar==="function"&&typeof J!=="undefined"&&J?estadoActualizar(J):null; }catch(e){ return null; } })();
+  const act=dondeActualizar(est)==="arriba"?`<div class="mv-grupo"><div class="mv-tarjeta"><button class="mv-fila" type="button" data-abre-actualizar data-act-punto>${I.rec}<span class="mv-txt"><b>Actualizar la app</b><small>hay una versión nueva${est&&est.version?": "+escH(est.version):""}</small></span>${I.ir}</button></div></div>`:"";
+  const conBot=h=>{ const b=typeof pintaBotones==="function"?(()=>{ try{ return pintaBotones(h,"okb"); }catch(e){ return ""; } })():""; return b?`<div class="deti mv-deti" data-hilo="${escH(h.ts)}">${b}</div>`:""; };
+  const txtDe=h=>h.caja==="cerrado"?limpia(h.cajaPor||h.motivo):cajaMenu(h).caja==="esperando"?aQuien(h):limpia(h.cajaPor||h.motivo);
+  const clDe=h=>({trabajando:"tra",esperando:"esp",cerrado:"cer"}[h.caja==="cerrado"?"cerrado":cajaMenu(h).caja]||"");
+  const grupo=(nombre,n,hs,cl,txt,vacio,extra="")=>`<div class="mv-grupo" data-mv-filtra${extra}><h3><span>${nombre}</span><span>${n}</span></h3>${listaM(hs,cl,txt,vacio)}</div>`;
+  const vistos=new Set(), resto=[...tra,...esp,...cer].filter(h=>!vistos.has(h.ts)&&vistos.add(h.ts));
+  $("#mv-demas-lista").innerHTML=
     (caida?`<div class="mv-grupo"><div class="mv-tarjeta"><p class="mv-vacio">⚠️ La oficina no contesta ahora mismo: lo que ves es lo último que llegó.</p></div></div>`:"")+
-    (PC?(()=>{ const t=toca(); return `<div class="mv-grupo" id="mv-pc-toca"><h3><span>Te toca</span><span>${t.length}</span></h3>${lista(t,"",h=>porque(h),"Nada te espera: las IAs se apañan solas.")}</div>`; })():"")+
-    `<div class="mv-grupo"><div class="mv-tarjeta"><button class="mv-fila" type="button" data-abre-actualizar data-act-punto>${I.rec}<span class="mv-txt"><b>Actualizar la app</b><small>recargar o aplicar la versión nueva</small></span>${I.ir}</button></div></div>`+
-    (fij.length?`<div class="mv-grupo"><h3><span>📌 Fijados</span><span>${fij.length}</span></h3>${lista(fij,"",h=>porque(h)||limpia(h.cajaPor))}</div>`:"")+
-    `<div class="mv-grupo"><h3><span>Trabajando</span><span>${tra.filter(h=>(h.trabajan||[]).length).length/* v723: la misma fuente que salas y Comedor (h.trabajan) */}</span></h3>${lista(tra,"tra",h=>limpia(h.cajaPor||h.motivo))}</div>`+
-    `<div class="mv-grupo"><h3><span>Esperando a otros</span><span>${esp.length}</span></h3>${lista(esp,"esp",aQuien)}</div>`+
-    `<div class="mv-grupo"><h3><span>Cerrados hoy</span><span>${cer.length}</span></h3>${lista(cer,"cer",h=>limpia(h.cajaPor||h.motivo),"Ninguno todavía.")}</div>`+
+    `<div class="mv-grupo" data-mv-filtra${PC?' id="mv-pc-toca"':""}><h3><span>Te toca</span><span>${t.length}</span></h3>${listaM(t,"",h=>porque(h),"Nada te espera: las IAs se apañan solas.",conBot)}</div>`+
+    act+
+    (fij.length?grupo("📌 Fijados",fij.length,fij,"",h=>porque(h)||limpia(h.cajaPor)):"")+
+    (modo==="estado"
+      ?grupo("Trabajando",tra.filter(h=>(h.trabajan||[]).length).length/* v723: la misma fuente que salas y Comedor (h.trabajan) */,tra,"tra",h=>limpia(h.cajaPor||h.motivo))+
+       grupo("Esperando a otros",esp.length,esp,"esp",aQuien)+
+       grupo("Cerrados hoy",cer.length,cer,"cer",h=>limpia(h.cajaPor||h.motivo),"Ninguno todavía.")
+      :agrupaMenu(resto,modo).map(g=>grupo(escH(g.nombre),g.hs.length,g.hs,clDe,h=>(ESTADOS_MENU[h.caja==="cerrado"?"cerrado":cajaMenu(h).caja]||"")+" · "+txtDe(h))).join("")||`<div class="mv-grupo"><div class="mv-tarjeta"><p class="mv-vacio">Nada más ahora mismo.</p></div></div>`)+
     (ias?`<div class="mv-grupo"><h3><span>Las IAs</span></h3><div class="mv-tarjeta mv-ias">${ias}</div></div>`:"")+
     `<div class="mv-grupo"><h3><span>Datos, Mi trabajo, Esta semana, coordinador…</span></h3><div class="mv-tarjeta"><button class="mv-fila" type="button" id="mv-entera">${I.pc}<span class="mv-txt"><b>La oficina entera</b><small>${PC?"la página de antes, con todo; «Volver al Refugio» la cierra":"la vista de siempre; ATRÁS vuelve al edificio"}</small></span>${I.ir}</button></div></div>`+
     (PC?"":`<div class="mv-grupo"><h3><span>Vista del móvil en este dispositivo</span></h3><div class="mv-tarjeta"><div class="mv-vistas" role="group" aria-label="Vista del móvil">${["a","b","c","clasico"].map(v=>`<button type="button" data-mv-vista="${v}" aria-pressed="${v===V}">${v==="clasico"?"Clásica":v.toUpperCase()}</button>`).join("")}</div></div>
-      <p class="mv-nota">Ahora: ${escH(NOMBRE[V])}. Se guarda solo en este dispositivo · <a href="/movil-propuestas">comparar las tres</a></p></div>`);
+      <p class="mv-nota">Ahora: ${escH(NOMBRE[V])}. Se guarda solo en este dispositivo · <a href="/movil-propuestas">comparar las tres</a></p></div>`)+
+    (act?"":`<div class="mv-grupo mv-act-pie"><div class="mv-tarjeta"><button class="mv-fila" type="button" data-abre-actualizar data-act-punto>${I.rec}<span class="mv-txt"><b>Actualizar la app</b><small>recargar; ahora no hay versión nueva</small></span></button></div></div>`);
+  filtraFilas();
   try{ if(typeof pintaActualizar==="function"&&typeof J!=="undefined"&&J) pintaActualizar(J); }catch(e){}
 }
+// v728: filtra lo ya pintado (sin repintar el estado): oculta filas que no casan y grupos que se quedan vacíos
+function filtraFilas(){ const i=$("#mv-busca"), q=i?i.value:""; const l=$("#mv-demas-lista"); if(!l) return;
+  l.querySelectorAll(".mv-fm").forEach(f=>{ f.hidden=!coincideMenu(f.dataset.busca,q); });
+  l.querySelectorAll(".mv-grupo[data-mv-filtra]").forEach(g=>{ const fs=g.querySelectorAll(".mv-fm"); g.hidden=!!q.trim()&&fs.length>0&&![...fs].some(f=>!f.hidden); }); }
+const CLAVE_AGRUPA="oficina.menuAgrupa";
+function modoMenu(){ try{ const m=localStorage.getItem(CLAVE_AGRUPA); return MODOS_MENU.includes(m)?m:"estado"; }catch(e){ return "estado"; } }
+document.addEventListener("input",e=>{ if(e.target&&e.target.id==="mv-busca") filtraFilas(); });
+document.addEventListener("click",e=>{ const t=e.target; if(!t.closest) return;
+  const g=t.closest("#mv [data-mv-agrupa]"); if(g){ try{ localStorage.setItem(CLAVE_AGRUPA,g.dataset.mvAgrupa); }catch(x){} pintaDemas(); return; }
+  const a=t.closest("#mv [data-mv-abre]"); if(a){ abreTema(a.dataset.mvAbre,true); return; }
+  const c=t.closest("#mv [data-mv-contesta]"); if(c){ abreTema(c.dataset.mvContesta,true);
+    setTimeout(()=>{ const i=document.querySelector("#panel .pb-in")||document.getElementById("p-txt"); if(i){ try{ i.focus(); i.scrollIntoView&&i.scrollIntoView({block:"center"}); }catch(x){} } },250); } });
 function abreDemas(){ pintaDemas(); $("#mv-demas-cuerpo").scrollTop=0; abreCapa("mv-demas"); }
 document.addEventListener("click",e=>{
   const t=e.target; if(!t.closest) return;
