@@ -11,7 +11,7 @@
     "slackId": ""
   },
   "slack": {
-    "espacio": "https://ocaglobal-grupo.slack.com",
+    "espacio": "https://tuempresa.slack.com",
     "canalId": "",
     "canalNombre": "canal-TU-USUARIO",
     "_nota_ias": "claude y cursor: si los dejas vacios valen los del repo (ids-compartidos.json). coo: el ID de miembro del bot de Slack de TU Coo (tu rutina de Grok); no viene en el repo. Sin Coo, dejalo vacio: la oficina funciona igual.",
@@ -19,12 +19,17 @@
       "claude": "",
       "coo": "",
       "cursor": ""
-    }
+    },
+    "cooCompartido": ""
+  },
+  "salesforce": {
+    "_nota": "alias del org de produccion en tu sf (sf org login ... --alias <este>)",
+    "orgProd": ""
   },
   "canalGit": {
-    "repoLocal": "~/Documents/Oca Global Repository/oca-salesforce",
-    "repoUrl": "https://bitbucket.org/oca-global/oca-salesforce",
-    "bitbucket": "oca-global/oca-salesforce",
+    "repoLocal": "~/Documents/TuEmpresa/tu-repo",
+    "repoUrl": "https://bitbucket.org/tuempresa/tu-repo",
+    "bitbucket": "tuempresa/tu-repo",
     "canales": [
       {
         "nombre": "principal",
@@ -34,7 +39,7 @@
     ]
   },
   "jira": {
-    "sitio": "https://ocaglobal.atlassian.net"
+    "sitio": "https://tuempresa.atlassian.net"
   },
   "codex": {
     "activo": false,

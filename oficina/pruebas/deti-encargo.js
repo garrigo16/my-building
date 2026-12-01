@@ -38,7 +38,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     igual([b.deTi.length, b.hilos[0].estado], [0, "espera_ia"], "también lo que venía de analizar()");
   });
   await prueba("v661 a) cuando Coo da la respuesta final ([te toca: ¿OK…?]), sí puede tocarte", () => {
-    const msgs = [...sfeiMsgs(), m(22, "Coo", "Está en PROD desde el 26/11 (hotfix de Eva). Falta el comentario en el Jira de Noe.\n[te toca: ¿OK a que Claude comente en PRJB-1483?]")];
+    const msgs = [...sfeiMsgs(), m(22, "Coo", "Está en PROD desde el 26/11 (hotfix de Eva). Falta el comentario en el Jira de Lucía.\n[te toca: ¿OK a que Claude comente en PRJB-1483?]")];
     igual([ENC.encargoAbierto(msgs), ENC.preguntaSinRespuesta(msgs)], [null, null], "cerrado");
     const d = D.duenoDe(sfeiHilo({ msgs, estado: "humano" }), ctx(25)); igual(d.tipo, "humano", "ahora sí es tuyo");
   });

@@ -13,7 +13,7 @@ module.exports = async ({ prueba, igual, distinto, C, T, setAhora }) => {
   const R = m("13:50:00", "Gus", `_Hilo: ${TIT}_\nNora te ha escrito por DM.`);
   const ver = (hms, ...msgs) => { setAhora(T(hms)); return S.analizar([{ ts: R.ts, msgs: [R, ...msgs] }], L0(), null, null, []).hilos[0]; };
   const M1 = m("14:09:33", "Coo", "@Humano ¿Doy el OK a mandarle esto a Nora por su DM de Chat?\n> Nora, he mirado CASO-1234: …\n1. Claude no encuentra …\n2. Datos de PROD según Claude, …\n[te toca: ¿OK a enviar a Nora ese texto literal?]", { menc: ["Humano"] });
-  const M2 = m("15:23:14", "Humano", "@Coo sobre esto coo, puedes mirar el historial con carla... porque es respecto a unos scripts que ejecute yo , y le pase algunos que no funcionaban... es sobre ese tema creo.... asi le das mas contexto a cursor y claude", { menc: ["Coo"] });
+  const M2 = m("15:23:14", "Humano", "@Coo sobre esto coo, puedes mirar el historial con lucía... porque es respecto a unos scripts que ejecute yo , y le pase algunos que no funcionaban... es sobre ese tema creo.... asi le das mas contexto a cursor y claude", { menc: ["Coo"] });
   const M3 = m("15:23:57", "Coo", "Coo: Busco en el chat con Nora lo de los scripts antes de tocar el texto para ella. 1. Charla saca el historial del DM con Nora sobre los scripts que ejecutaste y le pasaste, con capturas. Solo lectura. 2. Con eso dejo el contexto a Claude y Cursor en el canal git, sin datos personales. 3. El texto de las 14:09 para Nora queda en pausa. Te lo traigo reescrito y no sale nada sin tu OK. [lo hace: Charla — historial del DM con Nora sobre los scripts]");
 
   await prueba("Nora 15:25: [te toca] → Humano pide → Coo «[lo hace: Charla — …]»: trabajando con Charla, no «te toca»", () => {

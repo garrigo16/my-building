@@ -4877,7 +4877,7 @@ function borradorDe(t) {
     const ini = m.index + m[0].indexOf("De:"), cola = s.slice(ini, ini + 700);
     const iP = cola.search(/\bPara:\s/), iA = cola.search(/\bAsunto:\s/);
     if (iP < 0 || iA < iP) continue;
-    if (!/humano|juan\.?apell|apell/i.test(cola.slice(0, iP))) continue;
+    if (!new RegExp("humano|" + String(CONF.persona.nombre || "humano").replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(cola.slice(0, iP))) continue;   // el «De:» es de la persona de config.local.json
     let txt = s.slice(ini).replace(/\s*\[\s*(?:te toca|lo hace|hecho)\b[\s\S]*$/i, "");
     const corte = txt.search(/\n[ \t]*(?:-{3,}[ \t]*(?:\n|$)|#{1,6}\s|\||\*\*|—\s)/); if (corte > 0) txt = txt.slice(0, corte);
     if (!/\n/.test(txt.trim()))   // (Grok, en una línea: los huecos dobles eran saltos de línea)

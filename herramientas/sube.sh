@@ -39,7 +39,7 @@ if [ -f "$CONF" ]; then
     declare -p "$k" >/dev/null 2>&1 || export "$k=$v"
   done < "$CONF"
 fi
-PUERTA_CASA="${SUBE_PUERTA_DEFECTO:-$HOME/.claude/osiris/herramientas/puerta_main.py}"
+PUERTA_CASA="${SUBE_PUERTA_DEFECTO:-$HOME/.claude/puerta/puerta_main.py}"
 RELEVO_CASA="${SUBE_RELEVO_DEFECTO:-$HOME/.claude/handoffs/oficina/coordinador.md}"
 if [ -n "${SUBE_PUERTA:-}" ]; then PUERTA="$SUBE_PUERTA"; elif [ -f "$PUERTA_CASA" ]; then PUERTA="$PUERTA_CASA"; elif [ -f "${SUBE_PUERTA_REPO:-$AQUI/puerta_main.py}" ]; then PUERTA="${SUBE_PUERTA_REPO:-$AQUI/puerta_main.py}"; else PUERTA=""; fi   # copia que viaja con el repo
 if [ -n "${SUBE_RELEVO+x}" ]; then RELEVO="$SUBE_RELEVO"; elif [ -d "$(dirname "$RELEVO_CASA")" ]; then RELEVO="$RELEVO_CASA"; else RELEVO=""; fi
