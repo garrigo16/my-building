@@ -242,10 +242,12 @@ function lectura(j,salas){
   if(porSala.despacho){ const n=(j.deTi||[]).length, nm=hl?(+hl.n||0):0; porSala.despacho.vis=n||nm?"humano":"quieta"; porSala.despacho.toca=n>0; porSala.despacho.chip=n?"te esperan "+n:nm?nm+(nm>1?" esperan":" espera")+" a "+(abre||"mañana"):"al día"; porSala.despacho.pila=n||nm;
     // v659: las tres columnas de la pizarra del despacho (las del kanban del dibujo antiguo, v67): por hacer, en marcha, hecho hoy
     const hs=j.hilos||[], hoy0=new Date().setHours(0,0,0,0); porSala.despacho.kan=[hs.filter(h=>["humano","parado","frenado","espera_ia","olvidado"].includes(h.estado)).length,hs.filter(h=>["marcha","pausa"].includes(h.estado)).length,hs.filter(h=>h.estado==="cerrado"&&h.desde>=hoy0).length]; }
-  if(typeof alarmasDeSala==="function") salas.forEach(s=>{ if(s.kind==="tema") return; try{ const a=alarmasDeSala(s.kind); if(a&&a.length){ porSala[s.id].alarma=true; porSala[s.id].vis="fallo"; porSala[s.id].humo=true; } }catch(e){} });
+  if(typeof alarmasDeSala==="function") salas.forEach(s=>{ if(s.kind==="tema") return; try{ const a=alarmasDeSala(s.kind); if(a&&a.length){ porSala[s.id].alarma=true; porSala[s.id].vis="fallo"; porSala[s.id].humo=true; porSala[s.id].chip="🔥 "+a[0]+(a.length>1?" (+"+(a.length-1)+")":""); }   /* v736: el rojo dice por qué */ }catch(e){} });
   return porSala;
 }
 
+// v736: «Servidores · bloques entre IAs (canal git) —»: sin motivo, el «—» no es del título
+function tituloSala(t){ return String(t||"").replace(/\s*—(?:\s[\s\S]*)?$/,"").trim(); }
 /* ---------- geometría: la lee del corte clásico (mismas salas, mismo orden, mismos nombres) ---------- */
 let salas=[], pisos=[], mundo={w:1200,h:800,y0:0}, datos={}, J0=null;
 const TIPOS=["oficina","reuniones","taller","archivo","pruebas","correo"], TIPOS_V605=["descanso","mantenimiento"], TODOS_TIPOS=[...TIPOS.filter(t=>t!=="oficina"),...TIPOS_V605];
@@ -285,7 +287,7 @@ function extraeSalas(raiz){
     const temaT=kind==="tema"?((window.__temas||[]).find(t=>(t.hilos||[]).includes(abrir))||{}).titulo:"";
     const id=kind==="tema"?"t:"+abrir:kind, tipo=kind==="tema"?tipoBase(id):kind==="enfermeria"?"banquillo":kind;
     const nst=Math.max(1,Math.min(4,Math.floor((w-100)/105)));
-    out.push({id,kind,abrir,x,y,w,h,suelo:y+h-16,fy:y+h-16,tipo,fija:kind!=="tema",t:temaT||tit.split(" — ")[0],titulo:temaT||tit.split(" — ")[0],st:Array.from({length:nst},(_,i)=>Math.round(x+66+(w-132)*(i+.5)/nst))});
+    out.push({id,kind,abrir,x,y,w,h,suelo:y+h-16,fy:y+h-16,tipo,fija:kind!=="tema",t:temaT||tituloSala(tit),titulo:temaT||tituloSala(tit),st:Array.from({length:nst},(_,i)=>Math.round(x+66+(w-132)*(i+.5)/nst))});
   });
   const fs=[...new Set(out.map(s=>s.suelo))].sort((a,b)=>a-b); out.forEach(s=>{ s.r=fs.indexOf(s.suelo); });
   reparteTipos(out);
