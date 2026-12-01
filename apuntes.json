@@ -1,7 +1,7 @@
 {
  "notas": {},
  "recordatorios": [],
- "ver": 21,
+ "ver": 22,
  "ajustes": {
   "cumple": "",
   "aniversario": "",
@@ -32,7 +32,8 @@
    "No eres Geoffrey entonces, no¿?": 1796031209112,
    "Me recibes¿? Di hola": 1796031213524,
    "@Claude": 1796031222348,
-   "Use any API auth": 1796116365236
+   "Use any API auth": 1796116365236,
+   "SFEI-1377 · Eventos SF en calendario personal": 1796123226134
   },
   "quitados": {
    "Prueba para Geoffrey": {
