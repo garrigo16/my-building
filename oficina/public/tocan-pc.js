@@ -17,9 +17,9 @@ st.textContent=`
 #pc-tocan:focus-visible{outline:3px solid var(--ink,#111);outline-offset:3px}
 #pc-tocan .pc-n{display:grid;place-items:center;min-width:38px;height:38px;padding:0 7px;border-radius:99px;background:rgba(0,0,0,.18);font-size:18px;font-variant-numeric:tabular-nums}
 #pc-tocan[hidden]{display:none}
-/* v747: «Nuevo tema» discreto encima, como extra: letra pequeña, sin fondo, que no compita con el naranja */
-#pc-nuevo-tema{position:fixed;z-index:22;right:20px;bottom:20px;padding:2px 8px;border:0;border-radius:99px;background:color-mix(in srgb,var(--bg,#f6f1e7) 70%,transparent);
-  color:var(--ink,#333);opacity:.7;font:600 12px var(--fuente,system-ui);cursor:pointer;transition:right .25s ease,opacity .12s ease}
+/* v747: «Nuevo tema» discreto (v749: debajo del naranja), como extra: letra pequeña, sin fondo, que no compita con el naranja */
+#pc-nuevo-tema{position:fixed;z-index:22;right:20px;bottom:20px;padding:2px 8px;border:0;border-radius:99px;background:transparent;
+  color:var(--ink,#333);opacity:.8;font:600 12px var(--fuente,system-ui);cursor:pointer;transition:right .25s ease,opacity .12s ease}
 #pc-nuevo-tema:hover,#pc-nuevo-tema:focus-visible{opacity:1;text-decoration:underline}
 #pc-nuevo-tema[hidden]{display:none}
 @media (prefers-reduced-motion:reduce){ #pc-tocan,#pc-nuevo-tema{transition:none} }`;
@@ -33,8 +33,11 @@ nt.type="button"; nt.id="pc-nuevo-tema"; nt.hidden=true; nt.textContent="＋ Nue
 document.body.appendChild(nt);
 nt.addEventListener("click",()=>{ if(typeof window.abreKanban!=="function") return; window.abreKanban();
   const f=document.querySelector("#kgr .kg-nuevo"); if(f){ f.hidden=false; if(f.elements.titulo) f.elements.titulo.focus(); } });
-function pintaNuevo(der){ if(!enPC()){ if(!nt.hidden) nt.hidden=true; return; } nt.hidden=false;
-  if(nt.style.right!==der+"px") nt.style.right=der+"px"; const bot=b.hidden?20:20+b.offsetHeight+6; if(nt.style.bottom!==bot+"px") nt.style.bottom=bot+"px"; }
+// v749: «Nuevo tema» DEBAJO del botón naranja, con 10 px de aire, alineado a su derecha; el naranja se sube lo justo para dejarle sitio (nunca se solapan)
+function pintaNuevo(der){ if(!enPC()){ if(!nt.hidden) nt.hidden=true; if(b.style.bottom) b.style.bottom=""; return; } nt.hidden=false;
+  if(nt.style.right!==der+"px") nt.style.right=der+"px";
+  const nb=b.hidden?20:10, bb=nb+nt.offsetHeight+10;
+  if(nt.style.bottom!==nb+"px") nt.style.bottom=nb+"px"; if(!b.hidden&&b.style.bottom!==bb+"px") b.style.bottom=bb+"px"; }
 
 // lo que te toca ahora (como toca() de movil-vistas.js), con la regla del horario por si acaso
 function toca(){
@@ -47,7 +50,7 @@ const abiertoAhora=()=>document.body.classList.contains("abierto")&&typeof abier
 // el siguiente: detrás del abierto si es uno de ellos; si no, el primero
 function siguiente(){ const t=toca(); if(!t.length) return null; const i=t.findIndex(h=>h.ts===abiertoAhora()); return t[i<0?0:(i+1)%t.length]; }
 const derecha=()=>{ const p=document.getElementById("panel"); return document.body.classList.contains("abierto")&&p?p.offsetWidth+20:20; };
-function pinta(){ pintaB(); pintaNuevo(derecha()); }
+function pinta(){ pintaNuevo(derecha()); pintaB(); }
 function pintaB(){
   const n=enPC()?toca().length:0;
   if(!n){ if(!b.hidden) b.hidden=true; return; }

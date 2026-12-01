@@ -31,14 +31,15 @@ module.exports = async ({ prueba, igual }) => {
     const clic = async (x, y) => { for (const type of ["mouseMoved", "mousePressed", "mouseReleased"]) await manda("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 }, sesion()); await espera(250); };
     let pcAbierto = false;
     const pc = async () => { if (pcAbierto) return; modo = "dentro"; await abre(1400, 900, 1, false); await espera(800); pcAbierto = true; };
-    await prueba("v747: PC: «＋ Nuevo tema» encima de «3 te tocan», pequeño y sin fondo naranja", async () => {
+    await prueba("v747: PC: «＋ Nuevo tema» DEBAJO de «3 te tocan» sin tocarlo (v749), pequeño y sin fondo naranja", async () => {
       await pc();
       const m = await ev(MIRA); if (!m.ve) throw new Error("no sale «Nuevo tema» en la zona «Te tocan»");
       igual(/Nuevo tema/.test(m.txt), true, "texto «" + m.txt + "»");
       if (!m.rb) throw new Error("no sale el botón «N te tocan»");
       if (m.fs > 13) throw new Error("letra demasiado grande: " + m.fs + " px");
       if (!(m.h < m.hb * 0.6)) throw new Error(`no es discreto: ${m.h} px de alto frente a ${m.hb} del botón naranja`);
-      if (m.r[3] > m.rb[1] + .5) throw new Error("no está encima del botón «te tocan»: " + JSON.stringify([m.r, m.rb]));
+      if (m.r[1] < m.rb[3] + 8) throw new Error("v749: no está debajo del botón «te tocan» con ≥ 8 px de aire: " + JSON.stringify([m.r, m.rb]));
+      if (m.r[3] > m.vh) throw new Error("se sale por abajo de la ventana: " + JSON.stringify(m.r));
       if (Math.abs(m.r[2] - m.rb[2]) > 2) throw new Error("no está alineado a la derecha con el botón: " + JSON.stringify([m.r, m.rb]));
       const c = (m.bg.match(/[\d.]+/g) || []).map(Number); if (c.length >= 3 && (c.length < 4 || c[3] > .5) && c[0] > 150 && c[0] > c[1] + 40) throw new Error("compite con el botón: fondo naranja " + m.bg);
     });
