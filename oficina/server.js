@@ -792,6 +792,10 @@ const despertadaEn = (L, hilo, ia) => ia === "Claude" ? ((L.lanzHilo || {})[hilo
 const relanzadoEn = (L, clave) => (L.traspasos || []).filter((x) => x.clave === clave && x.tipo === "RELANZO").map((x) => x.t).pop() || 0;
 const claveJira = (tit) => (String(tit || "").match(/\b([A-Z][A-Z0-9]+-\d+)\b/) || [])[1] || "";
 const hhmm = (t) => new Date(t).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" });
+// v786: «HH:MM» de una marca en ms, en segundos o como texto numérico;
+// "" si no es una hora (sin marca, «comp:…», texto): quien la usa no la inventa
+const hhmmSi = (v) => { const s = String(v == null ? "" : v).trim(), n = typeof v === "number" ? v : (/^\d+(?:\.\d+)?$/.test(s) ? +s : NaN);
+  if (!(n > 0) || !isFinite(n)) return ""; const ms = n < 1e11 ? n * 1000 : n; return isNaN(new Date(ms).getTime()) ? "" : hhmm(ms); };
 // v642: { quien: "reunión de credenciales 15:00", t } → «Ya pasó «…»: <qué>» si esa reunión (o llamada, meet, daily, comité) acabó
 // hace rato (su hora + 1 h; el día de la espera, o el siguiente si la hora ya había pasado al esperar). A una persona, o sin hora: «».
 function reunionPasada(e, ahora = Date.now()) {
@@ -1454,8 +1458,11 @@ function revisionFuera(ahora) {
 const aHumano = (causa) => ({ tipo: "humano", etiqueta: "Te toca revisarlo", causa, texto: causa });
 const aOtro = (quien, etiqueta) => ({ tipo: "otro", quien, ...(etiqueta ? { etiqueta } : {}) });
 // v774: el estado real de un tema que no es de Humano, dicho como lo diría él (para el rótulo de la sala)
-function estadoClaro(h) {
-  const tr = [...new Set([...(h.trabajan || []).filter((x) => !(x && x.soloLuz)).map((x) => x && x.ia), ...(h.enMarcha || []).map((x) => x && (x.quien || x))].filter((x) => typeof x === "string" && x))];
+// v786 («No te toca: b) encargo abierto a Claude» y el chip
+// «Nada que hacer»): «causa» es la del auditor; si sacó el tema por un encargo abierto a una IA (b), con un encargo vivo nunca «Nada que
+// hacer»: «En marcha: IA» con latido (arriba) y si no «Esperando a IA»
+function estadoClaro(h, causa) {
+  const tr =[...new Set([...(h.trabajan || []).filter((x) => !(x && x.soloLuz)).map((x) => x && x.ia), ...(h.enMarcha || []).map((x) => x && (x.quien || x))].filter((x) => typeof x === "string" && x))];
   if (tr.length) return `En marcha: ${tr.join(" y ")}`;
   if (h.latido && h.latido.quien) return `En marcha: ${h.latido.quien}`;
   if (h.escalado && h.escalado.ia) return `Esperando a ${h.escalado.ia} (escalado)`;
@@ -1466,6 +1473,8 @@ function estadoClaro(h) {
   if (bl && bl.ia) return `Esperando a ${bl.ia}`;
   const es = (h.espera || []).filter((x) => typeof x === "string" && x);
   if (es.length) return `Esperando a ${es.join(" y ")}`;
+  const cb = String(causa || "").match(/(?:^|;\s*)b\) encargo abierto a ([^;]+?)\s*(?:;|$)/);
+  if (cb) return `Esperando a ${cb[1]}`;
   return "Nada que hacer";
 }
 
@@ -1497,7 +1506,7 @@ function duenoBase(h, { ahora, guardianActivo = false, despertados = {}, humanoA
   // v661 (auditor de «Te toca»): lo que el auditor sacó de «Te toca» no vuelve hasta que el hilo se mueva
   // v774: el rótulo dice el estado real, como lo
   // diría él («En marcha: Claude», «Esperando a Claude», «Nada que hacer»), no la jerga del auditor; «fuera» marca que no es suyo
-  const fu = fuera[h.ts]; if (fu && ((h.ult && h.ult.t) || 0) <= (+fu.ultT || 0)) return { ...aOtro("el auditor de «Te toca»", estadoClaro(h)), fuera: true, texto: `No te toca: ${fu.causa}` };
+  const fu = fuera[h.ts]; if (fu && ((h.ult && h.ult.t) || 0) <= (+fu.ultT || 0)) return { ...aOtro("el auditor de «Te toca»", estadoClaro(h, fu.causa)), fuera: true, texto: `No te toca: ${fu.causa}` };
   if (h.estado === "humano") return { tipo: "humano" };
   // v618 (punto 4): retenido por una IA o por el jefe (sin decir que es tuyo): lo tiene la retención, ni Humano ni el guardián
   if (h.retenido && !h.retenido.tuyo) return { ...aOtro("la retención", "Retenido"), texto: String(h.motivo || "retenido") };
@@ -2974,7 +2983,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       const kE = `${h.ts}:${atascado.desde || 0}`; if (!escaladosT.has(kE)) escaladosT.set(kE, ahora);
       atascado.escalado = escaladosT.get(kE); atascado.tema = tt;
       estado = "pausa"; espera = [];
-      motivo = `⏫ ${atascado.ia} ${atascado.parado ? "parado" : "atascado"} en «${tt}»: ${atascado.parado ? "relanzado por la oficina" : `despertado${atascado.n > 1 ? ` ${atascado.n} veces; la última,` : ""}`} a las ${hhmm(atascado.desde)} y sigue sin bloque ni latido · escalado al coordinador ${hhmm(atascado.escalado)}`;
+      motivo = `⏫ ${atascado.ia} ${atascado.parado ? "parado" : "atascado"} en «${tt}»: ${atascado.parado ? "relanzado por la oficina" : `despertado${atascado.n > 1 ? ` ${atascado.n} veces${hhmmSi(atascado.desde) ? "; la última," : ""}` : ""}`}${hhmmSi(atascado.desde) ? ` a las ${hhmmSi(atascado.desde)}` : ""} y sigue sin bloque ni latido · escalado al coordinador ${hhmm(atascado.escalado)}`;
       ultTexto = motivo; ultQuien = "la oficina"; ultT = atascado.desde || ahora;
     }
     if (esperaA && !esperaA.proceso && estado === "espera_otro" && !enMarcha.length) {
@@ -4564,7 +4573,12 @@ function anotaEscalado(h) {
   const LE = logEscalados(); if (!LE) return;
   // v783: una alarma con su propio texto (la de confusión: «!! confusión HH:MM <persona> en «tema»: …») va tal cual
   if (e.texto) { try { fs.mkdirSync(require("path").dirname(LE), { recursive: true }); fs.appendFileSync(LE, `${new Date(e.t).toLocaleString("sv-SE", { timeZone: "Europe/Madrid" })} | ${e.tipo || "escalado"} | ${h.ts} | ${e.a} | ${e.texto}\n`); } catch (x) {} return; }
-  const linea = `${new Date(e.t).toLocaleString("sv-SE", { timeZone: "Europe/Madrid" })} | escalado | ${h.ts} | ${e.a} | ${e.ia} parado en «${e.tema || h.titulo || ""}»: relanzado por la oficina a las ${hhmm(e.desde)} y sigue sin bloque ni latido (${e.n || 1} despertar${(e.n || 1) > 1 ? "es" : ""})\n`;
+  // v786: la comprobación vencida de v774 trae desde = «comp:<hora>» (no la relanzó nadie): dice qué falta y para cuándo era; la hora del
+  // relanzamiento, con hhmmSi (ms o segundos) y, si no se sabe, sin «a las …» (antes, «a las Invalid Date»)
+  const comp = String(e.desde || "").match(/^comp:(.*)$/), hr = hhmmSi(comp ? comp[1] : e.desde), tema = e.tema || h.titulo || "";
+  const que = comp ? `La comprobación de ${e.ia} en «${tema}» no ha llegado${hr ? ` (era para las ${hr})` : ""}`
+    : `${e.ia} parado en «${tema}»: relanzado por la oficina${hr ? ` a las ${hr}` : ""} y sigue sin bloque ni latido (${e.n || 1} despertar${(e.n || 1) > 1 ? "es" : ""})`;
+  const linea = `${new Date(e.t).toLocaleString("sv-SE", { timeZone: "Europe/Madrid" })} | escalado | ${h.ts} | ${e.a} | ${que}\n`;
   try { fs.mkdirSync(require("path").dirname(LE), { recursive: true }); fs.appendFileSync(LE, linea); } catch (x) {}
 }
 // v783: un humano (Humano o un compañero; nunca una IA ni un bot) que responde en un hilo con señales de confusión o de
@@ -5673,6 +5687,7 @@ if (PRUEBAS) module.exports = { auditaToca, temaDeIA, quienDe: (m) => quien(m), 
 
 module.exports.quienTrabaja = quienTrabaja;   // v723
 if (PRUEBAS) module.exports.tituloHilo = tituloHilo;   // v734
+if (PRUEBAS) Object.assign(module.exports, { anotaEscalado, hhmmSi });   // v786
 if (PRUEBAS) module.exports.versionAppPc = versionAppPc;   // v743
 if (PRUEBAS) Object.assign(module.exports, { traerYa, traerYaRuta, traerYaHilo, TEXTO_TRAER_YA });   // v755
 if (PRUEBAS) Object.assign(module.exports, { cursorTeamAgotada, cursorPersonalAgotada });   // v768

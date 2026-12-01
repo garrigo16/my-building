@@ -25,6 +25,26 @@ module.exports = async ({ prueba, igual }) => {
     igual([d.etiqueta, d.fuera], ["Esperando a Claude", true], "etiqueta");
     igual(a.deTi.length, 0, "no cuenta en «te esperan»");
   });
+  // v786: /api/estado decía «No te toca: b) encargo
+  // abierto a Claude» y el chip «Nada que hacer». El auditor lo sacó cuando el encargo estaba abierto; luego Claude contestó y la regla de
+  // ahora ya no ve el encargo, pero la causa sigue: con un encargo vivo la sala no dice «Nada que hacer»
+  await prueba("v786: causa b) del auditor (encargo abierto a Claude) sin otra señal: «Esperando a Claude», con latido «En marcha: Claude»", () => {
+    const TS2 = "1700000000.000071", TIT2 = "Persona1 · BDXN-417 puede pisar su fix de la PR #4321";
+    const ms = [m("16:30", "Claude", "La #4321 ya está en QA. ¿OK a Claude para seguir?"),
+      m("17:14", "Humano", "@Claude sigue con este tema: te habías quedado parado.", { ofi: true }),
+      m("17:15", "Claude", "¿Doy el OK a rebasar BDXN-417 sobre QA y abrir su PR a QA con la exención de Tienda?"),
+      m("17:20", "Cursor", "Cursor (vía API): Tienda Sur es 1700 (OL); con eso ya se puede adaptar BDXN-417."),
+      m("17:40", "Claude", "BDXN-417 alineada con el fix de Persona1 (#4321). PR a QA actualizada, sin aprobar.")];
+    const fu = { fuera: { [TS2]: { ultT: at("23:00"), causa: "b) encargo abierto a Claude" } } };
+    const uno = (o = {}) => { const a = { hilos: [hilo(ms, { ts: TS2, titulo: TIT2, ult: { quien: "Claude", t: at("16:30"), texto: ms[0].texto }, ...o })], deTi: [] }; D.fijaDuenos(a, ctx("18:10", fu)); return a.hilos[0].dueno || {}; };
+    const d = uno();
+    igual([d.fuera, d.texto], [true, "No te toca: b) encargo abierto a Claude"], "lo sacó el auditor por la causa b)");
+    igual(d.etiqueta, "Esperando a Claude", "sin latido: " + JSON.stringify(d));
+    igual(uno({ latido: { quien: "Claude", que: "rebase de BDXN-417", t: at("18:00") } }).etiqueta, "En marcha: Claude", "con latido");
+    const a3 = { hilos: [hilo(ms, { ts: TS2, titulo: TIT2, ult: { quien: "Claude", t: at("16:30"), texto: "x" } })], deTi: [] };
+    D.fijaDuenos(a3, ctx("18:10", { fuera: { [TS2]: { ultT: at("23:00"), causa: "b) encargo abierto a Cursor; c) la última pregunta de Humano no tiene respuesta" } } }));
+    igual(a3.hilos[0].dueno.etiqueta, "Esperando a Cursor", "varias causas");
+  });
   await prueba("una comprobación de las IAs que no llega NO cuenta en «🙋 te esperan»: se escala al coordinador", () => {
     const ms = [m("16:30", "Humano", "@Coo @Claude @Cursor ¿revocamos los tokens de DocGen en PRODOCA?", { ofi: true }),
       m("16:36", "Humano", "🤖 Oficina: Claude y Cursor están en ello, respuesta conjunta hacia las 16:56 [lo hace: Coo — juntar la respuesta]", { ofi: true }),
