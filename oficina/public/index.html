@@ -2432,7 +2432,7 @@ function abrirBase(ts){
   const ops=[...(h.opciones||[])].filter(o=>!segProd(h.ult&&h.ult.texto)||/^no\b/i.test(o));   // v618: con seguridad en PROD, solo «No»
   if(h.estado==="humano"&&h.cruzado.length<2&&!h.grokCaducada&&!segProd(h.ult&&h.ult.texto)) ops.push("Cruzadlo antes entre los tres y traedme solo la decisión.");
   document.getElementById("p-bots").innerHTML=h.ahora&&h.estado==="humano"?botonesDecision(h.ahora):h.pideOk&&h.estado==="humano"?botonesOK(h.pideOk)
-    :h.estado==="humano"&&riesgoDe(h)==="grok"?botonesGrok(h):ops.map(o=>`<button class="btn" data-o="${esc(o)}">${esc(o.length>30?o.slice(0,29)+"…":o)}</button>`).join("");
+    :h.estado==="humano"&&riesgoDe(h)==="grok"?botonesGrok(h):h.botones&&h.estado==="humano"?pintaBotones(h,"o"):ops.map(o=>`<button class="btn" data-o="${esc(o)}">${esc(o.length>30?o.slice(0,29)+"…":o)}</button>`).join("");
   if(h.grokCaducada&&h.estado==="humano") document.getElementById("p-bots").insertAdjacentHTML("afterbegin",`<div class="dec-j"><div class="dec-t">${TXT_CADUCADA}</div></div>`);   // v586
   document.getElementById("p-bots").insertAdjacentHTML("beforeend",botonEEE(h)+bloqueJuntar(h)+enlacesJuntados(h));   // v453, v454
   const ta=document.getElementById("p-txt");
@@ -6081,6 +6081,35 @@ function riesgoDe(h){
   if(q==="Claude"&&/\bok\b/i.test(t)&&/(deploy|despleg|escrit|\bDML\b|apex|asignar|permis|\borg\b|\bQA\b|\bUAT\b|\bPROD|producci)/i.test(t)) return "escritura";
   return "decision";
 }
+// v716: UNA función para los botones de un chat que te pregunta (panel attr "o", tarjeta «Te toca» attr "okb"): h.botones de
+// botones.js (servidor), el principal primero y relleno, los demás discretos; debajo, siempre, «Contestar con mis palabras…» que
+// envía por /api/enviar (contestaDesdeBandeja). Tipo «dato»: solo el campo, con la pregunta en el placeholder.
+function pintaBotones(h,attr){
+  const B=h&&h.botones; if(!B) return "";
+  const panel=attr==="o", L=B.libre||{etiqueta:"Contestar con mis palabras",texto:""};
+  const bots=(B.botones||[]).map(b=>`<button type="button" class="btn pb-b ${b.primario?(panel?"pri pb-pri":"pri-op pb-pri"):"pb-sec"}" data-${b.campo?"pb-campo":attr}="${esc(b.texto)}"${b.escritura?' data-esc="1"':""}>${esc(b.etiqueta)}</button>`).join("");
+  const q=(h.pideOk&&h.pideOk.pregunta)||(h.ult&&h.ult.texto)||"", ps=String(q).match(/¿[^?¿]*\?/g);
+  const ph=B.tipo==="dato"?`Escribe el dato: ${ps?ps[ps.length-1]:"lo que te pide"}`:"Contestar con mis palabras…";
+  return `<div class="pb pb-${esc(B.tipo||"")}" data-pb-tipo="${esc(B.tipo||"")}">${bots?`<div class="pb-fila">${bots}</div>`:""}`
+    +`<div class="pb-libre"><input type="text" class="pb-in" data-pb-hilo="${esc(h.ts)}" data-pb-pre="${esc(L.texto||"")}" placeholder="${esc(ph)}" aria-label="${esc(L.etiqueta||"Contestar con mis palabras")}">`
+    +`<button type="button" class="btn${B.tipo==="dato"?(panel?" pri":" pri-op"):""}" data-pb-enviar="${esc(h.ts)}">Enviar</button></div></div>`;
+}
+function enviaLibre(inp,b){ const h=J&&(J.hilos||[]).find(x=>x.ts===inp.dataset.pbHilo); const v=inp.value.trim(); if(!h||!v) return;
+  const pre=inp.dataset.pbPre||""; contestaDesdeBandeja(h,/^@/.test(v)?v:pre+v,b||inp); inp.value=""; }
+document.addEventListener("click",e=>{ const t=e.target.closest&&e.target.closest("[data-pb-enviar],[data-pb-campo]"); if(!t) return; e.stopPropagation(); e.preventDefault();
+  const inp=t.closest(".pb")&&t.closest(".pb").querySelector(".pb-in"); if(!inp) return;
+  if(t.dataset.pbCampo!==undefined){ inp.value=""; inp.dataset.pbPre=t.dataset.pbCampo; inp.placeholder=t.textContent; inp.focus(); return; }
+  enviaLibre(inp,t); },true);
+document.addEventListener("keydown",e=>{ const i=e.target; if(e.key!=="Enter"||!i||!i.classList||!i.classList.contains("pb-in")) return; e.preventDefault(); e.stopPropagation(); enviaLibre(i); },true);
+{ const st=document.createElement("style"); st.textContent=`
+  .pb{display:flex;flex-direction:column;gap:8px;width:100%;margin-top:6px}
+  .pb .pb-fila{display:flex;flex-wrap:wrap;gap:8px}
+  .pb .pb-b{font-size:15px;min-height:44px;padding:8px 16px;cursor:pointer}
+  .pb .pb-sec{background:transparent;box-shadow:none;font-weight:600}
+  .pb .pb-libre{display:flex;gap:6px;width:100%}
+  .pb .pb-in{flex:1 1 auto;min-width:0;min-height:44px;font-size:15px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card,#fff);color:inherit}
+  @media (max-width:640px){.pb .pb-b{flex:1 1 100%}.pb .pb-in{font-size:16px}}
+  body.solo-lectura .pb .pb-in,body.solo-lectura .pb [data-pb-enviar]{opacity:.45;pointer-events:none}`; document.head.appendChild(st); }
 async function contestaDesdeBandeja(h,texto,b,okEscritura){
   if(!J||!J.envio||!J.envio.directo){ toast("⚠️ No puedo enviar desde aquí: falta el token de la oficina"); return; }
   b.disabled=true;
@@ -6125,8 +6154,12 @@ function decoraBandeja(j){
     const ciegas=!PO&&h.pideOk?(esDeElegir(h.pideOk.pregunta)?"elegir"
       :pideDato(h.pideOk.pregunta)?"dato"
       :(!h.pideOk.borrador&&/\b(el (correo|mensaje|texto|borrador)( de abajo| siguiente)?|este (texto|correo|mensaje)|lo de (abajo|arriba)|esto|eso|ese (texto|correo|mensaje|borrador))\b/i.test(h.pideOk.pregunta||""))?"texto":""):"";
+    // v716: los botones del servidor (botones.js) cubren elegir / dato / sí-no / tarea; quedan aparte manual, opciones del OK,
+    // caducada, grok, externo, escritura, decisión del canal git y el OK con borrador (se lee en el panel)
+    const PB=h.botones&&!M&&!PO&&!h.ahora&&!/^(caducada|grok|externo|escritura)$/.test(r)&&!(h.pideOk&&h.pideOk.borrador)?pintaBotones(h,"okb"):"";
     if(M) bot=botonesManual(h,"okb");
     else if(PO) bot=opcionesOk(PO,"okb");
+    else if(PB) bot=PB;
     else if(ciegas) bot=`<span class="ok-nota">${ciegas==="elegir"?"Es de elegir: ábrelo y contesta cuál (un «OK» no lo diría).":ciegas==="dato"?"Te pide un dato: ábrelo y escríbelo (un «OK» no lo diría).":"Habla de un texto que no ha llegado aquí: ábrelo y léelo antes de dar el OK."}</span>`;
     else if(r==="caducada") bot=`<span class="ok-nota">${TXT_CADUCADA}</span>`;
     else if(r==="grok") bot=`<button type="button" class="btn pri-op" data-okb="${esc((ia?"@"+ia+" ":"")+"✔ Aprobado en Grok")}">Ya lo aprobé en Grok</button><button type="button" class="btn" data-okb="${esc((ia?"@"+ia+" ":"")+"✖ Lo he denegado en Grok")}">Lo denegué</button>`

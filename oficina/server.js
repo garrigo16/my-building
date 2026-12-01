@@ -1238,6 +1238,7 @@ function apuntaDelegado(quien, hilo, nota, si, dir = DELEGADOS) {
 const COORD = require("./coordinadores.js");
 if (!PRUEBAS) COORD.configura(CONF.coordinadores, CONF.edificio.proyectoClaude);
 // v585: justo antes de publicar el estado, TODO tema queda en
+const BOTONES = require("./botones.js");   // v716
 // uno de estos h.dueno.tipo: "humano" | "cerrado" | "otro" (persona o proceso con nombre) | "ia" (con señal, o de paso y con plazo).
 // Añade el campo y, si hace falta, la caja y «Te toca»; NO reescribe h.estado ni h.motivo. No lanza nada: lo que nadie lleva se apunta en
 // ~/.canal-logs/temas-sin-dueno.json y lo recoge el guardián (Claude restringido, una vez por respuesta). Sin guardián activo, a Humano.
@@ -2877,6 +2878,10 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
         : pideOkFuera && pideOkFuera.manual && /^(seguridad|entregar)$/.test(pideOkFuera.manual.tipo) ? []   // v618: sin botones que respondan solos
         : pideOkFuera && pideOkFuera.opciones.length ? pideOkFuera.opciones.map((o) => `(${o.l}) ${o.t.split(/\s+/).slice(0, 5).join(" ")}`)
         : estado === "humano" && !permisoGrok && !grokCaducada && !pendExterno && !/te contestó por privado/.test(motivo) ? (seguridadProd(ultTexto) ? [] : opciones((pideOkFuera && pideOkFuera.pregunta) || ultTexto)) : [], permisoGrok, ...(grokCaducada ? { grokCaducada } : {}), ...(avisoGrok ? { avisoGrok } : {}), pendExterno, correoGrok,   // v487 (Diseño, tanda 7): con pregunta, sus botones salen de la pregunta
+      // v716: los botones de la pregunta, de un solo sitio (botones.js), con un campo libre siempre
+      botones: estado === "humano" && !permisoGrok && !pendExterno && !(pideOkFuera && pideOkFuera.manual && pideOkFuera.manual.tipo !== "seguridad")
+        ? BOTONES.botonesPara({ pregunta: (pideOkFuera && pideOkFuera.pregunta) || ultTexto, ops: tuyo ? tuyo.ops.filter((o) => !o.seguridad) : pideOkFuera ? pideOkFuera.opciones : [],
+          de: (pideOkFuera && pideOkFuera.de) || (IAS.includes(ultQuien) ? ultQuien : "Coo"), seguridad: !!(pideOkFuera && pideOkFuera.seguridad) || seguridadProd(ultTexto) }) : null,
       ahora: estado === "humano" ? tuyo : null,
       ...(porEntregar ? { porEntregar } : {}),   // v618
       pideOk: pideOkFuera,
