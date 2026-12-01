@@ -1,5 +1,6 @@
 // OficinaVentana.cs - v721: ventana propia de la oficina, sin nada del navegador. WebView2 sin marco (FormBorderStyle.None) con
-// una barra de título nativa (WinForms) con los colores del edificio: arrastrable, doble clic maximiza, botones minimizar/maximizar/
+// v742: sin franja nativa: la barra (título y botones) va dentro de la página, escondida hasta llevar el ratón arriba; arrastrable,
+// doble clic maximiza, botones minimizar/maximizar/
 // cerrar, bordes para redimensionar y tamaño/posición en %APPDATA%\Oficina\ventana.txt. Las DLL de WebView2 para .NET no vienen con
 // Windows: se cargan por reflexión desde app-pc\webview2\ (Microsoft.Web.WebView2.Core.dll, .WinForms.dll y WebView2Loader.dll x64).
 // Si faltan, si no hay WebView2 Runtime o si no arranca, Abrir() devuelve false y OficinaApp sigue como antes (Edge --app).
@@ -49,6 +50,9 @@ static class OficinaVentana
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool SetDllDirectory(string d);
     [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SetCurrentProcessExplicitAppUserModelID(string id);
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
+    [DllImport("shcore.dll")] static extern int SetProcessDpiAwareness(int v);
+    [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
 
     public static bool Abrir(string url, string perfil, string aumid, Action alMostrar, Action<IntPtr> marcar)
     {
@@ -65,6 +69,10 @@ static class OficinaVentana
             Assembly.LoadFrom(Path.Combine(dir, "Microsoft.Web.WebView2.Core.dll"));
             var w = Assembly.LoadFrom(Path.Combine(dir, "Microsoft.Web.WebView2.WinForms.dll"));
             SetCurrentProcessExplicitAppUserModelID(aumid);
+            // v742: sin declarar DPI, Windows estira la ventana entera como una imagen (borroso con escala
+            // >100 %). Per-monitor v2 (Windows 10 1703+); si no está, per-monitor (8.1) y si no, el de sistema (Vista).
+            try { if (!SetProcessDpiAwarenessContext((IntPtr)(-4))) SetProcessDpiAwareness(2); }
+            catch { try { SetProcessDpiAwareness(2); } catch { try { SetProcessDPIAware(); } catch { } } }
             Application.EnableVisualStyles();
             var v = new VentanaOficina(w, url, perfil, alMostrar, marcar);
             Application.Run(v);
@@ -87,7 +95,6 @@ class VentanaOficina : Form
     readonly string url, sitio;
     readonly Action alMostrar;
     readonly Action<IntPtr> marcar;
-    readonly Label max;
     readonly Timer reloj = new Timer();
 
     public VentanaOficina(Assembly w, string url, string perfil, Action alMostrar, Action<IntPtr> marcar)
@@ -108,28 +115,9 @@ class VentanaOficina : Form
         ev.AddEventHandler(wv, Delegate.CreateDelegate(ev.EventHandlerType, this, GetType().GetMethod("AlIniciar")));
         wv.Dock = DockStyle.Fill;
 
-        var barra = new Panel { Dock = DockStyle.Top, Height = ALTO, BackColor = BARRA };
-        var titulo = new Label { Text = "  " + TITULO, Dock = DockStyle.Fill, ForeColor = TEXTO, TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI Semibold", 10f) };
-        var cerrar = Boton("", ROJO, delegate { Close(); });
-        max = Boton("", SOBRE, delegate { Alternar(); });
-        var min = Boton("", SOBRE, delegate { WindowState = FormWindowState.Minimized; });
-        barra.Controls.Add(titulo); barra.Controls.Add(min); barra.Controls.Add(max); barra.Controls.Add(cerrar);
-        foreach (Control c in new Control[] { barra, titulo })
-        {
-            c.MouseDown += delegate (object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left && e.Clicks == 1) { ReleaseCapture(); SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero); } };
-            c.DoubleClick += delegate { Alternar(); };
-        }
-        Controls.Add(wv); Controls.Add(barra);   // primero el relleno, luego la barra (se acopla arriba)
+        Controls.Add(wv);   // v742: la página ocupa toda la ventana (sin franja arriba); la barra va dentro de la página (BARRA_JS)
         Colocar();
         reloj.Interval = 30000; reloj.Tick += delegate { reloj.Stop(); if (!iniciada) { Fallo = true; Close(); } };
-    }
-
-    Label Boton(string glifo, Color sobre, Action accion)
-    {
-        var b = new Label { Text = glifo, Dock = DockStyle.Right, Width = 46, ForeColor = TEXTO, BackColor = BARRA, TextAlign = ContentAlignment.MiddleCenter, Font = new Font("Segoe MDL2 Assets", 9f) };
-        b.MouseEnter += delegate { b.BackColor = sobre; }; b.MouseLeave += delegate { b.BackColor = BARRA; };
-        b.Click += delegate { accion(); };
-        return b;
     }
 
     void Alternar() { WindowState = WindowState == FormWindowState.Maximized ? FormWindowState.Normal : FormWindowState.Maximized; }
@@ -145,14 +133,81 @@ class VentanaOficina : Form
         try { if (marcar != null) marcar(Handle); } catch { }
         if (alMostrar != null) alMostrar();
         reloj.Start();
+        // v742: primero se prepara WebView2 (arrastre por la página y la barra inyectada) y luego se navega (AlIniciar)
+        try
+        {
+            MethodInfo asegura = null;
+            foreach (var mi in tipo.GetMethods()) if (mi.Name == "EnsureCoreWebView2Async" && mi.GetParameters().Length == 1) asegura = mi;
+            if (asegura != null) asegura.Invoke(wv, new object[] { null }); else Navegar();
+        }
+        catch { Fallo = true; Close(); }
+    }
+
+    void Navegar()
+    {
         try { tipo.GetProperty("Source").SetValue(wv, new Uri(url), null); } catch { Fallo = true; Close(); }
     }
+
+    // v742: la barra de la ventana, DENTRO de la página y solo en la app (chrome.webview): escondida arriba, sale al acercar el ratón
+    // al borde de arriba; se arrastra por ella (app-region: drag) y doble clic maximiza; los botones mandan min/max/cerrar.
+    const string BARRA_JS = @"(function(){
+if(!(window.chrome&&chrome.webview)||window.__ovBarra)return;window.__ovBarra=1;
+var CSS='#ov-zona{position:fixed;left:0;right:0;top:0;height:4px;z-index:2147483646}'
++'#ov-barra{position:fixed;left:0;right:0;top:0;height:34px;z-index:2147483647;display:flex;align-items:center;gap:2px;padding:0 6px;'
++'background:rgba(20,22,26,.82);backdrop-filter:blur(8px);color:#eee;font:600 12px Segoe UI,sans-serif;transform:translateY(-100%);'
++'transition:transform .15s ease;app-region: drag;-webkit-app-region:drag}'
++'#ov-barra.ver{transform:none}#ov-barra span{margin-right:auto;padding-left:8px;opacity:.85}'
++'#ov-barra button{app-region: no-drag;-webkit-app-region:no-drag;width:42px;height:28px;border:0;border-radius:6px;background:transparent;'
++'color:#eee;font:13px Segoe MDL2 Assets,Segoe Fluent Icons;cursor:default}'
++'#ov-barra button:hover{background:rgba(255,255,255,.16)}#ov-barra button.x:hover{background:#c42b1c}';
+function pon(){
+ if(!document.documentElement||document.getElementById('ov-barra'))return;
+ var st=document.createElement('style');st.textContent=CSS;document.documentElement.appendChild(st);
+ var z=document.createElement('div');z.id='ov-zona';
+ var b=document.createElement('div');b.id='ov-barra';
+ b.innerHTML='<span>Oficina</span><button data-a=min title=Minimizar>&#xE921;</button><button data-a=max title=Maximizar>&#xE922;</button><button data-a=cerrar class=x title=Cerrar>&#xE8BB;</button>';
+ document.documentElement.appendChild(z);document.documentElement.appendChild(b);
+ var m=function(a){chrome.webview.postMessage(a);};
+ b.addEventListener('click',function(e){var x=e.target.closest('button');if(x)m(x.getAttribute('data-a'));});
+ b.addEventListener('mousedown',function(e){if(e.button===0&&!e.target.closest('button'))m(e.detail>1?'max':'arrastra');});
+ z.addEventListener('mouseenter',function(){b.classList.add('ver');});
+ document.addEventListener('mousemove',function(e){if(e.clientY<=4)b.classList.add('ver');else if(e.clientY>48)b.classList.remove('ver');});
+ document.addEventListener('mouseleave',function(){b.classList.remove('ver');});
+}
+pon();document.addEventListener('DOMContentLoaded',pon);
+})();";
 
     public void AlIniciar(object s, EventArgs e)
     {
         iniciada = true;
         var ok = e.GetType().GetProperty("IsSuccess");
-        if (ok != null && !(bool)ok.GetValue(e, null)) { Fallo = true; Close(); }
+        if (ok != null && !(bool)ok.GetValue(e, null)) { Fallo = true; Close(); return; }
+        // v742: arrastrar por la página (app-region), la barra inyectada y sus botones (WebMessageReceived), y luego navegar
+        System.Threading.Tasks.Task listo = null;
+        try
+        {
+            object core = tipo.GetProperty("CoreWebView2").GetValue(wv, null);
+            Type ct = core.GetType();
+            object ajustes = ct.GetProperty("Settings").GetValue(core, null);
+            var nc = ajustes.GetType().GetProperty("IsNonClientRegionSupportEnabled"); if (nc != null) nc.SetValue(ajustes, true, null);
+            var em = ct.GetEvent("WebMessageReceived");
+            em.AddEventHandler(core, Delegate.CreateDelegate(em.EventHandlerType, this, GetType().GetMethod("AlMensaje")));
+            listo = ct.GetMethod("AddScriptToExecuteOnDocumentCreatedAsync").Invoke(core, new object[] { BARRA_JS }) as System.Threading.Tasks.Task;
+        }
+        catch { }
+        if (listo == null) Navegar();
+        else listo.ContinueWith(delegate { try { BeginInvoke((Action)Navegar); } catch { } });
+    }
+
+    // los botones de la barra de la página: "min", "max", "cerrar"; "arrastra" solo si no hay app-region (WebView2 viejo)
+    public void AlMensaje(object s, EventArgs e)
+    {
+        string a = null;
+        try { a = (string)e.GetType().GetMethod("TryGetWebMessageAsString").Invoke(e, null); } catch { }
+        if (a == "min") WindowState = FormWindowState.Minimized;
+        else if (a == "max") Alternar();
+        else if (a == "cerrar") Close();
+        else if (a == "arrastra") { ReleaseCapture(); SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero); }
     }
 
     protected override void OnResize(EventArgs e)
@@ -160,7 +215,6 @@ class VentanaOficina : Form
         base.OnResize(e);
         bool m = WindowState == FormWindowState.Maximized;
         Padding = new Padding(m ? 0 : BORDE);
-        if (max != null) max.Text = m ? "" : "";
     }
 
     // ---- tamaño y posición: %APPDATA%\Oficina\ventana.txt «L T R B normal|max»; 1280x900 centrada la 1ª vez ----

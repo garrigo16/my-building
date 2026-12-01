@@ -49,4 +49,24 @@ module.exports = async ({ prueba, igual, casa }) => {
       igual(fs.readFileSync(exe).includes(Buffer.from("VentanaOficina")), true, "lleva la ventana propia");
     } finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {} }
   });
+
+  // v742: la franja oscura de 34 px con
+  // «Oficina» y los botones era un panel WinForms acoplado arriba. Fuera: la página ocupa toda la ventana y la barra (título, minimizar,
+  // maximizar, cerrar) va DENTRO de la página, escondida; sale al llevar el ratón al borde de arriba y se arrastra por ella (app-region).
+  await prueba("v742: app-ventana: sin franja arriba: ningún panel acoplado arriba; la barra va dentro de la página y sale solo al borde", async () => {
+    const t = lee("OficinaVentana.cs");
+    igual(/DockStyle\.Top/.test(t), false, "ningún control acoplado arriba (la franja de 34 px)");
+    casa(t, /IsNonClientRegionSupportEnabled/, "WebView2 deja arrastrar por la página (app-region)");
+    casa(t, /AddScriptToExecuteOnDocumentCreatedAsync/, "la barra se inyecta en la página desde el exe (la web no cambia)");
+    casa(t, /app-region:\s*drag/, "la barra arrastra la ventana"); casa(t, /app-region:\s*no-drag/, "los botones no");
+    casa(t, /translateY\(-100%\)/, "escondida hasta llevar el ratón arriba");
+    casa(t, /WebMessageReceived[\s\S]*"min"[\s\S]*"max"[\s\S]*"cerrar"/, "los botones de la página mandan min/max/cerrar a la ventana");
+    casa(t, /chrome\.webview/, "solo dentro de la app (en el navegador no sale nada)");
+  });
+  // v742: sin declarar DPI, Windows estira la ventana como una imagen con escala >100 %
+  await prueba("v742: app-ventana: nítida con escala de Windows: declara DPI por monitor antes de crear la ventana", async () => {
+    const t = lee("OficinaVentana.cs");
+    casa(t, /SetProcessDpiAwarenessContext\(\(IntPtr\)\(-4\)\)[\s\S]*Application\.EnableVisualStyles\(\)[\s\S]*new VentanaOficina/, "per-monitor v2 antes de la ventana");
+    casa(t, /SetProcessDpiAwareness\(2\)/, "per-monitor en Windows 8.1"); casa(t, /SetProcessDPIAware\(\)/, "y el de sistema como último recurso");
+  });
 };
