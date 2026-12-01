@@ -228,6 +228,8 @@ fi
 # v491: en la mirada no se trabaja ni se publica (la regla de arriba es para la segunda fase, si la hay)
 REGLA_IA_SIGUE=$REGLA_IA; [ "$MIRADA" = 1 ] && REGLA_IA=""
 FORMATO_J=$(tr -d '\r' < "$AQUI/formato-para-humano.txt" 2>/dev/null)
+NORMAS_C=$(node "$AQUI/normas-comunes.js" Claude 2>/dev/null) || NORMAS_C=""   # v788: normas comunes (capa EMPRESA de normas-comunes.js), las mismas para todas las IAs; vacías: no añade nada
+[ -n "$NORMAS_C" ] && FORMATO_J=$(printf '%s\n%s' "$NORMAS_C" "$FORMATO_J")
 REGLA_OK="OK DE HUMANO (manda sobre todo lo anterior): para pedirle un OK pregunta solo «¿Doy el OK a X?»; si X toca un org, nombra en esa pregunta exactamente UN entorno (QA o UAT; PROD lo tiene que escribir él), o su ok no abrirá escritura. Cualquier «ok / vale / adelante / dale / sí» suyo vale: NUNCA le pidas una frase concreta («contesta “ok perfil”»). Cuando un mensaje suyo es su OK, haz YA todo lo que propusiste (escribir en el org, abrir la PR, contestar por privado…) y contesta con el resultado; no vuelvas a preguntar lo mismo. Si aun así te falta un permiso, dilo en una línea, sin repetir la propuesta."
 REGLA_UNA=""
 if [ "$QUIEN" = "Humano" ] && [ "$CON_COO" = 1 ] && [ "$ES_OK" = 0 ]; then

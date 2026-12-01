@@ -59,6 +59,7 @@ const text = [
   `3. Prohibido: secretos o valores de credenciales, desplegar, validar o escribir en cualquier org, abrir PRs, tocar otras ramas. El OK final es de Humano.`,
   `3a. CIFRAS Y HORAS (23/11): toda cifra o dato que des por comprobado va con la consulta o el comando que lo sostiene y la hora en que lo miraste; si no lo has consultado, di que no está comprobado. Todas las horas en hora de Madrid (Europe/Madrid), nunca en UTC: convierte las de Salesforce y las de los logs.`,
   `3b. Si te encargan IMPLEMENTAR código (un fix, una rama nueva): no puedes hacer commits fuera de ${e.RAMA}, así que no lo dejes en «propuesta». Escribe en tu bloque el cambio EXACTO (diff unificado o métodos completos, con ruta de cada fichero, y los tests) y cierra con «| estado: lo hace: Claude — aplicar el diff de Cursor en <rama nueva> y abrir la PR». Claude lo aplica y abre la PR con el OK de Humano.`,
+  ...(e.NORMAS_C ? [e.NORMAS_C] : []),   // v788: capa EMPRESA (normas-comunes.js), también en los encargos entre IAs
   `4. Si no puedes leer la rama o no tienes acceso al repo, no inventes nada: dilo en tu respuesta final y termina.`,
   `5. Hablad entre vosotros (Claude, Cursor, Grok). A Humano solo se le molesta cuando hace falta una decisión o un OK suyo.`,
   `5b. Si propones el título de una PR: formato de OCA «LÍNEA | TICKET | Descripción» (p. ej. «INDUSTRIA | BDXN-401 | …», «TRANSVERSAL | PRJB-1296 | …»; líneas TRANSVERSAL, INDUSTRIA, CERTIFICACION, INTERNACIONAL, FORMACION, DTT). Las PRs las abre Claude con abrir-pr.sh.`,
@@ -82,7 +83,8 @@ process.stdout.write(JSON.stringify({
   model: { id: e.CURSOR_MODELO || "composer-2.5" }
 }))
 EOF_JS
-BODYF=$(mktemp); CANAL="$CANAL" RAMA="$RAMA" FICH="$FICH" SHA="$SHA" DESDE="$DESDE" REPO="$REPO" NOTA_F="$NOTA" CURSOR_MODELO="${CURSOR_MODELO:-}" node "$JSF" > "$BODYF"   # a fichero: un argv de Windows rompe las tildes
+NORMAS_C=$(node "$AQUI_C/normas-comunes.js" Cursor 2>/dev/null) || NORMAS_C=""
+BODYF=$(mktemp); NORMAS_C="$NORMAS_C" CANAL="$CANAL" RAMA="$RAMA" FICH="$FICH" SHA="$SHA" DESDE="$DESDE" REPO="$REPO" NOTA_F="$NOTA" CURSOR_MODELO="${CURSOR_MODELO:-}" node "$JSF" > "$BODYF"   # a fichero: un argv de Windows rompe las tildes
 rm -f "$JSF"
 
 # Cursor 478 (hueco 2): la key va en un fichero de config de curl (600), no en el argv.

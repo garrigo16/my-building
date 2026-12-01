@@ -52,7 +52,9 @@ if [ "${CANAL_CLAUDE_MODO:-normal}" = normal ] && SF_GUARDA=$(mktemp -d "${TMPDI
 else
   [ -n "$SF_GUARDA" ] && rm -rf "$SF_GUARDA"; SF_GUARDA=""
 fi
+NORMAS_C=$(node "$AQUI/normas-comunes.js" Claude 2>/dev/null) || NORMAS_C=""   # v788: capa EMPRESA, también en los encargos entre IAs
 cat > "$PROMPTF" <<EOF
+$NORMAS_C
 Eres Claude, uno de los coordinadores del canal "$CANAL" de OCA. Te ha abierto un recado del canal: no hay vigía, nadie te volverá a llamar para esto y nadie está mirando esta sesión.
 
 Nota que lo ha disparado:

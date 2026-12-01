@@ -36,6 +36,7 @@ fi
 BODY=$(mktemp); CC=$(umask 077; mktemp)
 trap 'rm -f "$BODY" "$CC"' EXIT
 FORMATO_J=$(tr -d '\r' < "$AQUI/formato-para-humano.txt" 2>/dev/null)   # v146: la misma pauta para todas las IAs
+NORMAS_C=$(node "$AQUI/normas-comunes.js" Coo 2>/dev/null) || NORMAS_C=""   # v788: normas comunes (capa EMPRESA de normas-comunes.js), las mismas para todas las IAs; vacías: no añade nada; van en el campo «normas», no dentro de FORMATO_J
 # v638 (auditoría 25/11, punto 3: «miradlo los 3» a las 15:23 parecía colgado): con varias IAs a la vez, Coo dice AL MOMENTO quién
 # está en ello y a qué hora llega la respuesta conjunta (hora de Madrid, ahora + COO_PLAZO_MIN, 20 por defecto). VARIAS = «varias»
 # (Claude y Cursor) o la lista de las otras IAs que nombró Humano («Claude,Cursor»).
@@ -49,7 +50,7 @@ if [ -n "$VARIAS" ]; then
 fi
 # v761: a Coo solo le va el NOMBRE de la ficha del proyecto (una línea), nunca su contenido
 FICHA_L=$(SLACK_HUMANO_ID="${SLACK_HUMANO_ID:-}" node "$AQUI/contexto-hilo.js" "$CH" "$HILO" 2>/dev/null | node "$AQUI/ficha-proyecto.js" --linea 2>/dev/null) || FICHA_L=""
-CH="$CH" HILO="$HILO" TS="$TS" QUIEN="$QUIEN" VARIAS="$VARIAS" ADJ="$ADJ" VARIAS_IAS="$VARIAS_IAS" HORA_CONJUNTA="$HORA_CONJUNTA" OUT="$BODY" FORMATO_J="$FORMATO_J" FICHA_L="$FICHA_L" node -e '
+CH="$CH" HILO="$HILO" TS="$TS" QUIEN="$QUIEN" VARIAS="$VARIAS" ADJ="$ADJ" VARIAS_IAS="$VARIAS_IAS" HORA_CONJUNTA="$HORA_CONJUNTA" OUT="$BODY" FORMATO_J="$FORMATO_J" NORMAS_C="$NORMAS_C" FICHA_L="$FICHA_L" node -e '
   const e=process.env;
   const enlace=(e.SLACK_WS_URL||"https://ocaglobal-grupo.slack.com")+"/archives/"+e.CH+"/p"+e.TS.replace(".","")+"?thread_ts="+e.HILO+"&cid="+e.CH;
   // v661 (PRJB-1483, 26/11 19:19): las partes de Claude y Cursor despertaron a Coo por el timbre (de IA → «contesta por el canal git»)
@@ -66,6 +67,8 @@ CH="$CH" HILO="$HILO" TS="$TS" QUIEN="$QUIEN" VARIAS="$VARIAS" ADJ="$ADJ" VARIAS
     // v656: Humano adjunta imágenes o vídeos: se quedan en su PC (nunca se suben); van sus rutas para que sepas que están y se las pidas a Claude
     ...(e.ADJ ? { adjuntos_locales: e.ADJ.split("\n").filter(Boolean), adjuntos_nota: "Ficheros locales del PC de Humano (no se han subido a ningún sitio). Si necesitas ver lo que hay, pídele a Claude por el canal git que los mire con Read y te lo describa." } : {}),
     convenios: "Títulos de PR de OCA: «LÍNEA | TICKET | Descripción» (p. ej. «INDUSTRIA | BDXN-401 | …», «TRANSVERSAL | PRJB-1296 | …»; líneas TRANSVERSAL, INDUSTRIA, CERTIFICACION, INTERNACIONAL, FORMACION, DTT). Para abrir una PR, pídeselo a Claude (abrir-pr.sh) con el OK de Humano. v374: Cursor y tú sois SOLO LECTURA (ni commits, ni ramas, ni PRs): el código lo escribe y lo sube CLAUDE. Si Humano pide «arreglarlo», encarga a Cursor el diff exacto y a Claude aplicarlo, subir la rama y abrir la PR ([lo hace: Claude — …]); nunca «Cursor implementa en una rama», que no puede. v398 (Humano: «me estáis pasando cosas muy técnicas, dije que me viniera filtrado»): a Humano, UNA pregunta por asunto, en lenguaje llano y con la opción recomendada, y solo cuando el cruce esté 3/3. Si un bloque ya no vale, dilo en la cabecera (accion: correccion, responde-a: ese id) o con «X queda retenido / sustituye a X»: la oficina lo quita de «Te toca». Las tareas para una IA van bajo «Encargo a <IA>:» (no son opciones de Humano). «te toca: la persona A — …» es para la persona A, no para Humano.",
+    // v788: normas comunes de la capa EMPRESA (herramientas/normas-comunes.js), las mismas para todas las IAs; mandan sobre las de Coo
+    ...(e.NORMAS_C ? { normas: e.NORMAS_C } : {}),
     formato: e.FORMATO_J || "",
     personas: "PROHIBIDO escribir a una persona (Slack, correo, Google Chat) desde tu app o bot, ni «de parte de Humano». Prepara el texto exacto y pide el OK con [te toca: ¿OK a enviar esto a X?]; sale siempre desde la cuenta de Humano (o se lo dejas listo para copiar).",
     // v776: los temas que abría el conector de Slack con la cuenta de Humano le suscribían a cada hilo
