@@ -4391,6 +4391,9 @@ function lanzarClaudeComoHumano(texto, ts, hilo, extra) {
 //   [te toca: ¿OK a X?]   [lo hace: Claude — X]   [hecho]
 function etiquetaDe(m) {
   if (!m) return null; const t = textoPlano(m.texto || ""); let toca = "", hace = null, hecho = false, hay = false, espera = null;
+  // v764: el aviso de la oficina citaba «un [espera]/[hecho] posterior…» y salía como cierre; los
+  // mensajes de la propia oficina («🤖 Oficina…», el bot) NUNCA son etiquetas: ni cierre, ni luces, ni «te toca»
+  if (/^\s*(?:🤖|:robot_face:)\s*[*_]*\s*Oficina\b/u.test(t)) return null;
   for (const x of t.matchAll(/\[\s*(te toca|lo hace|hecho|espera)\s*:?\s*([^\]]*)\]/gi)) {
     if (!x[2].trim() && x[1].toLowerCase() !== "hecho" && /\p{L}/u.test(t.slice(x.index + x[0].length).replace(/\[\s*(te toca|lo hace|hecho|espera)\b[^\]]*\]/gi, ""))) continue;
     hay = true; const k = x[1].toLowerCase(), v = x[2].trim();
