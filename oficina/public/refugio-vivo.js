@@ -183,6 +183,7 @@ function fueraDeSalas(t){
 // v714: fuera de horario, lo aparcado espera a mañana (horarioLaboral del estado)
 const horaAbre=hl=>String((hl&&(hl.abreTxt||hl.abre))||"").trim();
 // v714: sin trabajo real, la sala dice a quién espera según el estado (auditor «encargo abierto a X», guardián «falta Y»)
+const SOMBRA_APAGADA="rgba(6,8,14,.5)";   // v727: capa de la sala «apagada» (nadie trabajando)
 function esperaDeHilo(u){
   if(!u) return "";
   const a=/encargo abierto a ([A-ZÁÉÍÓÚ][\wáéíóúñ]*)/.exec(String(u.motivo||"")), f=/falta ([A-ZÁÉÍÓÚ][\wáéíóúñ]*)/.exec(String(u.cajaPor||""));
@@ -205,7 +206,10 @@ function lectura(j,salas){
     r.vis=fallo?"fallo":r.toca?"humano":!alguien?(vivos.length?"apagada":"cerrado"):r.gente.some(p=>p.est==="trabaja")?"trabaja":"espera";
     const u=hs.find(h=>h.ts===s.abrir)||hs[0], ea=vivos.map(h=>h.esperaA).find(x=>x&&(x.proceso||x.quien)), aQuien=ea?(ea.proceso?"Esperando a un proceso":"Esperando a "+ea.quien):"";
     try{ r.chip=u&&typeof estDe==="function"?estDe(u):""; }catch(e){ r.chip=""; }
-    if(!r.toca&&/te toca/i.test(r.chip||"")) r.chip="";
+    // v727: aparcado fuera de horario, estDe ya dice «Te toca a las 08:30» o «Esperando a X»: no se borra para caer en «Nadie trabajando»
+    if(!r.toca&&!vivos.some(h=>h.aparcado)&&/te toca/i.test(r.chip||"")) r.chip="";
+    // v727: la sala se llama como el título actual del hilo (h.titulo), no como el tema con que nació (h.tema / h.tituloOriginal)
+    if(u&&u.titulo&&s.titulo!==u.titulo) s.titulo=s.t=u.titulo;
     // el rótulo no puede decir «trabajando» de quien aún no trabaja
     if(/trabajando/i.test(r.chip||"")||!r.chip){ const de=e=>r.gente.filter(p=>p.est===e).map(p=>p.ia), tr=de("trabaja"), ar=de("arranca"), av=de("avisada"), ss=de("sinsenal");
       r.chip=tr.length?tr.join(" y ")+" trabajando":ar.length?ar.join(" y ")+" despertando":av.length?av.join(" y ")+(av.length>1?" avisadas":" avisada"):ss.length?ss.join(" y ")+" sin señal":aQuien||(r.chip&&!/trabajando/i.test(r.chip)?r.chip:esperaDeHilo(u)||"Nadie trabajando"); }
@@ -963,6 +967,7 @@ function dibuja(t,mov){
     if(s.kind==="servidores"&&bichos.robot.x){ const c=Cp.pie(s,v,bichos.robot.x,.14); g.fillStyle="#d6dbe0"; g.beginPath(); g.ellipse(c.x,c.y-3.5,11,3.6,0,0,7); g.fill(); g.strokeStyle="#3b3f44"; g.lineWidth=1.1; g.stroke(); circ(g,mov&&Math.sin(t*5)>0?"#5cf27a":"#1f6b39",c.x,c.y-5,1.3); }
     // silla vacía de quien se espera: se ve que falta, no que está
     const ps=puestosDe(s); (d.falta||[]).slice(0,3).forEach((ia,i)=>{ const u=ps[Math.min(i,ps.length-1)], c=Cp.pie(s,v,u.x+(i>=ps.length?(i-ps.length+1)*18:0),u.p); g.save(); g.setLineDash([2.5,2.5]); g.strokeStyle="rgba(255,250,235,.72)"; g.lineWidth=1.1; g.beginPath(); g.ellipse(c.x,c.y-34*c.k,6.2*c.k,6.2*c.k,0,0,7); g.stroke(); g.beginPath(); g.roundRect(c.x-7*c.k,c.y-27*c.k,14*c.k,18*c.k,3); g.stroke(); g.restore(); if(z>.5) conGlobo.push({falta:ia,x:c.x,y:c.y+7,s}); });
+    if(est==="apagada") rect(g,SOMBRA_APAGADA,s.x,s.y,s.w,s.h);   // v727: sin nadie trabajando, luz baja de verdad (sin lámparas y ~50 % más oscura); rótulo y chip van en HTML encima
     if(Ar.de(s.tipo)&&est==="cerrado"){ rect(g,"rgba(8,10,16,.5)",s.x,s.y,s.w,s.h); caja(g,"#d8d3c7",s.x+s.w/2-30,s.y+s.h*.42,60,20,2,"#2a2622",1.4); g.fillStyle="#2b2622"; g.font="800 10.5px 'Segoe UI',sans-serif"; g.textAlign="center"; g.fillText("CERRADO",s.x+s.w/2,s.y+s.h*.42+14); }
     if(Ar.de(s.tipo)&&est==="fallo") alarma(g,s,t,mov);
     g.restore();
@@ -1049,7 +1054,7 @@ function sincroniza(j,forzar){
   if(!j||!j.hilos||!activo()) return; marcaUrgente(j);
   { const ah=Date.now(); if(ultimaSinc&&ah-ultimaSinc>45e3) saltoSinc=true; ultimaSinc=ah; }
   const ss=leeSalas(); if(!ss.length) return;
-  const geo=JSON.stringify(ss.map(s=>[s.id,s.x,s.y,s.w,s.h,s.titulo])), nuevos=lectura(j,ss), cl=JSON.stringify(Object.entries(nuevos).map(([k,d])=>[k,d.vis,d.chip,d.desde?Math.floor((Date.now()-d.desde)/60e3):0,d.pila,d.kan,d.humo,d.toca,(d.falta||[]),(d.gente||[]).map(p=>[p.ia,p.est,p.a])]))+JSON.stringify((j.deTi||[]).slice(0,1).map(d=>d&&(d.titulo||d.texto)));   // v610: la barra enseña el título del primero: si cambia, se repinta
+  const nuevos=lectura(j,ss), geo=JSON.stringify(ss.map(s=>[s.id,s.x,s.y,s.w,s.h,s.titulo])), cl=JSON.stringify(Object.entries(nuevos).map(([k,d])=>[k,d.vis,d.chip,d.desde?Math.floor((Date.now()-d.desde)/60e3):0,d.pila,d.kan,d.humo,d.toca,(d.falta||[]),(d.gente||[]).map(p=>[p.ia,p.est,p.a])]))+JSON.stringify((j.deTi||[]).slice(0,1).map(d=>d&&(d.titulo||d.texto)));   // v610: la barra enseña el título del primero: si cambia, se repinta
   if(!forzar&&geo===claveGeo&&cl===claveDatos) return;
   const cambiaGeo=geo!==claveGeo, viejas=salas; salas=ss; datos=nuevos; J0=j;
   if(cambiaGeo){
