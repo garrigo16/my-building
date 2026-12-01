@@ -1,7 +1,7 @@
 {
  "notas": {},
  "recordatorios": [],
- "ver": 22,
+ "ver": 23,
  "ajustes": {
   "cumple": "",
   "aniversario": "",
@@ -33,7 +33,8 @@
    "Me recibes¿? Di hola": 1796031213524,
    "@Claude": 1796031222348,
    "Use any API auth": 1796116365236,
-   "SFEI-1377 · Eventos SF en calendario personal": 1796123226134
+   "SFEI-1377 · Eventos SF en calendario personal": 1796123226134,
+   "SFEI-1368 · Migrar login SOAP a OAuth": 1796124143926
   },
   "quitados": {
    "Prueba para Geoffrey": {
