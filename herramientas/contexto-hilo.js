@@ -41,14 +41,20 @@ function arma(mensajes, o = {}) {
 // bot, así que «propio» = ts apuntado por responder-slack.sh en bot-publicados.log. Coordinador = prefijo Coo/Cursor/Grok,
 // o bot/app que no es Humano, ni aviso «Oficina:», ni propio. Sin respuesta propia apuntada en el hilo, solo cuenta lo firmado
 // (prefijo, o nombre de app con «coord»), para no bloquear los hilos de antes del registro.
+// v760: un coordinador de proyecto puede publicar con el MISMO bot y por responder-slack.sh, así que su mensaje quedaba en
+// bot-publicados.log como «propio». Firma de coordinador = una línea que es solo «Claude (<Proyecto>)», «coord-…» o «Coordinador…», o el texto empieza «<eso>:». El Claude del
+// tema no firma así («sin firmas»; la nota del canal «— Claude (lo publica la oficina…)» se excluye). Cuenta también en hilos viejos.
+const FIRMA_COORD = /^[ \t]*[*_]*(?:[—–-][ \t]*)?[*_]*(?:Claude \((?!lo publica)[^()\n]{2,40}\)|coord-[\w-]+|Coordinador\b[^\n:]{0,40})[*_]*[ \t]*[.·]?[ \t]*$/im;
+const PREFIJO_COORD = /^\s*[*_]*(?:Claude \((?!lo publica)[^()\n]{2,40}\)|coord-[\w-]+|Coordinador\b[^:\n]{0,30})[*_]*\s*:/i;
+function firmaCoordinador(t) { return FIRMA_COORD.test(t || "") || PREFIJO_COORD.test(t || ""); }
 function coordinadorDespues(mensajes, o = {}) {
   const ms = (mensajes || []).filter((m) => m && m.ts && m.ts !== o.ts);
   const propios = o.propios || new Set();
-  let i = -1; ms.forEach((m, k) => { if (propios.has(m.ts)) i = k; });
+  let i = -1; ms.forEach((m, k) => { if (propios.has(m.ts) && !firmaCoordinador(m.text)) i = k; });   // v760: firmado por coordinador no es propio
   for (const m of ms.slice(i + 1)) {
     const t = m.text || "", app = (m.bot_profile && m.bot_profile.name) || m.username || "";
     if (/^\s*(?:🤖|:robot_face:)\s*\*?Oficina\*?\s*:/i.test(t)) continue;
-    if (/^\s*\*?(Coo|Cursor|Grok)\b[^:\n]{0,20}:/.test(t) || /coord/i.test(app)) return m;
+    if (/^\s*\*?(Coo|Cursor|Grok)\b[^:\n]{0,20}:/.test(t) || /coord/i.test(app) || firmaCoordinador(t)) return m;   // v760
     if (i < 0 || !(m.bot_id || m.app_id)) continue;
     if (o.humanoId && m.user === o.humanoId && (!m.bot_id || /humano/i.test(app))) continue;
     return m;
