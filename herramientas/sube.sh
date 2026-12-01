@@ -4,7 +4,8 @@
 #       bash herramientas/sube.sh <rama>             sube la rama: ff/rebase, tests de zona, puerta, ff de main, push, reinicio, humo
 #       bash herramientas/sube.sh --atras <commit>    vuelta atrás: git revert de todo lo subido a main después de <commit>, push,
 #                                                     reinicio y humo (el <commit> es el «antes=» de la línea de subidas.log)
-#       bash herramientas/sube.sh --deshacer <commit> git revert de ese commit de main, push, reinicio y humo (la suite de noche)
+#       bash herramientas/sube.sh --deshacer <commit> [antes]  git revert de la versión entera de <commit> (v803: de su «antes», o
+#                                                     el de su línea PREPARADA de subidas.log, a <commit>) en un commit (suite de fondo)
 #       SUBE_OK_TERCEROS=1 bash herramientas/sube.sh <rama>   con el OK de Humano cuando la rama toca envíos a terceros
 # Pasos: a) la rama tiene que hacer ff sobre main; si no, rebase automático en su worktree (si hay conflicto, aborta y para).
 #        b) tests de zona con oficina/pruebas/correr.js (OFICINA_PRUEBAS_FICHEROS): los ficheros de pruebas que cambian y los que
@@ -68,12 +69,17 @@ para() { echo "✘ sube.sh: $1"; linea "PARADA: $1"; exit 1; }
 prepara() {  # e) v780: sin reiniciar PROD: marca la versión preparada para el botón «Actualizar ahora» (actualizar-ahora.sh)
   # v802: con el tope de la guardia de «toca» (toca_max = SUBE_TOCA_MAX, 3 por defecto), que actualizar-ahora.sh lee de aquí (la
   # v797c se preparó con SUBE_TOCA_MAX=7 y el botón la medía con 3). Si la anterior sigue sin aplicar, se suma lo que pasaba de 3.
-  local m="$REPO/.evidencia/version-preparada.json" tope="$TOCA_MAX" mas
+  # v803: «antes» es lo que hay en PROD: si la anterior sigue sin aplicar (el botón borra la marca al estrenarla), PROD sigue en el
+  # «antes» de aquella, no en el main de antes de esta subida (con dos versiones seguidas, la vuelta
+  # atrás del botón no se habría llevado la primera).
+  local m="$REPO/.evidencia/version-preparada.json" tope="$TOCA_MAX" mas ant="$ANTES" pa
   case "$tope" in ''|*[!0-9]*) tope=3;; esac
   mas=$(node -e 'try{const n=Number(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).toca_max);console.log(Number.isInteger(n)&&n>3?n-3:0)}catch(e){console.log(0)}' "$m" 2>/dev/null)
   case "$mas" in ''|*[!0-9]*) mas=0;; esac
+  pa=$(node -e 'try{const a=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8")).antes;if(/^[0-9a-f]{4,40}$/.test(a))console.log(a)}catch(e){}' "$m" 2>/dev/null)
+  [ -n "$pa" ] && g merge-base --is-ancestor "$pa" HEAD 2>/dev/null && ant="$pa"
   printf '{"rama":"%s","antes":"%s","nuevo":"%s","t":%s,"toca_max":%s}
-' "$RAMA" "$ANTES" "$(g rev-parse --short HEAD)" "$(date +%s)" "$(( tope + mas ))" > "$m"
+' "$RAMA" "$ant" "$(g rev-parse --short HEAD)" "$(date +%s)" "$(( tope + mas ))" > "$m"
 }
 humo() {  # f) 200 en la oficina y /api/estado con datos; como mucho HUMO_SEG segundos
   local fin=$(( $(date +%s) + HUMO_SEG )) c
@@ -124,15 +130,47 @@ if [ "${1:-}" = "--atras" ]; then
   else NUEVO=$(g rev-parse --short HEAD); paso atras; linea "VUELTA ATRÁS a $2: humo FALLA"; aviso "vuelta atrás a $2 hecha pero el humo falla"; exit 1; fi
 fi
 
-# ---------- --deshacer <commit> (v653, la suite de noche): git revert de UN commit de main, push, reinicio y humo ----------
+# ---------- --deshacer <commit> [antes] (v653, la suite de fondo): git revert de la VERSIÓN de <commit>, push y marca ----------
+# v803: la suite de fondo de una versión dio rojo y se revirtió SOLO su último commit: los WIP de la misma versión (test, arreglo
+# en server.js) se quedaron en main y main quedó roto a medias. Ahora se
+# deshace la versión entera, de su «antes» (excluido) a <commit>: el 2.º argumento (suite-fondo.sh pasa el main de antes del ff) o, si
+# no viene, el «antes=» de su línea PREPARADA en subidas.log; sin ninguno, solo <commit>. Un git revert -n por commit (del último al
+# primero, por la primera línea de padres) y UN commit. Si hay conflicto (ya revertida y main siguió), se aborta
+# y main se queda como estaba.
+desde_version() {  # $1 commit, $2 antes dado: imprime el «antes» de la versión de $1 (ancestro de $1 y distinto)
+  local c a l
+  c=$(g rev-parse --verify --quiet "$1^{commit}") || return 1
+  for a in "${2:-}" $( [ -f "$LOG" ] && grep -a '| PREPARADA' "$LOG" | sed -n 's/.*| commit=\([0-9a-f]\{4,40\}\) antes=\([0-9a-f]\{4,40\}\) |.*/\1 \2/p' \
+      | while read -r l a; do [ "$(g rev-parse --verify --quiet "$l^{commit}")" = "$c" ] && echo "$a"; done | tail -1 ); do
+    [ -n "$a" ] || continue; l=$(g rev-parse --verify --quiet "$a^{commit}") || continue
+    [ "$l" != "$c" ] && g merge-base --is-ancestor "$l" "$c" && { echo "$l"; return 0; }
+  done
+  g rev-parse --verify --quiet "$c^1"
+}
+deshaz_version() {  # $1 desde (excluido), $2 hasta: revert -n de cada commit y UN commit; 1 = conflicto (abortado), 2 = nada que deshacer
+  local c lista="" n=0
+  for c in $(g rev-list --first-parent "$1..$2"); do
+    if [ "$(g rev-list --parents -n 1 "$c" | wc -w)" -gt 2 ]; then g revert --no-commit -m 1 "$c" >/dev/null 2>&1; else g revert --no-commit "$c" >/dev/null 2>&1; fi \
+      || { g revert --abort 2>/dev/null; return 1; }
+    lista="$lista $(g rev-parse --short "$c")"; n=$((n + 1))
+  done
+  g diff --cached --quiet && return 2
+  g commit -q -m "Revert \"$(g log -1 --format='%<(100,trunc)%s' "$2" | sed 's/ *$//')\" y su versión entera ($n commits)" \
+      -m "sube.sh --deshacer (v803): deshace de $(g rev-parse --short "$1") (excluido) a $(g rev-parse --short "$2"):$lista" \
+    || { g restore --source=HEAD --staged --worktree -- . 2>/dev/null; return 1; }
+  DESHECHOS="$n"
+}
 if [ "${1:-}" = "--deshacer" ]; then
-  [ -n "${2:-}" ] || { echo "Uso: sube.sh --deshacer <commit>"; exit 2; }
+  [ -n "${2:-}" ] || { echo "Uso: sube.sh --deshacer <commit> [antes]"; exit 2; }
   RAMA="--deshacer"; ANTES=$(g rev-parse --short HEAD); en_main
   g merge-base --is-ancestor "$2" HEAD || para "$2 no está en main"
-  if [ "$(g rev-list --parents -n 1 "$2" | wc -w)" -gt 2 ]; then g revert --no-edit -m 1 "$2" >/dev/null; else g revert --no-edit "$2" >/dev/null; fi \
-    || { g revert --abort 2>/dev/null; aviso "el revert de $2 tiene conflicto: main se queda como está"; para "revert de $2 con conflicto"; }
+  DESDE=$(desde_version "$2" "${3:-}") || para "no encuentro de dónde parte la versión de $2"
+  DESHECHOS=0; deshaz_version "$DESDE" "$2"; r=$?
+  [ "$r" = 2 ] && para "la versión de $2 ($(g rev-parse --short "$DESDE")..$2) ya está deshecha en main: nada que revertir"
+  [ "$r" = 0 ] || { aviso "el revert de la versión de $2 ($(g rev-parse --short "$DESDE")..$2) tiene conflicto: main se queda como está"; para "revert de $2 con conflicto"; }
   NUEVO=$(g rev-parse --short HEAD); g push -q "$REMOTO" main 2>&1 || aviso "push del revert de $2 falló"
-  paso revert; mkdir -p "$REPO/.evidencia"; prepara; linea "DESHECHO $2: preparada (espera «Actualizar ahora»)"; exit 0
+  paso revert; mkdir -p "$REPO/.evidencia"; prepara
+  linea "DESHECHO $2 (versión entera: $DESHECHOS commits desde $(g rev-parse --short "$DESDE")): preparada (espera «Actualizar ahora»)"; exit 0
 fi
 
 RAMA="${1:-}"; [ -n "$RAMA" ] || { echo "Uso: sube.sh <rama> | --atras <commit>"; exit 2; }

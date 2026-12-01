@@ -82,5 +82,6 @@ git -C "$REPO" worktree remove --force "$WT" 2>/dev/null; rm -rf "$D"
 echo "suite-fondo: $C fin rc=$RC en $(( $(date +%s) - T0 )) s"
 [ "$RC" = 0 ] && exit 0
 echo "$(date '+%d/%m %H:%M') !! suite en rojo tras subir $C ($RAZON) -> vuelta atrás (sube.sh --deshacer $C); log .evidencia/suite-fondo-$C.log" >> "$ESC"
-if [ -n "${SUITE_DESHACER:-}" ]; then bash -c "$SUITE_DESHACER $C"; else bash "$AQUI/sube.sh" --deshacer "$C"; fi
+# v803: con la base (el main de antes del ff = el «antes» de la versión), sube.sh deshace la versión entera, no solo <commit>
+if [ -n "${SUITE_DESHACER:-}" ]; then bash -c "$SUITE_DESHACER $C ${3:-}"; else bash "$AQUI/sube.sh" --deshacer "$C" ${3:+"$3"}; fi
 exit 1
