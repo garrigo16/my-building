@@ -1314,6 +1314,20 @@ const INDEX_HTML = path.join(__dirname, "public", "index.html");
 // no se enteraba y seguía con el Refugio viejo hasta darle a F5. Ahora es la fecha más nueva de TODO lo que sirve public/ (sin bloquear:
 // la lista de ficheros se relee en segundo plano cada 30 s y cada fecha con fechaSinBloqueo).
 const listasPag = new Map();
+// v743: versión de la app de escritorio que hay ahora en app-pc (la misma cuenta que construir.ps1: sha256 de las 4 fuentes
+// seguidas sin retornos de carro, 12 primeras). Dentro de la app, si no coincide con la del exe, la hoja ↻ ofrece actualizarla. Se calcula una vez:
+// las fuentes solo cambian con un estreno, y cada estreno es un proceso nuevo.
+let verAppPc;
+function versionAppPc() {
+  if (verAppPc === undefined) {
+    try {
+      const h = require("crypto").createHash("sha256"), d = path.join(__dirname, "app-pc");
+      for (const f of ["OficinaApp.cs", "OficinaVentana.cs", "espera.html", "construir.ps1"]) h.update(fs.readFileSync(path.join(d, f)).filter((b) => b !== 13));
+      verAppPc = h.digest("hex").slice(0, 12);
+    } catch (e) { verAppPc = null; }
+  }
+  return verAppPc;
+}
 function versionPagina(dir = path.dirname(INDEX_HTML)) {
   let l = listasPag.get(dir);
   if (!l) { let fs0 = []; try { fs0 = fs.readdirSync(dir).filter((f) => /\.(html|js|css|webmanifest)$/i.test(f)); } catch (e) {} l = { fs: fs0, t: Date.now(), leyendo: false }; listasPag.set(dir, l); }
@@ -3728,6 +3742,7 @@ async function refrescar() {
       coordinacion: COORD.coordinacion(),
       reuniones: typeof reuniones === "undefined" ? null : reuniones, casa: HOME,
       version: versionPagina(),   // v660: la de todo public/, no solo index.html. v640: sin bloquear (19/11: «statSync index.html tardó 9.6 s»)
+      appPc: versionAppPc(),   // v743: versión de la app de escritorio (Oficina.exe) en app-pc
       update: estadoUpdate(),
       rendimiento: resumenRendimiento(rend) };
     if (!paraCoord.enCurso && COORD.haySF()) { paraCoord.enCurso = true;
@@ -5302,3 +5317,4 @@ if (PRUEBAS) module.exports = { auditaToca, quienDe: (m) => quien(m), esPrueba, 
 
 module.exports.quienTrabaja = quienTrabaja;   // v723
 if (PRUEBAS) module.exports.tituloHilo = tituloHilo;   // v734
+if (PRUEBAS) module.exports.versionAppPc = versionAppPc;   // v743

@@ -192,7 +192,7 @@ pon();document.addEventListener('DOMContentLoaded',pon);
             var nc = ajustes.GetType().GetProperty("IsNonClientRegionSupportEnabled"); if (nc != null) nc.SetValue(ajustes, true, null);
             var em = ct.GetEvent("WebMessageReceived");
             em.AddEventHandler(core, Delegate.CreateDelegate(em.EventHandlerType, this, GetType().GetMethod("AlMensaje")));
-            listo = ct.GetMethod("AddScriptToExecuteOnDocumentCreatedAsync").Invoke(core, new object[] { BARRA_JS }) as System.Threading.Tasks.Task;
+            listo = ct.GetMethod("AddScriptToExecuteOnDocumentCreatedAsync").Invoke(core, new object[] { BARRA_JS + VersionJs() }) as System.Threading.Tasks.Task;
         }
         catch { }
         if (listo == null) Navegar();
@@ -208,6 +208,67 @@ pon();document.addEventListener('DOMContentLoaded',pon);
         else if (a == "max") Alternar();
         else if (a == "cerrar") Close();
         else if (a == "arrastra") { ReleaseCapture(); SendMessage(Handle, WM_NCLBUTTONDOWN, (IntPtr)HTCAPTION, IntPtr.Zero); }
+        else if (a == "actualizar-app") Actualizar();
+    }
+
+    // ---- v743: actualizar la app cuando Humano le da al botón (hoja ↻ de la página). construir.ps1 graba en el exe «app.txt»: la
+    // versión (huella de las fuentes) y la carpeta app-pc de donde sale. La página la recibe en window.oficinaApp y la compara con la
+    // que da el servidor (appPc); si no coinciden ofrece «Actualizar la app de escritorio». Al darle: compila la nueva al lado
+    // (Oficina.nuevo.exe, -SinAccesos), se cierra y un powershell oculto espera a que acabe, la pone en su sitio y la vuelve a abrir.
+    static string[] App()
+    {
+        try
+        {
+            using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("app.txt"))
+            using (var r = new StreamReader(s)) return r.ReadToEnd().Split('\n');
+        }
+        catch { return new string[0]; }
+    }
+
+    static string VersionJs()
+    {
+        string[] a = App(); string v = a.Length > 0 ? a[0].Trim() : "";
+        foreach (char c in v) if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return "";
+        return v == "" ? "" : ";window.oficinaApp={version:'" + v + "'};";
+    }
+
+    static string Q(string s) { return "'" + s.Replace("'", "''") + "'"; }
+
+    bool actualizando;
+    void Actualizar()
+    {
+        if (actualizando) return;
+        string[] a = App(); string dir = a.Length > 1 ? a[1].Trim() : "";
+        string ps1 = dir == "" ? "" : Path.Combine(dir, "construir.ps1");
+        string exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
+        if (ps1 == "" || !File.Exists(ps1)) { MessageBox.Show(this, "No encuentro de dónde sale la app (" + ps1 + ").", TITULO); return; }
+        actualizando = true;
+        string nuevo = Path.Combine(Path.GetDirectoryName(exe), "Oficina.nuevo.exe");
+        var hilo = new System.Threading.Thread(delegate()
+        {
+            int rc = -1;
+            try
+            {
+                var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell",
+                    "-NoProfile -ExecutionPolicy Bypass -File \"" + ps1 + "\" -Salida \"" + nuevo + "\" -SinAccesos") { UseShellExecute = false, CreateNoWindow = true });
+                if (p.WaitForExit(180000)) rc = p.ExitCode;
+            }
+            catch { }
+            try
+            {
+                BeginInvoke((Action)delegate
+                {
+                    if (rc != 0 || !File.Exists(nuevo)) { actualizando = false; MessageBox.Show(this, "No se ha podido compilar la app nueva (" + rc + "). Sigue la de antes.", TITULO); return; }
+                    string cmd = "Wait-Process -Id " + System.Diagnostics.Process.GetCurrentProcess().Id + " -Timeout 30 -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 1200; "
+                        + "Move-Item -Force -LiteralPath " + Q(nuevo) + " -Destination " + Q(exe) + "; Start-Process -FilePath " + Q(exe);
+                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell",
+                        "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command \"" + cmd + "\"") { UseShellExecute = false, CreateNoWindow = true });
+                    Close();
+                });
+            }
+            catch { }
+        });
+        hilo.IsBackground = true; hilo.Start();
     }
 
     protected override void OnResize(EventArgs e)
