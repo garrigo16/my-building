@@ -1110,6 +1110,16 @@ const sinTildes = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, ""
 // (no «PRJX · Jira», «Proyecto · parte 3», «2FA de admins»); lo de Humano («Origen: Me he dado cuenta yo», un relevo) no cuenta.
 const NO_SOLIC = /^(me he dado cuenta|relevo|yo\b|humano|la oficina|oficina|sistema|coo|claude|cursor|grok|charla|gus)\b/i;
 const PERSONAS_SOL = ["marta", "lucia", "pablo", "ana", "luis", "laura", "pedro", "elena"];
+// v797b #25 («¿Le contesto a canal git?» o «¿Le contesto a Roadmap …?»): solo se le contesta a una persona de verdad. Un canal, un
+// bot, un equipo o un tema no lo son (palabras de NO_PERSONA_SOL, o en minúscula); si el origen es de Humano («Oficina · Humano»), no hay a
+// quién contestar. Sin persona, el [hecho] cierra como antes de v778.
+const NO_PERSONA_SOL = /\b(canal(es)?|git|github|bitbucket|roadmap|salesforce|jira|release(s)?|urgencia|urgente|critica|whats ?app|equipo|grupo|bot|slack|prod|uat|qa|dev|deploy|tests?|pipeline|oficina|sistema|general|soporte|todos|varios|cliente|proyecto|reunion|evaluacion|certificados|mejoras|edificio|accesos|permisos?)\b/;
+function esPersonaSol(nombre) {
+  const s = String(nombre || "").replace(/\([^)]*\)/g, " ").replace(/[*_]/g, " ").trim();
+  const pal = s.split(/\s+/).filter(Boolean);
+  if (!pal.length || pal.length > 5 || NO_PERSONA_SOL.test(sinTildes(s)) || NO_SOLIC.test(s)) return false;
+  return pal.every((p, i) => /^[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+$/.test(p) || (i > 0 && /^(y|de|del|la)$/.test(p)));
+}
 function solicitanteDe(textoRaiz, titulo) {
   const r = textoPlano(textoRaiz || "");
   const o = r.match(/(?:📥|:inbox_tray:)?\s*Origen:\**\s*([^\n·*]+)(?:·\s*([^\n*]+))?/);
@@ -1117,12 +1127,13 @@ function solicitanteDe(textoRaiz, titulo) {
   if (o) {
     canal = String(o[1] || "").trim(); quien = String(o[2] || "").replace(/^\s*(?:privado de|de)\s+/i, "").trim();
     if (/^(me he dado cuenta|relevo|yo\b)/i.test(canal)) return null;
+    if (/^(humano|yo|la oficina|oficina)\b/i.test(quien)) return null;   // v797b: lo pidió Humano: no hay a quién contestar
   }
-  if (quien && !NO_SOLIC.test(quien)) return { a: quien, canal };
+  if (quien && !NO_SOLIC.test(quien)) return esPersonaSol(quien) ? { a: quien, canal } : null;   // v797b: «canal git» no es nadie
   const t = (String(titulo || "").match(/^\s*([^·]{2,60}?)\s*·/) || [])[1] || "";
   const pal = t.split(/\s+/).filter(Boolean);
   const esPersona = pal.length >= 1 && pal.length <= 4 && pal.every((p) => /^[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+$/.test(p))
-    && !NO_SOLIC.test(t) && (pal.length >= 2 || PERSONAS_SOL.includes(sinTildes(pal[0])));
+    && esPersonaSol(t) && (pal.length >= 2 || PERSONAS_SOL.includes(sinTildes(pal[0])));
   return esPersona ? { a: t, canal: /^(jira|correo|chat|slack|reuni)/i.test(canal) ? canal : "" } : null;
 }
 // ¿consta que ya se le contestó? Una frase con su nombre y «enviado/contestado/respondido/avisado…» sin «no/falta/aún no».
@@ -1711,6 +1722,23 @@ function fijaDuenos(a, ctx) {
     if (!h || !(x.pideOk || (x.opciones && x.opciones.length)) || x.permisoCoo) continue;
     const c = ENC.comprobacionPendiente(h, { ahora: ctx.ahora, conj: ctx.conj || {} }); if (!c) continue;
     const falta = c.falta.join(" y ");
+    // v797b #26 (OKs para contestar a personas salían de «Te toca» por la comprobación de Cursor):
+    // un OK para contestar a una persona («¿OK a enviar esto a…?», «¿Le contesto a…?», «¿envío…?») no lo tapa la comprobación ni el
+    // escalado: sigue en «Te toca» con sus botones y, si venció, también escalado («⏫ …» en el motivo). Así el grupo de #24 no se queda
+    // sin entrada (su primer hilo es siempre uno de estos). Los OK técnicos, como v774.
+    const pOk = x.pideOk || h.pideOk;
+    if (pOk && (personaRespuesta(pOk) || /¿\s*env[ií]o\b/i.test(String(pOk.pregunta || "")))) {
+      h.comprobacion = c;
+      if (c.vencida) {
+        const sf = h.sf || COORD.detectaSF(h, (h.msgs && h.msgs[0] && h.msgs[0].texto) || ""), aQ = sf ? COORD.SF : "el jefe", tE = escaladosT.get(`${h.ts}:comp:${c.hora || 0}`) || ctx.ahora || Date.now();
+        escaladosT.set(`${h.ts}:comp:${c.hora || 0}`, tE);
+        h.escalado = { ia: falta || "las IAs", a: aQ, t: tE, desde: `comp:${c.hora || 0}`, n: 1, tema: h.titulo };
+        const esc = `⏫ La comprobación de ${falta || "las IAs"} no ha llegado${c.hora ? ` (era para las ${hhmm(c.hora)})` : ""} · escalado al coordinador (${aQ}) ${hhmm(tE)}`;
+        h.motivo = [String(h.motivo || "").split(" · ⏫ ")[0], esc].filter(Boolean).join(" · ");
+        anotaEscalado(h);
+      }
+      continue;
+    }
     // v774 («🙋 te esperan» contaba «⚠ comprobación sin llegar: falta Cursor»): que una IA no entregue su comprobación es
     // una IA parada, no una decisión de Humano (v772): sale de «Te toca» y se escala al coordinador como en v772
     if (c.vencida) {
