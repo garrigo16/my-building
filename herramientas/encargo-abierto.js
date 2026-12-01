@@ -134,8 +134,8 @@ function esperaPermiso(h, ahora = Date.now(), plazo = PLAZO_PERMISO, cooEnGrok =
   if (((h && h.msgs) || []).some((m) => m.quien === "Coo" && !esDeOficina(m) && tDe(m) > t - 5e3)) return null;   // ya contestó
   return { ia: "Coo", t, texto: vis(cooEnGrok ? TEXTO_PERMISO_GROK : TEXTO_PERMISO), grok: !!cooEnGrok };
 }
-// v703 (BDIN-417, 30/11 17:03: «Te toca» pedía OK al criterio Shop y al rebase con la conjunta prometida «hacia las 16:56» sin
-// llegar; el [lo hace: Claude y Cursor] de Coo lo pisaba su propio [lo hace: Coo] y lo cerraba su petición de OK). Comprobación pendiente:
+// v703: «Te toca» pedía OK con la conjunta prometida sin llegar; el [lo hace: Claude y Cursor] de Coo lo pisaba su propio
+// [lo hace: Coo] y lo cerraba su petición de OK. Comprobación pendiente:
 // conjunta prometida (conjunta.json o la línea «respuesta conjunta hacia las HH:MM») sin respuesta conjunta dada y con alguna parte sin
 // llegar (bloque git o mensaje de esa IA tras t0), o un [lo hace: Claude/Cursor] de otro sin respuesta (no acuse) de esa IA. Pura.
 // { falta: [ias], hora: ms, vencida } o null. vencida = pasados AVISO_COMPROBACION (10 min) de la hora prometida (o de t0 + 20 min sin
