@@ -2292,7 +2292,7 @@ function pintaTorreBase(j){
   window.__temas=temas;
   const por={};
   const dichoCerrado=t=>t.estado==="cerrado"&&!t.vivos&&(t.hilos||[]).length>0&&(t.hilos||[]).every(ts=>{ const h=j.hilos.find(x=>x.ts===ts); return !h||h.estado!=="cerrado"?false:(typeof cerradoEnHilo==="function"&&cerradoEnHilo(h))||!!(AP.ajustes.cerrados||{})[claveNota(h)]; });
-  temas.filter(t=>!((AP.ajustes.cerrados||{})[t.titulo]&&t.estado==="cerrado")&&!dichoCerrado(t)).filter(t=>t.vivos||t.desde>=hoy0.getTime()||j.hilos.some(h=>(t.hilos||[]).includes(h.ts)&&h.estado==="olvidado"&&Date.now()-(h.desde||0)<36*3600e3)).forEach(t=>(por[t.proyecto||"General"]=por[t.proyecto||"General"]||[]).push(t));
+  temas.filter(t=>!((AP.ajustes.cerrados||{})[t.titulo]&&t.estado==="cerrado")&&!dichoCerrado(t)).filter(t=>!(window.refugioVivo&&refugioVivo.manda&&refugioVivo.fueraDeSalas&&refugioVivo.manda()&&refugioVivo.fueraDeSalas(t))).filter(t=>t.vivos||t.desde>=hoy0.getTime()||j.hilos.some(h=>(t.hilos||[]).includes(h.ts)&&h.estado==="olvidado"&&Date.now()-(h.desde||0)<36*3600e3)).forEach(t=>(por[t.proyecto||"General"]=por[t.proyecto||"General"]||[]).push(t));
   por["Canal git"]=[{ts:"",titulo:"Servidores · bloques entre IAs (canal git)",estado:gitCur.length?"marcha":"cerrado",motivo:gitCur.map(m=>m.tarea).join(" · "),
     enMarcha:gitCur.map(()=>"Cursor"),espera:[],participan:[],desde:Math.min(...gitCur.map(m=>m.desde||Date.now())),proyecto:"Canal git"}];
   const cerrados={}; j.hilos.filter(h=>h.estado==="cerrado"||h.estado==="olvidado").forEach(h=>cerrados[h.proyecto||"General"]=(cerrados[h.proyecto||"General"]||0)+1);

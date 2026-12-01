@@ -101,7 +101,7 @@ body.rv-lleno .torre-cab{display:none}
 .rv-sala:hover{box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)}
 .rv-sala:focus-visible{outline:3px solid #fff;outline-offset:-3px;box-shadow:inset 0 0 0 6px rgba(224,154,99,.9)}
 .rv-placa{position:absolute;left:calc(5px*var(--e,1));right:calc(5px*var(--e,1));top:calc(5px*var(--e,1));display:flex;gap:calc(4px*var(--e,1));align-items:center;min-width:0;pointer-events:none}
-.rv-nom{flex:0 1 auto;min-width:0;height:calc(18px*var(--e,1));padding:0 calc(6px*var(--e,1));border-radius:calc(3px*var(--e,1));background:rgba(251,249,244,.96);color:#2b2622;font-size:calc(11.5px*var(--e,1));font-weight:750;line-height:calc(17px*var(--e,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 0 rgba(0,0,0,.5)}
+.rv-nom{flex:0 1 auto;min-width:0;padding:0 calc(6px*var(--e,1));border-radius:calc(3px*var(--e,1));background:rgba(251,249,244,.96);color:#2b2622;font-size:calc(11.5px*var(--e,1));font-weight:750;line-height:calc(18px*var(--e,1));white-space:normal;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow-wrap:anywhere;box-shadow:0 1px 0 rgba(0,0,0,.5)}
 .rv-est{flex:none;margin-left:auto;height:calc(18px*var(--e,1));max-width:58%;padding:0 calc(6px*var(--e,1));border-radius:calc(9px*var(--e,1));background:#fbf9f4;color:#2b2622;font-size:calc(10.5px*var(--e,1));font-weight:800;line-height:calc(18px*var(--e,1));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:0 1px 0 rgba(0,0,0,.5),inset 0 0 0 1.5px var(--c,#a8a29e)}
 .rv-tiempo{position:absolute;left:calc(7px*var(--e,1));right:calc(7px*var(--e,1));top:calc(26px*var(--e,1));height:calc(12px*var(--e,1));display:flex;align-items:center;gap:calc(5px*var(--e,1));pointer-events:none}
 .rv-tiempo i{position:relative;flex:1;height:calc(6px*var(--e,1));background:rgba(14,13,12,.82);border-radius:1px;overflow:hidden}
@@ -176,6 +176,23 @@ function genteDeHilos(hs){
   const gente=[...m.values()];
   return {gente,falta:[...falta].filter(x=>x&&!m.has(x))};
 }
+// v714: un tema sin nada vivo (cerrado) o un informe/cierre interno de coordinación (proyecto del canal) no es trabajo: fuera del edificio
+const INTERNO=/\b(cierre|informe|resumen|balance|parte)\b[^·]*\bcoordinaci/i;
+function fueraDeSalas(t){
+  if(!t) return false;
+  if(t.estado==="cerrado"&&!t.vivos) return true;   // v714b: solo lo cerrado; lo olvidado/aparcado sigue a la vista
+  return /^canal\b/i.test(String(t.proyecto||""))&&INTERNO.test(String(t.titulo||""));
+}
+// v714: fuera de horario, lo aparcado espera a mañana (horarioLaboral del estado)
+const horaAbre=hl=>String((hl&&(hl.abreTxt||hl.abre))||"").trim();
+// v714: sin trabajo real, la sala dice a quién espera según el estado (auditor «encargo abierto a X», guardián «falta Y»)
+function esperaDeHilo(u){
+  if(!u) return "";
+  const a=/encargo abierto a ([A-ZÁÉÍÓÚ][\wáéíóúñ]*)/.exec(String(u.motivo||"")), f=/falta ([A-ZÁÉÍÓÚ][\wáéíóúñ]*)/.exec(String(u.cajaPor||""));
+  const q=a?a[1]:u.dueno&&u.dueno.tipo==="ia"&&u.dueno.quien?u.dueno.quien:"";
+  if(q) return "Esperando a "+q+(f&&f[1]!==q?" — falta "+f[1]:"");
+  return f?"Falta "+f[1]:"";
+}
 function lectura(j,salas){
   const temas=window.__temas||[], porSala={}, enTemas=new Set(), tuyos=new Set((j.deTi||[]).map(d=>d.hilo).filter(Boolean));
   salas.forEach(s=>{
@@ -192,7 +209,7 @@ function lectura(j,salas){
     if(!r.toca&&/te toca/i.test(r.chip||"")) r.chip="";
     // el rótulo no puede decir «trabajando» de quien aún no trabaja
     if(/trabajando/i.test(r.chip||"")||!r.chip){ const de=e=>r.gente.filter(p=>p.est===e).map(p=>p.ia), tr=de("trabaja"), ar=de("arranca"), av=de("avisada"), ss=de("sinsenal");
-      r.chip=tr.length?tr.join(" y ")+" trabajando":ar.length?ar.join(" y ")+" despertando":av.length?av.join(" y ")+(av.length>1?" avisadas":" avisada"):ss.length?ss.join(" y ")+" sin señal":aQuien||(r.chip&&!/trabajando/i.test(r.chip)?r.chip:"Nadie trabajando"); }
+      r.chip=tr.length?tr.join(" y ")+" trabajando":ar.length?ar.join(" y ")+" despertando":av.length?av.join(" y ")+(av.length>1?" avisadas":" avisada"):ss.length?ss.join(" y ")+" sin señal":aQuien||(r.chip&&!/trabajando/i.test(r.chip)?r.chip:esperaDeHilo(u)||"Nadie trabajando"); }
     const ds=r.gente.filter(p=>p.est==="trabaja"&&p.desde).map(p=>p.desde); r.desde=ds.length?Math.min(...ds):0;
     r.gente.forEach(p=>enTemas.add(p.ia)); porSala[s.id]=r;
   });
@@ -206,8 +223,9 @@ function lectura(j,salas){
   (j.monis||[]).forEach(m=>{ if(/trabaja|pensando/.test(m.estado||"")) fuera.add(m.ia); });
   const equipo=typeof EQUIPO!=="undefined"?EQUIPO:[...new Set((j.monis||[]).map(m=>m.ia))];
   const libres=equipo.filter(ia=>!enTemas.has(ia)&&!fuera.has(ia));
-  if(porSala.comedor){ porSala.comedor.gente=libres.map(ia=>({ia,est:"libre"})); porSala.comedor.chip=libres.length?libres.join(", ")+(libres.length>1?" libres":" libre"):"nadie libre"; porSala.comedor.vis=libres.length?"quieta":"cerrado"; }
-  if(porSala.despacho){ const n=(j.deTi||[]).length; porSala.despacho.vis=n?"humano":"quieta"; porSala.despacho.toca=n>0; porSala.despacho.chip=n?"te esperan "+n:"al día"; porSala.despacho.pila=n;
+  const hl=j.horarioLaboral&&j.horarioLaboral.fuera?j.horarioLaboral:null, abre=horaAbre(hl);
+  if(porSala.comedor){ porSala.comedor.gente=libres.map(ia=>({ia,est:"libre"})); porSala.comedor.chip=hl?(abre?"Empieza "+abre:"Fuera de horario"):libres.length?libres.join(", ")+(libres.length>1?" libres":" libre"):"nadie libre"; porSala.comedor.vis=libres.length?"quieta":"cerrado"; }
+  if(porSala.despacho){ const n=(j.deTi||[]).length, nm=hl?(+hl.n||0):0; porSala.despacho.vis=n||nm?"humano":"quieta"; porSala.despacho.toca=n>0; porSala.despacho.chip=n?"te esperan "+n:nm?nm+(nm>1?" esperan":" espera")+" a "+(abre||"mañana"):"al día"; porSala.despacho.pila=n||nm;
     // v659: las tres columnas de la pizarra del despacho (las del kanban del dibujo antiguo, v67): por hacer, en marcha, hecho hoy
     const hs=j.hilos||[], hoy0=new Date().setHours(0,0,0,0); porSala.despacho.kan=[hs.filter(h=>["humano","parado","frenado","espera_ia","olvidado"].includes(h.estado)).length,hs.filter(h=>["marcha","pausa"].includes(h.estado)).length,hs.filter(h=>h.estado==="cerrado"&&h.desde>=hoy0).length]; }
   if(typeof alarmasDeSala==="function") salas.forEach(s=>{ if(s.kind==="tema") return; try{ const a=alarmasDeSala(s.kind); if(a&&a.length){ porSala[s.id].alarma=true; porSala[s.id].vis="fallo"; porSala[s.id].humo=true; } }catch(e){} });
@@ -248,6 +266,8 @@ function extraeSalas(raiz){
     const tit=((n.querySelector(":scope > title")||{}).textContent||"").trim(), abrir=n.getAttribute("data-abrir")||"";
     const kind=/^Comedor/.test(tit)?"comedor":/^Despacho/.test(tit)?"despacho":/^Enfermer/.test(tit)?"enfermeria":/^Servidores/.test(tit)?"servidores":abrir?"tema":"otra";
     if(kind==="otra") return;
+    // v714: lo cerrado y los informes internos de coordinación no ocupan sala de trabajo
+    if(kind==="tema"&&fueraDeSalas((window.__temas||[]).find(t=>(t.hilos||[]).includes(abrir)))) return;
     const temaT=kind==="tema"?((window.__temas||[]).find(t=>(t.hilos||[]).includes(abrir))||{}).titulo:"";
     const id=kind==="tema"?"t:"+abrir:kind, tipo=kind==="tema"?tipoBase(id):kind==="enfermeria"?"banquillo":kind;
     const nst=Math.max(1,Math.min(4,Math.floor((w-100)/105)));
@@ -823,7 +843,9 @@ function capaExt(S){
 const rotulos=new Map();
 function rotulo(t,c,S){ const k=t+"|"+c+"|"+S; let o=rotulos.get(k); if(o) return o; if(rotulos.size>160) rotulos.clear();
   const m=document.createElement("canvas").getContext("2d"), F="700 9px 'Segoe UI',system-ui,sans-serif"; m.font=F; const w=m.measureText(t).width+7, q=(m.canvas.width=Math.ceil(w*S),m.canvas.height=Math.ceil(10.5*S),m); q.scale(S,S); q.font=F; B(q,c,0,0,w,10.5,2,null); q.fillStyle="#fff"; q.textAlign="center"; q.textBaseline="alphabetic"; q.fillText(t,w/2,8); o={c:q.canvas,w}; rotulos.set(k,o); return o; }
-function etiqueta(x,y,t,c,s){ const e=Math.min(1,1.25/cam.z), o=rotulo(t,c,Math.min(4,Math.ceil(cam.z*e*dpr*2)/2)), w=o.w*e; if(s) x=Math.max(s.x+w/2+2,Math.min(s.x+s.w-w/2-2,x)); g.drawImage(o.c,x-w/2,y-6*e,w,10.5*e); }
+// v714: la franja de arriba de cada sala es del título (.rv-placa: 5px + 2 líneas de 18px, crecen con --e): ningún nombre se pinta debajo
+const franjaTitulo=z=>(5+2*18+2)*clampN(z,ROT_MIN,ROT_MAX)/z;
+function etiqueta(x,y,t,c,s){ const e=Math.min(1,1.25/cam.z), o=rotulo(t,c,Math.min(4,Math.ceil(cam.z*e*dpr*2)/2)), w=o.w*e; if(s){ x=Math.max(s.x+w/2+2,Math.min(s.x+s.w-w/2-2,x)); y=Math.max(y,s.y+franjaTitulo(cam.z)+6*e); } g.drawImage(o.c,x-w/2,y-6*e,w,10.5*e); }
 // El ambiente del subsuelo: agua por los tubos, pilotos de válvula y ventiladores del rellano. Va siempre, también con todo parado.
 function ambiente(q,s,t,mov){
   const {x,y,w}=s, h=hash(s.id), px=x+(((mov?t*34:12)+h)%Math.max(1,w-16));
@@ -1010,7 +1032,7 @@ const attr=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;"
 function pintaSalasDOM(){
   const conFoco=document.activeElement&&capaSalas.contains(document.activeElement)?document.activeElement.dataset.id:null;   // v610: repintar no quita el foco a quien va con teclado
   capaSalas.innerHTML=salas.map((s,i)=>{ const d=datos[s.id]||{}, e=ESTADOS[visV2(s,d)]||ESTADOS.fija, min=d.desde?Math.max(0,Math.round((Date.now()-d.desde)/60e3)):0, p=Math.min(100,Math.round(min/90*100));
-    return `<button type="button" class="rv-sala" data-i="${i}" data-id="${attr(s.id)}" aria-label="${attr(s.titulo+(d.chip?": "+d.chip:""))}"><span class="rv-placa"><span class="rv-nom">${attr(s.titulo)}</span>${d.chip?`<span class="rv-est" style="--c:${e.c}">${attr(d.chip)}</span>`:""}</span>${d.desde?`<span class="rv-tiempo" title="Tiempo real que lleva trabajando"><i style="--p:${p}%"></i><em>${min} min</em></span>`:""}${d.toca&&s.kind==="tema"?`<span class="rv-globo" aria-hidden="true"><svg viewBox="0 0 36 38"><path d="M6 2h24a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4h-8l-4 6-4-6H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4z"/></svg><b>?</b></span>`:""}</button>`; }).join("");
+    return `<button type="button" class="rv-sala" data-i="${i}" data-id="${attr(s.id)}" aria-label="${attr(s.titulo+(d.chip?": "+d.chip:""))}" title="${attr(s.titulo)}"><span class="rv-placa"><span class="rv-nom" title="${attr(s.titulo)}">${attr(s.titulo)}</span>${d.chip?`<span class="rv-est" style="--c:${e.c}">${attr(d.chip)}</span>`:""}</span>${d.desde?`<span class="rv-tiempo" title="Tiempo real que lleva trabajando"><i style="--p:${p}%"></i><em>${min} min</em></span>`:""}${d.toca&&s.kind==="tema"?`<span class="rv-globo" aria-hidden="true"><svg viewBox="0 0 36 38"><path d="M6 2h24a4 4 0 0 1 4 4v20a4 4 0 0 1-4 4h-8l-4 6-4-6H6a4 4 0 0 1-4-4V6a4 4 0 0 1 4-4z"/></svg><b>?</b></span>`:""}</button>`; }).join("");
   colocaSalas();
   if(conFoco){ sinSeguir=true; (botonDe(conFoco)||vista).focus({preventScroll:true}); setTimeout(()=>{ sinSeguir=false; },0); }
 }
@@ -1202,7 +1224,7 @@ let tvAntes=document.body.classList.contains("tv");
 new MutationObserver(()=>{ const tv=document.body.classList.contains("tv"); if(tv!==tvAntes){ tvAntes=tv; aplicaModo(); } }).observe(document.body,{attributes:true,attributeFilter:["class"]});
 
 /* ---------- entrada: la llama pintaTorre al acabar; y cada 2 s se mira el estado (avisada, arrancando y sin señal no repintan el corte) ---------- */
-window.refugioVivo={ fuera:()=>usaVivo()?hostFuera:null, manda:usaVivo, tieneGeo:()=>!!geoFuera, tomaGeo:()=>{ geoFuera=extraeSalas(hostFuera); hostFuera.innerHTML=""; }, motor:()=>({vivo:usaVivo(),raf:!!raf,dibujos:nDibujos,fotogramas:nBucle,camara:enCam,lod:lodPintado,capas:capas.info(),laminas:laminas.info(),trabajo:{...trabajo},lienzo:[lienzo.width,lienzo.height],nodosTorre:torre.querySelectorAll("*").length,lleno}), ajustes:abreAjustes, pinta:j=>{ setTimeout(()=>{ try{ sincroniza(j); }catch(e){ console.error("refugio vivo:",e); } },0); }, censo:()=>actores.filter(e=>!e.yendo).map(e=>({ia:e.ia,sala:e.sala.titulo,salaId:e.sala.id,est:e.est,pose:e.q.length?(e.pose==="walk"?"anda":e.pose):e.pose,gesto:window.RefugioPersonajes?window.RefugioPersonajes.gestoDe(e.pose,{est:e.est,habla:e.habla,enAsc:e.enAsc},window.RefugioPersonajes.figura(e.ia)):"",enRuta:e.q.length>0,x:Math.round(e.x),fila:e.r,filaSala:e.sala.r,a:e.a||""})), salas:()=>salas.map(s=>({id:s.id,titulo:s.titulo,tipo:s.tipo,...(datos[s.id]||{})})), enfoca:id=>{ const s=salas.find(x=>x.id===id); if(!s) return false; obj.z=zMax(); obj.x=s.x+Math.min(s.w,vw/obj.z)/2; obj.y=s.y+s.h/2; ajusta(obj); ajustaYa(); return true; }, mueve:(dx,dy)=>{ obj.x+=dx/obj.z; obj.y+=dy/obj.z; ajusta(obj); ajustaYa(); }, lectura:genteDeHilos, transito:()=>actores.filter(e=>e.q.length).map(e=>({ia:e.ia,puerta:e.puerta||null,enAsc:!!e.enAsc,carpeta:!!e.lleva,yendo:!!e.yendo,x:Math.round(e.x),y:Math.round(e.y)})), coste:()=>+costeMs.toFixed(2), precargado, sinGente:v=>(sinGente=!!v), relojFijo:ms=>{ ms=Math.max(0,+ms||0); if(ms&&!relojFijo){ tFijo=performance.now(); ult=tFijo; } else if(!ms&&relojFijo) ult=performance.now(); relojFijo=ms; return relojFijo; }, mira:(x,y,z)=>{ obj.z=z; obj.x=x; obj.y=y; ajusta(obj); Object.assign(cam,obj); colocaSalas(); despierta(); }, exterior:()=>ext&&{Y:ext.Y,X0:ext.X0,bordes:ext.bordes,alt:ext.alt,...ext.info()}, llegada:ia=>{ const e=actores.find(x=>x.ia===ia); return e?{r:e.r,x:Math.round(e.x),enRuta:e.q.length>0,est:e.est,sala:e.sala.id}:null; }, camara:()=>({cam:{...cam},obj:{...obj},zMin:zMin(),zMax:zMax(),vw,vh}), gato:()=>{ const s=salas.find(x=>x.kind==="comedor"), gt=bichos.gato; if(!s||!gt.x) return null; const c=Cp.pie(s,Cp.fuga(s,cam),gt.x,.16), [px,py]=aPantalla(c.x+3*gt.d*c.k,c.y-8*c.k), r=vista.getBoundingClientRect(); return {x:r.left+px,y:r.top+py,wx:c.x,wy:c.y,mimo:gt.mimo,sala:s.id}; }, /* v673: el gato en pantalla (pruebas) */ capas:()=>capas.info(), nav:()=>nav, simula:(seg,dt=.03)=>{ let mal=0, n=0; for(let i=0;i<seg/dt;i++){ paso(dt); n++; for(const a of actores){ if(a.enAsc||!nav) continue; const h=nav.enMuro(a.r,a.x); if(h&&(a.puerta!==h.id||puertaV(h.id).a<.5)) mal++; } } return {pasos:n,mal,actores:actores.length}; }, manda_a:(ia,id)=>{ const e=actores.find(x=>x.ia===ia), s=salas.find(x=>x.id===id); if(!e||!s) return false; suelta(e); e.q=plan(e,s.r,s.x+s.w/2); return e.q.length; }, ascensor:()=>({puerta:asc.puerta,estado:asc.estado,y:Math.round(asc.y),dentro:asc.dentro.length,cola:asc.q.length}), sitios:()=>salas.map(s=>{ const o=offDe(s); return {id:s.id,x:s.x,y:s.y,vx:s.x+(o?o[0]:0),vy:s.y+(o?o[1]:0)}; }), /* v666b: dónde se pinta cada sala (pruebas) */ puertas:()=>[...puertasV].map(([id,p])=>({id,a:+p.a.toFixed(3),uso:p.uso.size})) };   // v645: apertura de cada puerta (pruebas)
+window.refugioVivo={ fuera:()=>usaVivo()?hostFuera:null, manda:usaVivo, tieneGeo:()=>!!geoFuera, tomaGeo:()=>{ geoFuera=extraeSalas(hostFuera); hostFuera.innerHTML=""; }, motor:()=>({vivo:usaVivo(),raf:!!raf,dibujos:nDibujos,fotogramas:nBucle,camara:enCam,lod:lodPintado,capas:capas.info(),laminas:laminas.info(),trabajo:{...trabajo},lienzo:[lienzo.width,lienzo.height],nodosTorre:torre.querySelectorAll("*").length,lleno}), ajustes:abreAjustes, pinta:j=>{ setTimeout(()=>{ try{ sincroniza(j); }catch(e){ console.error("refugio vivo:",e); } },0); }, censo:()=>actores.filter(e=>!e.yendo).map(e=>({ia:e.ia,sala:e.sala.titulo,salaId:e.sala.id,est:e.est,pose:e.q.length?(e.pose==="walk"?"anda":e.pose):e.pose,gesto:window.RefugioPersonajes?window.RefugioPersonajes.gestoDe(e.pose,{est:e.est,habla:e.habla,enAsc:e.enAsc},window.RefugioPersonajes.figura(e.ia)):"",enRuta:e.q.length>0,x:Math.round(e.x),fila:e.r,filaSala:e.sala.r,a:e.a||""})), salas:()=>salas.map(s=>({id:s.id,titulo:s.titulo,tipo:s.tipo,...(datos[s.id]||{})})), enfoca:id=>{ const s=salas.find(x=>x.id===id); if(!s) return false; obj.z=zMax(); obj.x=s.x+Math.min(s.w,vw/obj.z)/2; obj.y=s.y+s.h/2; ajusta(obj); ajustaYa(); return true; }, mueve:(dx,dy)=>{ obj.x+=dx/obj.z; obj.y+=dy/obj.z; ajusta(obj); ajustaYa(); }, lectura:genteDeHilos, fueraDeSalas, franjaTitulo, transito:()=>actores.filter(e=>e.q.length).map(e=>({ia:e.ia,puerta:e.puerta||null,enAsc:!!e.enAsc,carpeta:!!e.lleva,yendo:!!e.yendo,x:Math.round(e.x),y:Math.round(e.y)})), coste:()=>+costeMs.toFixed(2), precargado, sinGente:v=>(sinGente=!!v), relojFijo:ms=>{ ms=Math.max(0,+ms||0); if(ms&&!relojFijo){ tFijo=performance.now(); ult=tFijo; } else if(!ms&&relojFijo) ult=performance.now(); relojFijo=ms; return relojFijo; }, mira:(x,y,z)=>{ obj.z=z; obj.x=x; obj.y=y; ajusta(obj); Object.assign(cam,obj); colocaSalas(); despierta(); }, exterior:()=>ext&&{Y:ext.Y,X0:ext.X0,bordes:ext.bordes,alt:ext.alt,...ext.info()}, llegada:ia=>{ const e=actores.find(x=>x.ia===ia); return e?{r:e.r,x:Math.round(e.x),enRuta:e.q.length>0,est:e.est,sala:e.sala.id}:null; }, camara:()=>({cam:{...cam},obj:{...obj},zMin:zMin(),zMax:zMax(),vw,vh}), gato:()=>{ const s=salas.find(x=>x.kind==="comedor"), gt=bichos.gato; if(!s||!gt.x) return null; const c=Cp.pie(s,Cp.fuga(s,cam),gt.x,.16), [px,py]=aPantalla(c.x+3*gt.d*c.k,c.y-8*c.k), r=vista.getBoundingClientRect(); return {x:r.left+px,y:r.top+py,wx:c.x,wy:c.y,mimo:gt.mimo,sala:s.id}; }, /* v673: el gato en pantalla (pruebas) */ capas:()=>capas.info(), nav:()=>nav, simula:(seg,dt=.03)=>{ let mal=0, n=0; for(let i=0;i<seg/dt;i++){ paso(dt); n++; for(const a of actores){ if(a.enAsc||!nav) continue; const h=nav.enMuro(a.r,a.x); if(h&&(a.puerta!==h.id||puertaV(h.id).a<.5)) mal++; } } return {pasos:n,mal,actores:actores.length}; }, manda_a:(ia,id)=>{ const e=actores.find(x=>x.ia===ia), s=salas.find(x=>x.id===id); if(!e||!s) return false; suelta(e); e.q=plan(e,s.r,s.x+s.w/2); return e.q.length; }, ascensor:()=>({puerta:asc.puerta,estado:asc.estado,y:Math.round(asc.y),dentro:asc.dentro.length,cola:asc.q.length}), sitios:()=>salas.map(s=>{ const o=offDe(s); return {id:s.id,x:s.x,y:s.y,vx:s.x+(o?o[0]:0),vy:s.y+(o?o[1]:0)}; }), /* v666b: dónde se pinta cada sala (pruebas) */ puertas:()=>[...puertasV].map(([id,p])=>({id,a:+p.a.toFixed(3),uso:p.uso.size})) };   // v645: apertura de cada puerta (pruebas)
 setInterval(()=>{ if(!document.hidden&&activo()&&typeof J!=="undefined"&&J) sincroniza(J); },2000);
 addEventListener("oficina-apaisado",()=>setTimeout(()=>{ encuadrada=false; mide(); },80));   // v625: al girar el móvil, se encuadra de nuevo
 aplicaModo();
