@@ -4643,7 +4643,7 @@ function llevarDe(b, hilo) {
   const rec = opc && opc.voto ? opc.ops.find((o) => o.l === opc.voto) : null;
   const deId = (String(b.id || "").match(/^(claude|cursor|coo)\b/i) || String(b.tit || "").match(/^(claude|cursor|coo)\b/i) || [])[1];
   const de = b.de && b.de !== "Grok" ? b.de : !b.de && deId ? deId[0].toUpperCase() + deId.slice(1).toLowerCase() : "Coo", qp = quePasaDe(b.tit);
-  const l1 = `📋 <@${HUMANO}> En el canal de las IAs (${de}, ${hhmm(b.t)})${qp ? `: «${qp}»` : ""}. Nadie te lo había preguntado aquí.`
+  const l1 = `📋 Humano: en el canal de las IAs (${de}, ${hhmm(b.t)})${qp ? `: «${qp}»` : ""}. Nadie te lo había preguntado aquí.`
     + (rec ? ` Recomendada: ${rec.l}, ${llanoS(rec.t).replace(/[.\s]+$/, "").slice(0, 140)}${opc.porque ? ` (${llanoS(opc.porque).replace(/[.\s]+$/, "").slice(0, 120)})` : ""}.` : "");
   const hace = IAS.includes(p.de) ? p.de : "Coo";
   return { clave: `llevar:${hilo}:${b.id || b.t}`, texto: `${l1}\n[te toca: ${preg}] [lo hace: ${hace} — seguir con lo que decidas]`, de, hace, t: b.t };
@@ -4854,14 +4854,16 @@ function crearTema(req, res) {
     const ia = temaDeIA(req, j);
     const lineas = [`*Hilo: ${titulo}*`];
     if (ia) lineas.push(`🤖 Oficina: tema abierto por ${limpia(j.autor, 60).replace(/\n/g, " ") || "una IA"} (no por Humano)`);
+    else lineas.push("🤖 Oficina: tema de Humano");   // v762: lo publica el bot (con su cuenta Slack le suscribía al hilo y cada IA le notificaba)
     if (objetivo) lineas.push(`🎯 Objetivo: ${objetivo}`);
     if (origen || quien) lineas.push(`📥 Origen: ${[origen, quien].filter(Boolean).join(" · ")}`);
     if (detalle) lineas.push("", detalle);
     if (desp.length) lineas.push("", desp.map((d) => "@" + d).join(" ") + " tema nuevo: mirad el objetivo y decidme cómo lo atacamos.");
     const texto = lineas.join("\n");
     if (j.prueba) return fin(200, { ok: true, prueba: true, texto, comoIA: ia });
-    const tok = ia ? cfg().SLACK_BOT_TOKEN : tokenHumano();   // v754: la IA nunca cae al token de Humano
-    if (!tok) return fin(409, { ok: false, error: ia ? "falta SLACK_BOT_TOKEN: una IA no publica con la cuenta de Humano" : "falta el token en ~/.config/oficina-slack.env" });
+    // v754: la IA nunca cae al token de Humano. v762: tampoco cuando lo pulsa él: SIEMPRE el bot
+    const tok = cfg().SLACK_BOT_TOKEN;
+    if (!tok) return fin(409, { ok: false, error: "falta SLACK_BOT_TOKEN: la oficina no abre temas con la cuenta de Humano" });
     if (ia) desp.length = 0;   // y no despierta a nadie «como Humano»
     const t = texto.replace(/(^|[\s(])@(coo)\b/gi, (_, a, n) => `${a}<@${MENC[n.toLowerCase()]}>`);
     try {
@@ -4893,13 +4895,13 @@ const relevoDeps = {
   despierta: (ia, texto, h) => { try { if (ia === "Cursor") lanzarCursorComoHumano(texto, h.ts, h.ts); else lanzarClaudeComoHumano(texto, h.ts, h.ts); return true; } catch (e) { return false; } },
   // SOLO con publicarComoHumano encendido (relevo-auto.js no la llama si no): el hilo nuevo y «Sigue en» en el viejo, con su cuenta
   publica: async ({ titulo, detalle, viejo }) => {
-    const tok = tokenHumano(); if (!tok) return { ok: false, error: "falta el token en ~/.config/oficina-slack.env" };
+    const tok = cfg().SLACK_BOT_TOKEN; if (!tok) return { ok: false, error: "falta SLACK_BOT_TOKEN" };   // v762: con el bot, no con la cuenta de Humano
     const limpia = (x) => String(x || "").replace(/[<>]/g, "");
     const k = await slackPost({ channel: CH, text: [`*Hilo: ${limpia(titulo)}*`, "📥 Origen: Relevo automático", "", limpia(detalle)].join("\n") }, tok);
     anota(`relevo automático: tema nuevo «${titulo}» ${k.ok ? "ok " + k.ts : "error " + k.error}`);
     if (!k.ok) return { ok: false, error: "Slack: " + k.error };
     const url = enlace(k.ts, k.ts);
-    try { await slackPost({ channel: CH, thread_ts: viejo, text: ENC.conPrefijo(`🧵 Sigue en «${limpia(titulo)}»: ${url}`) }, cfg().SLACK_BOT_TOKEN || tok); } catch (e) {}   // v661: no con el nombre de Humano
+    try { await slackPost({ channel: CH, thread_ts: viejo, text: ENC.conPrefijo(`🧵 Sigue en «${limpia(titulo)}»: ${url}`) }, tok); } catch (e) {}   // v661: no con el nombre de Humano
     [1500, 11000].forEach((ms) => setTimeout(() => { tic(true).catch(() => {}); }, ms));
     return { ok: true, ts: k.ts, url };
   },
@@ -4972,7 +4974,7 @@ async function jiraVigia({ JIRA_F = JIRA_F_REAL, auth = jiraCred() } = {}) {
       `📥 Origen: Jira · ${limpio(n.quien)}`, "", limpio(n.texto).slice(0, 1800), "", `🔗 ${n.url}${n.estado ? " · estado: " + n.estado : ""}`];
     const texto = lineas.join("\n").replace(/\n{3,}/g, "\n\n");
     if (process.env.JIRA_PRUEBA) { anota(`JIRA (prueba, no publico) ${n.id}:\n${texto}`); v.vistos[n.id] = ahora; continue; }
-    const tok = tokenHumano(); if (!tok) { anota("JIRA: falta el token de la oficina; no publico"); break; }
+    const tok = cfg().SLACK_BOT_TOKEN; if (!tok) { anota("JIRA: falta SLACK_BOT_TOKEN; no publico"); break; }   // v762: con el bot, no con la cuenta de Humano
     const k = await slackPost({ channel: CH, text: texto }, tok);
     anota(`JIRA tema «${n.tit}» (${n.tipo}) ${k.ok ? "ok " + k.ts : "error " + k.error}`);
     if (k.ok) v.vistos[n.id] = ahora;
