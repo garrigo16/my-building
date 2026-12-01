@@ -92,6 +92,12 @@ body.rv-lleno .torre-cab{display:none}
 .rv-toca.hay{background:${C.cobreL};color:#2a1508;font-weight:700}
 .rv-toca span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rv-toca b{flex:none;font-variant-numeric:tabular-nums}
+#rv .rv-barra>#update{flex:0 1 auto;min-width:0;flex-wrap:nowrap;gap:6px;margin:0;padding:2px 8px;min-height:32px;border:1px solid #6a5a4c;border-radius:6px;background:transparent;color:#d3c6b4;font-size:12.5px;line-height:1.3}   /* v809b: #update en la franja del Edificio */
+#rv .rv-barra>#update .up-txt{flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#rv .rv-barra>#update:is(.up-lista,.up-pospuesta,.up-estrenando,.up-estrenada){border-color:${C.cobreL};color:#fff}
+#rv .rv-barra>#update .up-btn{padding:2px 9px;font-size:12px;white-space:nowrap}
+#rv .rv-barra>#update .up-auto{margin-left:2px;font-size:12px}
+@media (max-width:760px){#rv .rv-barra>#update .up-auto{display:none}}
 .rv-cuenta{flex:none;display:flex;gap:9px;padding:0 4px;font-variant-numeric:tabular-nums;white-space:nowrap;color:#d3c6b4}
 .rv-cuenta b{color:#fff}
 .rv-vista{position:relative;overflow:hidden;background:${C.roca2};cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;outline-offset:-3px}
@@ -1191,13 +1197,22 @@ function enPizarra(s,e){
 // «Ver todo lo demás» (regla de index.html v399): antes, F desde la portada dejaba la pantalla en negro. real = pantalla completa del
 // navegador también (F y «Modo TV», como el modo TV de siempre); el botón solo llena la ventana.
 let plegadoAntes=null, pantallaReal=false;
+// v809b: en el Edificio (rv-lleno) main se esconde
+// entera y con ella la línea #update («✔ Al día · vNNN», «Actualizar ahora», la casilla): pasa a la franja de arriba, tras «Te toca»,
+// y vuelve a su sitio al salir. Es el mismo nodo: index.html lo pinta y escucha sus clics igual.
+let casaUpdate=null;
+function llevaUpdate(si){
+  const u=document.getElementById("update"), b=rv.querySelector(".rv-barra"); if(!u||!b) return;
+  if(si){ if(u.parentNode===b) return; if(!casaUpdate){ casaUpdate=document.createComment("update"); u.before(casaUpdate); } rv.querySelector("#rv-toca").after(u); }
+  else if(casaUpdate&&u.parentNode===b) casaUpdate.after(u);
+}
 function ponLleno(si,real){
   if(si===lleno||(si&&!activo())) return; if(si) scrollAntes=scrollY;
   const det=document.getElementById("det-torre");
   if(si&&det){ plegadoAntes=!det.open; det.open=true; } else if(!si&&det&&plegadoAntes){ det.open=false; } if(!si) plegadoAntes=null;
   if(si&&real){ try{ if(!document.fullscreenElement) document.documentElement.requestFullscreen().then(()=>{ pantallaReal=lleno; },()=>{}); }catch(e){} }
   if(!si&&pantallaReal){ pantallaReal=false; try{ if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); }catch(e){} }
-  lleno=si; document.body.classList.toggle("rv-lleno",si); rv.querySelector("#rv-salir").hidden=!si;
+  lleno=si; document.body.classList.toggle("rv-lleno",si); rv.querySelector("#rv-salir").hidden=!si; llevaUpdate(si);
   encuadrada=false; mide(); if(si) vista.focus({preventScroll:true}); else scrollTo(0,scrollAntes);
 }
 document.addEventListener("keydown",e=>{

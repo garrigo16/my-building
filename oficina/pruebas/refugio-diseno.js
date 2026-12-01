@@ -71,10 +71,13 @@ module.exports = async ({ prueba, igual }) => {
     await prueba("v593c: pantalla completa ocupa la ventana, abre el hilo del tema (v619, sin ficha) y sale con Esc", async () => {
       await ev("refugioVivo.lleno(true)"); await hasta("refugioVivo.motor().lleno", "pantalla completa"); await espera(150);   // v726: sin botón #rv-lleno
       const c = await ev("(()=>{const r=document.querySelector('.torre-caja').getBoundingClientRect();return [r.left,r.top,r.width===innerWidth,r.height===innerHeight]})()"); igual(c, [0, 0, true, true], "ocupa la ventana");
+      const up = await ev("(()=>{pintaLineaUpdate(null,{interruptor:'auto',actual:{version:'809'}});const e=document.getElementById('update'),r=e.getBoundingClientRect(),b=document.querySelector('.rv-barra').getBoundingClientRect();return [e.hidden,r.width>0&&r.height>0,r.top>=b.top&&r.bottom<=b.bottom+1,/Al día · v809/.test(e.textContent),!!e.querySelector('[data-up-auto]')]})()");
+      igual(up, [false, true, true, true, true], "v809b: «✔ Al día · v809» y la casilla, a la vista en la franja de arriba del Edificio");
       await ev("[...document.querySelectorAll('.rv-sala')].find(b=>b.dataset.id.startsWith('t:')).click()"); await hasta("document.body.classList.contains('abierto')", "el hilo");
       const esc = () => ev("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))");
       await esc(); await hasta("!document.body.classList.contains('abierto')", "Esc cierra el hilo"); igual((await motor()).lleno, true, "sigue a pantalla completa");
       await esc(); await hasta("!refugioVivo.motor().lleno", "Esc sale"); igual(await ev("document.body.classList.contains('rv-lleno')"), false, "sin clase");
+      igual(await ev("(()=>{const e=document.getElementById('update');return [e.parentElement.tagName,e.nextElementSibling&&e.nextElementSibling.id,e.getBoundingClientRect().width>0]})()"), ["MAIN", "deti-tit", true], "v809b: al salir, #update vuelve a su sitio (vista clásica) y se ve");
     });
     await prueba("v593c: cambiar de diseño no cierra el tema abierto", async () => {
       await ev("abrir('100.1')"); await hasta("document.body.classList.contains('abierto')", "el tema abierto");

@@ -196,7 +196,7 @@ function lineaUpdate(u, ahora = Date.now()) {
     if (u.bloqueado) return null;
     return { que: "lista", texto: `⬆ Versión nueva lista${v(L) ? ": " + v(L) : ""}${trae} · se estrena sola en un momento`, botones: [] };
   }
-  if (u.aplicada && ahora - u.aplicada.t < 3 * MIN) return { que: "estrenada", texto: `✔ Actualizada a ${v(u.aplicada) || "la versión nueva"}`, botones: [] };   // v780b
+  if (u.aplicada && ahora - u.aplicada.t < 3 * MIN) return { que: "estrenada", texto: `✔ Actualizada a ${v(u.actual) || v(u.aplicada) || "la versión nueva"}`, botones: [] };   // v780b; v809b: la de HEAD (lo que corre), no la de la marca
   if (u.reciente && ahora - u.reciente.t < 3 * MIN) return { que: "estrenada", texto: `✔ Estrenada la ${v(u.reciente) || "versión nueva"} a las ${hhmm(u.reciente.t)}`, botones: [] };
   const K = u.cocina || [];
   if (K.length) {

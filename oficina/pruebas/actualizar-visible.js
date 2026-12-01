@@ -16,8 +16,40 @@ function pagina() {
   return (l, u) => { pinta(l, u); return b; };
 }
 
+// v809b: un DOM mínimo (padres e hijos, before/after) para mover #update de verdad con llevaUpdate de refugio-vivo.js
+function nodo(id, clase = "") { return { id, clase, hijos: [], parentNode: null }; }
+function mete(p, ...hs) { for (const h of hs) { h.parentNode = p; p.hijos.push(h); } return p; }
+function saca(n) { const p = n.parentNode; if (p) p.hijos.splice(p.hijos.indexOf(n), 1); n.parentNode = null; }
+function pon(n, ref, d) { saca(n); const p = ref.parentNode; p.hijos.splice(p.hijos.indexOf(ref) + d, 0, n); n.parentNode = p; }
+function conMovimiento(n) { n.before = (x) => pon(x, n, 0); n.after = (x) => pon(x, n, 1); return n; }
+
 module.exports = async ({ prueba, igual, casa }) => {
   console.log("v809: el estado de las actualizaciones y la casilla, siempre a la vista");
+  await prueba("v809b en el Edificio (body.rv-lleno, la vista por defecto) #update va a la franja de arriba, sin quedar dentro de lo que se esconde; al salir vuelve a su sitio", async () => {
+    const rvj = fs.readFileSync(path.join(__dirname, "..", "public", "refugio-vivo.js"), "utf8");
+    // lo que esconde el Edificio: main>*:not(#det-torre) (y #update está en main en el HTML)
+    casa(rvj, /body\.rv-lleno [^{]*main>\*:not\(#det-torre\)[^{]*\{display:none!important\}/, "(el Edificio esconde lo de main)");
+    const html = fs.readFileSync(path.join(__dirname, "..", "public", "index.html"), "utf8");
+    casa(html, /<main>[\s\S]{0,400}<div id="update"/, "(#update vive en main)");
+    const fn = rvj.match(/\nlet casaUpdate=null;\nfunction llevaUpdate\(si\)\{[\s\S]*?\n\}\n/);
+    igual(!!fn, true, "refugio-vivo.js lleva #update a la franja del Edificio (llevaUpdate)");
+    casa(rvj, /function ponLleno\([\s\S]{0,1500}classList\.toggle\("rv-lleno",si\)[^\n]*llevaUpdate\(si\)/, "al entrar y salir del Edificio (ponLleno)");
+    const main = nodo("main"), up = nodo("update"), deti = nodo("deti-tit"), barra = nodo("", "rv-barra"), toca = conMovimiento(nodo("rv-toca")), cuenta = nodo("rv-cuenta");
+    mete(main, nodo("reinicio"), conMovimiento(up), deti); mete(barra, toca, nodo("rv-pizarra"), nodo("rv-fb"), cuenta);
+    const doc = { getElementById: (id) => (id === "update" ? up : null), createComment: () => conMovimiento(nodo("#comentario")) };
+    const rv = { querySelector: (s) => (s === ".rv-barra" ? barra : s === "#rv-toca" ? toca : null) };
+    const lleva = new Function("document", "rv", fn[0] + "\nreturn llevaUpdate;")(doc, rv);
+    // ¿lo esconde el Edificio? hijo directo de main (y no #det-torre), o dentro de un .rv-barra escondido sin html.mv
+    const oculto = (n) => (n.parentNode === main && n.id !== "det-torre") || (n.parentNode && n.parentNode.clase === "rv-barra" && /(^|[,}\n])\s*body\.rv-lleno[^,{]*\.rv-barra[^,{]*[,{][^}]*display:none/.test(rvj));
+    igual(oculto(up), true, "(antes: dentro de main, escondida)");
+    lleva(true);
+    igual([up.parentNode === barra, barra.hijos.indexOf(up), oculto(up)], [true, 1, false], "en el Edificio: en la franja, tras «Te toca», a la vista");
+    lleva(true); igual(barra.hijos.filter((x) => x === up).length, 1, "(dos veces: sigue una)");
+    casa(rvj, /#rv \.rv-barra>#update\{[^}]*\}/, "con su estilo en la franja (sin márgenes de la vista clásica)");
+    lleva(false);
+    igual([up.parentNode === main, main.hijos.indexOf(up) === main.hijos.indexOf(deti) - 1], [true, true], "al salir: vuelve a main, antes de «Te toca»");
+    lleva(true); igual(up.parentNode === barra, true, "y vuelve a la franja al entrar otra vez");
+  });
   await prueba("v809 sin versión pendiente: «✔ Al día · v807» y la casilla «Actualizaciones automáticas», a la vista", async () => {
     const p = pagina(), b = p(null, { modo: "auto", interruptor: "auto", lista: null, cocina: [], actual: { sha: "7cad459", version: "807" } });
     igual(b.hidden, false, "la línea no se esconde");
@@ -61,6 +93,18 @@ module.exports = async ({ prueba, igual, casa }) => {
       const antes = { lista: S.upd.lista, cocina: S.upd.cocina, actual: S.upd.actual };
       try { S.upd.lista = k.lista; S.upd.cocina = k.cocina; S.upd.actual = k.actual;
         const e = S.estadoUpdate(); igual([e.actual && e.actual.version, e.lista && e.lista.version], ["807", "809"], "el estado lo lleva a la página");
+      } finally { Object.assign(S.upd, antes); }
+    });
+    await prueba("v809b «✔ Actualizada a …» dice la versión de HEAD (lo que corre), no la de la marca vieja", async () => {
+      const k = await U.miraCocina({ ejecuta: S.run, repo: CA, cfg: U.COCINA, memo: {} });
+      igual(k.actual && k.actual.version, "809", "(el principal: HEAD en la v809)");
+      const antes = { aplicada: S.upd.aplicada, actual: S.upd.actual, lista: S.upd.lista, cocina: S.upd.cocina };
+      try {
+        S.aplicadaAlArrancar({ autoAplicada: { version: "780", t: Date.now() - 3600e3 } });   // la marca guardada decía v780
+        S.upd.actual = k.actual; S.upd.lista = null; S.upd.cocina = [];
+        const e = S.estadoUpdate(); casa(e.linea && e.linea.texto, /^✔ Actualizada a v809$/, "el servidor: la de HEAD");
+        const b = pagina()(e.linea, e); casa(b.innerHTML, /Actualizada a v809/, "la página pinta la v809"); igual(/v780/.test(b.innerHTML), false, "y no la v780");
+        S.upd.actual = null; casa(S.estadoUpdate().linea.texto, /Actualizada a v780/, "(sin saber HEAD todavía: la de la marca)");
       } finally { Object.assign(S.upd, antes); }
     });
   } finally { fs.rmSync(T, { recursive: true, force: true }); }
