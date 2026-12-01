@@ -109,8 +109,17 @@ function listaParaCoord(hilos, canal, previas = {}, ahora = Date.now()) {
     const l = { ts: iso(ahora), id: "sf-" + h.ts, de: "oficina", canal, thread_ts: h.ts, titulo, por, modo,
       estado: corta(h.delegado && h.delegado.antes ? h.delegado.antes : h.motivo || "", 200), url: h.url || "", desde: iso(ahora),
       texto: `${TEXTO_MODO[modo]}: «${corta(titulo, 90)}» (${por})` };
+    // v805: un escalado a coord-salesforce es una tarea suya con hora límite (server.js vigilaEscalados): en su lista, como
+    // «escalado» (salvo lo que espera a Humano o él tiene en pausa/deshecho), con «limite» y lo que hay que hacer antes de esa hora
+    const e = h.escalado;
+    if (e && e.a === SF && e.limite) {
+      if (["tuyo", "ias-trabajando", "sin-pasar"].includes(l.modo)) { l.modo = "escalado"; l.texto = `${TEXTO_MODO.escalado}: «${corta(titulo, 90)}» (${por})`; }
+      const hh = (t) => new Date(t).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
+      Object.assign(l, { escalado: iso(e.desde0 || e.t || ahora), limite: iso(e.limite), ...(e.recogido ? { recogido: true } : {}), ...(e.sinRecoger ? { sinRecoger: true } : {}) });
+      l.texto += ` · Recógelo antes de las ${hh(e.limite)} (apúntalo en delegados o deja un latido); si no, se avisa al jefe`;
+    }
     const p = previas[l.id];
-    if (p) { l.desde = p.desde || p.ts || l.desde; if (p.modo === l.modo && p.titulo === l.titulo && p.por === l.por && p.estado === l.estado) l.ts = p.ts || l.ts; }
+    if (p) { l.desde = p.desde || p.ts || l.desde; if (p.modo === l.modo && p.titulo === l.titulo && p.por === l.por && p.estado === l.estado && p.limite === l.limite && !!p.sinRecoger === !!l.sinRecoger) l.ts = p.ts || l.ts; }
     out.push(l);
   }
   return out.sort((a, b) => (a.thread_ts < b.thread_ts ? -1 : 1));
@@ -143,7 +152,7 @@ async function quizaParaCoord(hilos, canal, st, { listo = true, fichero = PARA_C
   st.temas = firma; anotar(`SALESFORCE: lista para coord-salesforce actualizada (${ls.length} tema(s))`); return "anotada";
 }
 // (para no leer el fichero en cada vuelta: solo se llama a escribeParaCoord si la lista cambió respecto a la última)
-function huellaSF(hilos) { return (hilos || []).filter((h) => h && h.sf && h.estado !== "cerrado").map((h) => `${h.ts}|${h.sf.modo}|${h.titulo}|${(h.sf.por || []).join(";")}|${(h.delegado && h.delegado.antes) || h.motivo || ""}`).sort().join("\n"); }
+function huellaSF(hilos) { return (hilos || []).filter((h) => h && h.sf && h.estado !== "cerrado").map((h) => `${h.ts}|${h.sf.modo}|${h.titulo}|${(h.sf.por || []).join(";")}|${(h.delegado && h.delegado.antes) || h.motivo || ""}|${(h.escalado && h.escalado.limite) || ""}|${(h.escalado && h.escalado.sinRecoger) || ""}`).sort().join("\n"); }
 
 // =====================================================================================================================
 // A) El estado de los coordinadores

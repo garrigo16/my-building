@@ -4114,6 +4114,7 @@ async function refrescar() {
     a.linea = lineaDeHoy(ultimo.slack || [], a.hilos, ini.getTime());
     // v585 (pedido 21): el único punto del invariante, justo antes de publicar. No lanza nada: deja la señal para el guardián
     try { DUENOS.publica(a, { logs: LOGS, ...vueltaSinBloqueo }); } catch (e) { anota(`v585 dueños: ${limpiaErr(e.message)}`); }
+    try { vigilaEscalados(a.hilos, Date.now()); } catch (e) {}   // v805: plazo de 1 h para el coordinador; si no, aviso al jefe
     if (!estado.listo || estado.heredado) { const s = (t) => t ? Math.round((t - arranque) / 100) / 10 + " s" : "—";   // v280: cuánto tarda en arrancar (v566: o en dejar de enseñar lo heredado)
       anota(`arranque: lista en ${s(Date.now())} (Slack a los ${s(tArranque.slack)}, canal git a los ${s(tArranque.git)}, vuelta ${vuelta})`); }
     delete errores.analisis;   // v565: analizado bien: fuera el aviso (antes, un fallo suelto de analizar se quedaba pintado hasta reiniciar)
@@ -4797,6 +4798,42 @@ function anotaEscalado(h) {
     : `${e.ia} parado en «${tema}»: relanzado por la oficina${hr ? ` a las ${hr}` : ""} y sigue sin bloque ni latido (${e.n || 1} despertar${(e.n || 1) > 1 ? "es" : ""})`;
   const linea = `${new Date(e.t).toLocaleString("sv-SE", { timeZone: "Europe/Madrid" })} | escalado | ${h.ts} | ${e.a} | ${que}\n`;
   try { fs.mkdirSync(require("path").dirname(LE), { recursive: true }); fs.appendFileSync(LE, linea); } catch (x) {}
+}
+// v805: cada escalado es una TAREA del coordinador al que va, con hora límite:
+// 1 h de horario (L-V 8-20) desde el PRIMER escalado (el de <escalados>-vistos.json, que no se reinicia con la oficina). Va en
+// h.escalado (desde0, limite) y en su línea de para-coord-salesforce.jsonl. Recogido = apuntado a mano en delegados, un latido en el
+// hilo, o que ya no esté escalado (alguien lo movió). Pasada la hora sin recoger: UNA línea para el jefe en escalados.log (tipo
+// «sin recoger», a «el jefe»), sin repetir ni tras reiniciar (clave «…:jefe» en el mismo -vistos.json).
+const ESC_PLAZO = 60 * 60e3, escSinRecoger = new Set();
+function limiteEscalado(t0, plazo = ESC_PLAZO) {
+  let t = t0, falta = plazo;
+  for (let i = 0; i < 40 && falta > 0; i++) {
+    const d = new Date(t), ini = new Date(t), fin = new Date(t); ini.setHours(8, 0, 0, 0); fin.setHours(20, 0, 0, 0);
+    if (d.getDay() === 0 || d.getDay() === 6 || t >= fin.getTime()) { const n = new Date(t); n.setDate(n.getDate() + 1); n.setHours(8, 0, 0, 0); t = n.getTime(); continue; }
+    if (t < ini.getTime()) { t = ini.getTime(); continue; }
+    const usa = Math.min(falta, fin.getTime() - t); t += usa; falta -= usa;
+  }
+  return t;
+}
+function vigilaEscalados(hilos, ahora = Date.now()) {
+  const LE = logEscalados();
+  for (const h of hilos || []) {
+    const e = h && h.escalado; if (!e || !e.a || h.estado === "cerrado") continue;
+    const k = `${h.ts}:${e.desde || 0}`;
+    let t0 = +e.t || ahora;
+    if (LE) { try { yaEscalado(LE, `${k}:v805`); } catch (x) {} const o = (vistosDisco && vistosDisco.o) || {}; if (o[k]) t0 = Math.min(t0, o[k]); else if (o[`${k}:v805`]) t0 = Math.min(t0, o[`${k}:v805`]); }
+    const lim = limiteEscalado(t0);
+    e.desde0 = t0; e.limite = lim;
+    const recogido = !!((h.delegado && !h.delegado.auto) || h.latido);
+    if (recogido) { e.recogido = true; continue; }
+    if (ahora < lim) continue;
+    e.sinRecoger = true;
+    const kj = `${k}:jefe`; if (escSinRecoger.has(kj)) continue; escSinRecoger.add(kj);
+    if (!LE || yaEscalado(LE, kj)) continue;
+    const tema = e.tema || h.titulo || "";
+    const linea = `${new Date(ahora).toLocaleString("sv-SE", { timeZone: "Europe/Madrid" })} | sin recoger | ${h.ts} | el jefe | ${e.a} no ha recogido el escalado de las ${hhmm(t0)} en «${tema}» (plazo: las ${hhmm(lim)}): pásaselo o recógelo tú\n`;
+    try { fs.mkdirSync(require("path").dirname(LE), { recursive: true }); fs.appendFileSync(LE, linea); } catch (x) {}
+  }
 }
 // v783: un humano (Humano o un compañero; nunca una IA ni un bot) que responde en un hilo con señales de confusión o de
 // fallo abre al momento una alarma para el coordinador, antes de que Humano lo vea: una línea en escalados.log vía anotaEscalado
@@ -5927,7 +5964,7 @@ if (PRUEBAS) module.exports = { auditaToca, temaDeIA, quienDe: (m) => quien(m), 
 module.exports.quienTrabaja = quienTrabaja;   // v723
 if (PRUEBAS) module.exports.tituloHilo = tituloHilo;   // v734
 if (PRUEBAS) module.exports.lineaDeHoy = lineaDeHoy;   // v799
-if (PRUEBAS) Object.assign(module.exports, { anotaEscalado, hhmmSi });   // v786
+if (PRUEBAS) Object.assign(module.exports, { anotaEscalado, hhmmSi, vigilaEscalados, limiteEscalado });   // v786 (v805: vigilaEscalados)
 if (PRUEBAS) module.exports.versionAppPc = versionAppPc;   // v743
 if (PRUEBAS) Object.assign(module.exports, { traerYa, traerYaRuta, traerYaHilo, TEXTO_TRAER_YA });   // v755
 if (PRUEBAS) Object.assign(module.exports, { quitaRepetidos, reservaEnvio, REPETIDO_SEG });   // v779
