@@ -136,6 +136,8 @@ const vista=rv.querySelector("#rv-vista"), lienzo=rv.querySelector("#rv-lienzo")
 // v730: HDR y P3 automáticos: clases html.hdr / html.p3 (cambian solas si cambias de monitor); con P3 el lienzo va en display-p3 (si no, sRGB)
 const mqHdr=matchMedia("(dynamic-range: high)"), mqP3=matchMedia("(color-gamut: p3)"), marcaGama=()=>{ const h=document.documentElement.classList; h.toggle("hdr",mqHdr.matches); h.toggle("p3",mqP3.matches); };
 marcaGama(); for(const m of [mqHdr,mqP3]) m.addEventListener("change",marcaGama);
+// v741 (G-app): capa WebGPU HDR de las luces encima del lienzo; solo con navigator.gpu y pantalla HDR (si no, no hace nada: v730)
+const lucesHdr=window.LucesHDR?window.LucesHDR.instala({lienzo,win:window}):null;
 const g=(mqP3.matches&&(()=>{ try{ return lienzo.getContext("2d",{alpha:false,colorSpace:"display-p3"}); }catch(e){ return null; } })())||lienzo.getContext("2d",{alpha:false});
 const menosMov=matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -943,13 +945,14 @@ function dibuja(t,mov){
   // reparto: cada actor en su sala; quien cruza puerta, rellano o escalera va después, sin recorte
   const porSala=new Map(), fuera=[];
   for(const a of actores){ if(a.enAsc||a.fuera) continue; if(a.x+50<x0||a.x-50>x1||a.y<y0-30||a.y-80>y1) continue; const c=pieDe(a,vs); c.a=a; if(c.s&&!a.puerta){ if(!porSala.has(c.s.id)) porSala.set(c.s.id,[]); porSala.get(c.s.id).push(c); } else fuera.push(c); }
-  const conGlobo=[], tonos=new Map();
+  const conGlobo=[], tonos=new Map(), lucesV=[];
   const offs=new Map();
   for(const s of salas){
     const o=offDe(s), ox=o?o[0]:0, oy=o?o[1]:0; if(o) offs.set(s.id,o);
     if(s.x+ox>x1||s.x+s.w+ox<x0||s.y+oy>y1||s.y+s.h+oy<y0) continue;
     const nG=conGlobo.length; if(o){ g.save(); g.translate(ox,oy); }   // v666b: la sala (y su gente) se pinta donde va camino de su sitio
     const d=datos[s.id]||{}, est=visV2(s,d), v=vs(s), def=defDe(s,est), gente=(porSala.get(s.id)||[]).sort((a,b)=>b.a.p-a.a.p); tonos.set(s.id,def.tono);
+    if(lucesHdr&&def.capas.some(b=>b.luz)) lucesV.push({x:s.x+ox+s.w/2,y:s.y+oy+s.h*.25,r:Math.min(s.w,s.h)*.45,est});   // v741: halo de su lámpara en la capa HDR
     // v615: casco y puertas en perspectiva en una lámina por sala (un drawImage en vez de unas 15 órdenes); lleva su propio recorte,
     // así que va antes del recorte de la sala para no recortar dos veces el borde suavizado
     // v666: casco, puertas y alfombra en vivo (antes una lámina por sala que se rehacía con cada zoom, paseo o reordenación)
@@ -1002,6 +1005,7 @@ function dibuja(t,mov){
   fuera.sort((a,b)=>b.a.p-a.a.p).forEach(c=>{ pintaActor(c.a,c); conGlobo.push(c); });
   if(nav) for(const pu of nav.puertas){ if(!puertaV(pu.id).uso.size) continue; for(const [id,lado] of [[pu.salaA,1],[pu.salaB,0]]){ const s=id&&salaPorId(id); if(s&&tonos.has(s.id)){ g.save(); const o=offs.get(s.id); if(o) g.translate(o[0],o[1]); g.beginPath(); g.rect(s.x-1,s.y,s.w+2,s.h); g.clip(); Ar.jamba(g,s,vs(s),lado,tonos.get(s.id)); g.restore(); } } }
   if(ext){ ext.entradaDelante(g,puertaV("pX").a); ext.delante(g,x0,x1); ext.clima(g,tAmb,camara||mov,x0,y0,x1,y1,z); }
+  if(lucesHdr) lucesHdr.pinta(lucesV,T,luzA);   // v741: las luces van a la capa HDR antes de globos y nombres (el texto no pasa por ella)
   /* globos y nombres, siempre encima */
   const aN=clampN((z-.5)/.1,0,1);
   if(!sinGente) for(const c of conGlobo){
