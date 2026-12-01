@@ -33,7 +33,9 @@ module.exports = async ({ prueba, igual, casa }) => {
     casa(html, /<main>[\s\S]{0,400}<div id="update"/, "(#update vive en main)");
     const fn = rvj.match(/\nlet casaUpdate=null;\nfunction llevaUpdate\(si\)\{[\s\S]*?\n\}\n/);
     igual(!!fn, true, "refugio-vivo.js lleva #update a la franja del Edificio (llevaUpdate)");
-    casa(rvj, /function ponLleno\([\s\S]{0,1500}classList\.toggle\("rv-lleno",si\)[^\n]*llevaUpdate\(si\)/, "al entrar y salir del Edificio (ponLleno)");
+    casa(rvj, /function ponLleno\([\s\S]{0,1500}classList\.toggle\("rv-lleno",si\)[^\n]*llevaUpdate\(si\|\|document\.body\.classList\.contains\("rv-solo"\)\)/, "al entrar y salir del Edificio (ponLleno), sin sacarla si sigue «solo el Refugio»");
+    // v809c (con body.rv-solo #update quedaba 0×0 dentro de main oculta): «solo el Refugio» también la lleva a la franja
+    casa(rvj, /function aplicaSolo\([\s\S]{0,1500}classList\.toggle\("rv-solo",si\);\s*llevaUpdate\(si\|\|lleno\)/, "al entrar y salir de «solo el Refugio» (aplicaSolo)");
     const main = nodo("main"), up = nodo("update"), deti = nodo("deti-tit"), barra = nodo("", "rv-barra"), toca = conMovimiento(nodo("rv-toca")), cuenta = nodo("rv-cuenta");
     mete(main, nodo("reinicio"), conMovimiento(up), deti); mete(barra, toca, nodo("rv-pizarra"), nodo("rv-fb"), cuenta);
     const doc = { getElementById: (id) => (id === "update" ? up : null), createComment: () => conMovimiento(nodo("#comentario")) };

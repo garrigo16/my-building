@@ -1212,7 +1212,7 @@ function ponLleno(si,real){
   if(si&&det){ plegadoAntes=!det.open; det.open=true; } else if(!si&&det&&plegadoAntes){ det.open=false; } if(!si) plegadoAntes=null;
   if(si&&real){ try{ if(!document.fullscreenElement) document.documentElement.requestFullscreen().then(()=>{ pantallaReal=lleno; },()=>{}); }catch(e){} }
   if(!si&&pantallaReal){ pantallaReal=false; try{ if(document.fullscreenElement) document.exitFullscreen().catch(()=>{}); }catch(e){} }
-  lleno=si; document.body.classList.toggle("rv-lleno",si); rv.querySelector("#rv-salir").hidden=!si; llevaUpdate(si);
+  lleno=si; document.body.classList.toggle("rv-lleno",si); rv.querySelector("#rv-salir").hidden=!si; llevaUpdate(si||document.body.classList.contains("rv-solo"));   // v809c: también en «solo el Refugio»
   encuadrada=false; mide(); if(si) vista.focus({preventScroll:true}); else scrollTo(0,scrollAntes);
 }
 document.addEventListener("keydown",e=>{
@@ -1243,7 +1243,7 @@ function aplicaSolo(){
   verBtn.hidden=!puede; const txt=si?"Ver lo demás (te toca, temas, cifras…)":"Ocultar lo demás: solo el Refugio";
   verBtn.title=txt; verBtn.setAttribute("aria-label",txt+(si&&verBtn.classList.contains("urge")?" · hay algo urgente de PROD":"")); verBtn.setAttribute("aria-pressed",String(!si));
   if(si===soloOn()) return;
-  document.body.classList.toggle("rv-solo",si);
+  document.body.classList.toggle("rv-solo",si); llevaUpdate(si||lleno);   // v809c: en «solo el Refugio» main>* se esconde y #update con ella: a la franja de arriba
   if(si){ const det=document.getElementById("det-torre"); if(det) det.open=true; scrollTo(0,0); }
   encuadrada=false; if(vw||si) mide();
 }
