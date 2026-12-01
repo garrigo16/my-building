@@ -106,7 +106,10 @@ module.exports = async ({ prueba, igual, casa }) => {
     let nuevos = []; for (let i = 0; i < 30; i++) { nuevos = procesos().filter((p) => !antes.has(p) && !/^chrome-headless-shell/.test(p)); if (!nuevos.length) break; await espera(500); }
     igual(nuevos, [], "procesos nuevos de Edge, Brave o Chrome");
     if (process.platform === "win32" && !pidsNav.length) throw new Error("no se llegó a mirar el navegador de la prueba");
-    const vivos = pidsNav.filter((p) => { try { process.kill(p, 0); return true; } catch (e) { return false; } });
+    // con la suite cargada un hijo tarda en morir tras taskkill /T /F, y un pid muerto puede reutilizarlo otro programa:
+    // se espera hasta 15 s y solo cuenta el pid que siga siendo un chrome-headless-shell
+    const shell = () => new Set(procesos().filter((p) => /^chrome-headless-shell/.test(p)).map((p) => Number(p.split(":")[1])));
+    let vivos = []; for (let i = 0; i < 30; i++) { const s = shell(); vivos = pidsNav.filter((p) => { try { process.kill(p, 0); } catch (e) { return false; } return process.platform !== "win32" || s.has(Number(p)); }); if (!vivos.length) break; await espera(500); }
     igual(vivos, [], "pids del navegador de la prueba aún vivos");
   });
 };
