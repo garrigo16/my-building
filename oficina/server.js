@@ -1901,17 +1901,24 @@ function quienTrabaja(hs, ctx) {
   const ahora = (ctx && ctx.ahora) || Date.now(), out = new Map();
   const ms = ((hs && hs.msgs) || []).filter((m) => m && m.quien !== "Sistema");
   const nombra = (tx) => SIN_PROCESO_QT.filter((ia) => new RegExp(`(^|[^\\p{L}])@?${ia}(?![\\p{L}])`, "u").test(tx));
+  // v763: a quién encarga un mensaje en sus «[lo hace: …]» (todas)
+  const leHace = (texto, ia) => [...String(texto || "").matchAll(/\[\s*lo hace\s*:?\s*([^\]—–-]*)/gi)].some((x) => new RegExp(`\\b${ia}\\b`, "i").test(x[1]));
   ms.forEach((m, i) => {
     if (!IAS_QT.includes(m.quien)) return;
     const t = tsMs(m.ts), tx = textoPlano(m.texto || ""), tras = ms.slice(i + 1);
     if (!(ahora - t >= 0)) return;
     if (ahora - t < 10 * MIN) for (const ia of nombra(tx)) {
       if (ia === m.quien || tras.some((y) => y.quien === ia || y.quien === "Humano")) continue;
+      // v763: un mensaje que cierra ([espera]/[hecho]/[te toca]) solo encarga a quien lleve en su [lo hace: …] («Charla lo trae
+      // [espera: X]» no es un encargo); y un encargo lo cierra otra IA que después cierra sin volver a encargárselo
+      if (CIERRA_QT.test(m.texto || "") && !leHace(m.texto, ia)) continue;
+      if (tras.some((y) => IAS_QT.includes(y.quien) && y.quien !== ia && CIERRA_QT.test(y.texto || "") && !leHace(y.texto, ia))) continue;
       if (!out.has(ia)) out.set(ia, { ia, desde: t, fuente: "encargo" });
     }
     // «[lo hace: X]» con X otra IA = lo ha pasado: quien publica ya no trabaja (encendida = alguien trabajando de verdad ahora)
     const lh = (m.texto || "").match(/\[\s*lo hace\s*:?\s*([^\]—–-]*)/i), pasa = lh && !new RegExp(`\\b${m.quien}\\b`, "i").test(lh[1]);
-    if (SIN_PROCESO_QT.includes(m.quien) && !pasa && ahora - t < 3 * MIN && !CIERRA_QT.test(m.texto || "") && !tras.some((y) => y.quien === m.quien) && !out.has(m.quien))
+    // v763: un mensaje solo con fichero (texto vacío, p. ej. una captura) no es trabajo
+    if (SIN_PROCESO_QT.includes(m.quien) && tx.trim() && !pasa && ahora - t < 3 * MIN && !CIERRA_QT.test(m.texto || "") && !tras.some((y) => y.quien === m.quien) && !out.has(m.quien))
       out.set(m.quien, { ia: m.quien, desde: t, fuente: "publica" });
   });
   return [...out.values()];
