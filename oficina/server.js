@@ -2688,7 +2688,9 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       else {
         despierta = { ia: ia0, t: ahora, ya: false };
         // v696: más de 30 min parado y sin ningún despertar: se relanza UNA vez aunque sea de antes del turno (con la oficina, nunca como Humano)
-        const parado = !wakes.length && ahora - tRefD > 30 * MIN;
+        // v722: no cuentan las esperas aplazadas a propósito: solo horas de horario (L-V 8-20, horasTrabajo: la noche y el fin de
+        // semana no suman) y, con un compromiso con fecha, desde las 10:00 de ese día (refDia, v466), no desde que se dejó dicho
+        const parado = !wakes.length && horasTrabajo(tRefA, ahora) > 30 * MIN;
         // (el de v174 de ese [lo hace: X], anterior al turno, no se lanzaría nunca: lo sustituye este, que sí)
         if (parado) for (let i = relanzar.length - 1; i >= 0; i--) if (relanzar[i].hilo === h.ts && relanzar[i].ia === ia0 && !relanzable(relanzar[i], L.desdeAqui)) relanzar.splice(i, 1);
         if (!relanzar.some((r) => r.hilo === h.ts && r.ia === ia0)) {
