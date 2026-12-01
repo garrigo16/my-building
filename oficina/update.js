@@ -23,14 +23,44 @@ function leeConfig({ dir = __dirname, env = process.env, leer = (f) => fs.readFi
 
 // v780b: el interruptor escribe `actualizar` en el config.local.json que encontró leeConfig (o, si no hay, en el de la raíz del
 // repo), sin tocar lo demás del fichero (.tmp + rename). Devuelve { ok, fichero, valor } o { ok: false, error }.
+// v792 (#328 parte a): solo cambia el valor de «actualizar» en el texto (BOM, sangría, \r\n, orden y lo demás, letra a letra);
+// sin la clave, se añade al final. Si el fichero existe y no se puede leer (JSON roto, o no es un objeto de ajustes), NO se escribe:
+// se avisa corto y queda tal cual (antes lo reescribía solo con «actualizar» y se perdía lo demás).
+const AVISO_CONFIG_ROTA = "No he podido leer tu config.local.json (tiene algún error): no lo he tocado. Arréglalo y vuelve a probar.";
+const AVISO_CONFIG_NO_ESCRIBE = "No he podido guardar el cambio en tu config.local.json: no lo he tocado. Vuelve a probar.";
+function cambiaActualizar(txt, c, v) {
+  const sinBom = txt.replace(/^﻿/, ""), bom = txt.length - sinBom.length ? "﻿" : "";
+  const quiero = JSON.stringify({ ...c, actualizar: v });
+  const vale = (t) => { try { return JSON.stringify(JSON.parse(t)) === quiero; } catch (e) { return false; } };
+  let t;
+  if (Object.prototype.hasOwnProperty.call(c, "actualizar")) {
+    const re = /("actualizar"\s*:\s*)("(?:[^"\\]|\\.)*"|true|false|null|-?\d[\d.eE+-]*)/g;
+    for (let m; (m = re.exec(sinBom));) { t = sinBom.slice(0, m.index) + m[1] + JSON.stringify(v) + sinBom.slice(m.index + m[0].length); if (vale(t)) return bom + t; }
+  } else {
+    const fin = sinBom.lastIndexOf("}"), antes = sinBom.slice(0, fin).replace(/\s*$/, ""), nl = /\r\n/.test(sinBom) ? "\r\n" : "\n";
+    const sang = (sinBom.match(/\{\s*?\n([ \t]+)"/) || [])[1] || "  ";
+    t = antes + (antes.endsWith("{") ? "" : ",") + nl + sang + `"actualizar": ${JSON.stringify(v)}` + nl + sinBom.slice(fin);
+    if (vale(t)) return bom + t;
+  }
+  return bom + JSON.stringify({ ...c, actualizar: v }, null, 2) + "\n";   // formato raro: al menos orden y valores iguales
+}
 function escribeInterruptor({ dir = __dirname, env = process.env, valor } = {}) {
   const v = String(valor || "").trim().toLowerCase();
   if (!/^(auto|manual)$/.test(v)) return { ok: false, error: "valor: auto o manual" };
-  const f = leeConfig({ dir, env }).fichero || (env.EDIFICIO_CONFIG && env.EDIFICIO_CONFIG !== "ninguno" ? env.EDIFICIO_CONFIG : path.join(dir, "..", "config.local.json"));
-  let c = {}; try { const x = JSON.parse(String(fs.readFileSync(f, "utf8")).replace(/^﻿/, "")); if (x && typeof x === "object") c = x; } catch (e) {}
-  c.actualizar = v;
-  try { fs.writeFileSync(f + ".tmp", JSON.stringify(c, null, 2) + "\n"); fs.renameSync(f + ".tmp", f); return { ok: true, fichero: f, valor: v }; }
-  catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 160) }; }
+  const cand = env.EDIFICIO_CONFIG === "ninguno" ? [] : [env.EDIFICIO_CONFIG, path.join(dir, "..", "config.local.json"), path.join(dir, "config.local.json")].filter(Boolean);
+  // el que lee leeConfig; si no hay ninguno legible pero existe alguno, ese (roto: no se pisa); si no existe ninguno, se crea
+  const f = leeConfig({ dir, env }).fichero || cand.find((x) => fs.existsSync(x)) || (env.EDIFICIO_CONFIG && env.EDIFICIO_CONFIG !== "ninguno" ? env.EDIFICIO_CONFIG : path.join(dir, "..", "config.local.json"));
+  let txt = null;
+  try { txt = fs.readFileSync(f, "utf8"); } catch (e) { if (!e || e.code !== "ENOENT") return { ok: false, error: AVISO_CONFIG_ROTA, fichero: f }; }
+  let nuevo;
+  if (txt === null) nuevo = JSON.stringify({ actualizar: v }, null, 2) + "\n";
+  else {
+    let c = null; try { c = JSON.parse(txt.replace(/^﻿/, "")); } catch (e) {}
+    if (!c || typeof c !== "object" || Array.isArray(c)) return { ok: false, error: AVISO_CONFIG_ROTA, fichero: f };
+    nuevo = cambiaActualizar(txt, c, v);
+  }
+  try { fs.writeFileSync(f + ".tmp", nuevo); fs.renameSync(f + ".tmp", f); return { ok: true, fichero: f, valor: v }; }
+  catch (e) { try { fs.rmSync(f + ".tmp", { force: true }); } catch (x) {} return { ok: false, error: AVISO_CONFIG_NO_ESCRIBE, fichero: f }; }
 }
 
 function resumeCommit(s) {
