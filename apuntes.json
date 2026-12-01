@@ -1,7 +1,7 @@
 {
  "notas": {},
  "recordatorios": [],
- "ver": 23,
+ "ver": 24,
  "ajustes": {
   "cumple": "",
   "aniversario": "",
@@ -21,6 +21,11 @@
    },
    "SFEI-573 · Limitar nº pedido cliente": {
     "t": 1796114639440,
+    "motivo": "",
+    "hasta": null
+   },
+   "SFEI-1366 · Versionar chatbot GUS": {
+    "t": 1796126255025,
     "motivo": "",
     "hasta": null
    }
