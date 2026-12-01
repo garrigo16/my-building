@@ -16,6 +16,7 @@ const REGLAS = [
   [/\b(?:este|otro|el|mi|su|nuevo|siguiente|próximo|proximo|del|al) turno\b|\bturno (?:de|del) (?:claude|coo|cursor|la oficina)\b/i, "turno"],
   [/\bwebhooks?\b/i, "webhook"],
   [/\bcanal git\b/i, "canal git"],
+  [/\bcandados?\b/i, "candado"],   // v799: «comprobamos el candado de Coo/Grok»
 ];
 const limpia = (t) => String(t || "").replace(/```[\s\S]*?```/g, " ").replace(/`[^`\n]*`/g, " ")
   .replace(/\[(?:lo hace|para)\s*:[^\]]*\]/gi, " ");

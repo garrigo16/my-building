@@ -2603,6 +2603,9 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
         const bo = (mBorr && chatDe(textoPlano(mBorr.texto))) || borradorDe(textoPlano(mEtq.texto)) || borradorCitado(etq.toca);
         pideOk = { pregunta: etq.toca, de: deOk, para: bo ? bo.para : "", canal: bo ? bo.canal : "", borrador: bo ? bo.borrador : "", t: tsMs(mEtq.ts),
           fuente: textoPlano(mEtq.texto), hace: etq.hace, quien: mEtq.quien };   // v163: de aquí salen las opciones A/B (abajo)
+        // v799: «Te toca (X e Y, no tú): …» → sí/no a Humano con el texto para ellos de borrador; sin la jerga del mensaje
+        // de la IA (fuente = la pregunta: ni A/B ni «tarea a mano» por el «pegue aquí lo que sale de …»)
+        if (etq.paraOtros) pideOk = { ...pideOk, para: etq.paraOtros.a, canal: "", borrador: etq.paraOtros.borrador, fuente: etq.toca, siNo: true };
         if (siNoParado) {   // v795: la IA parada pregunta el cómo de algo crítico sin su sí: a Humano, solo el sí o no (sin A/B de método)
           pideOk = { ...pideOk, pregunta: siNoParado, fuente: siNoParado, para: "", canal: "", borrador: "", siNo: true };
           motivo = `🙋 ${siNoParado}`;
@@ -3928,6 +3931,16 @@ const canalHoy = (g, ahora = Date.now()) => { const d = new Date(ahora); d.setHo
   for (const c of g || []) for (const b of c.todos || c.bloques || []) if (b.t >= d.getTime() && ["Coo", "Claude", "Cursor"].includes(b.de)) r[b.de] = (r[b.de] || 0) + 1;
   return r; };
 const sinTodos = (g) => (g || []).map(({ todos, ...r }) => ({ ...r, bloques: r.bloques.map(({ cuerpo, ...b }) => b) }));
+// v56: la línea de tiempo de hoy (desde ini, ms): cada mensaje con su hora, quién, de qué tema y el principio del texto.
+// v799 (un mensaje salía en otro tema por una palabra de su texto): el tema de cada línea es el del hilo (hilos[].tema, el de la sala); el clasificador, solo si no lo hay
+function lineaDeHoy(slack, hilos, ini) {
+  const temaHilo = new Map((hilos || []).map((x) => [x.ts, x.tema])), linea = [];
+  for (const h of slack || []) {
+    const raiz = h.msgs[0] || {}, tit = tituloHilo(raiz.texto || ""), tema = temaHilo.get(h.ts) || temaDe(tit, textoPlano(raiz.texto || ""));
+    for (const m of h.msgs) { const t = tsMs(m.ts); if (t >= ini && m.quien !== "Sistema") linea.push({ t, quien: m.quien, tema, hilo: h.ts, texto: textoPlano(m.texto).replace(/\s+/g, " ").slice(0, 90) }); }
+  }
+  linea.sort((x, y) => x.t - y.t); return linea.slice(-600);
+}
 async function refrescar() {
   await null;
   vuelta++;
@@ -4031,12 +4044,7 @@ async function refrescar() {
     historialDeHoy(a);
     // v56: la línea de tiempo de hoy: cada mensaje con su hora, quién, de qué tema y el principio del texto
     const ini = new Date(); ini.setHours(0, 0, 0, 0);
-    a.linea = [];
-    for (const h of ultimo.slack || []) {
-      const raiz = h.msgs[0] || {}, tit = tituloHilo(raiz.texto || ""), tema = temaDe(tit, textoPlano(raiz.texto || ""));
-      for (const m of h.msgs) { const t = tsMs(m.ts); if (t >= ini.getTime() && m.quien !== "Sistema") a.linea.push({ t, quien: m.quien, tema, hilo: h.ts, texto: textoPlano(m.texto).replace(/\s+/g, " ").slice(0, 90) }); }
-    }
-    a.linea.sort((x, y) => x.t - y.t); a.linea = a.linea.slice(-600);
+    a.linea = lineaDeHoy(ultimo.slack || [], a.hilos, ini.getTime());
     // v585 (pedido 21): el único punto del invariante, justo antes de publicar. No lanza nada: deja la señal para el guardián
     try { DUENOS.publica(a, { logs: LOGS, ...vueltaSinBloqueo }); } catch (e) { anota(`v585 dueños: ${limpiaErr(e.message)}`); }
     if (!estado.listo || estado.heredado) { const s = (t) => t ? Math.round((t - arranque) / 100) / 10 + " s" : "—";   // v280: cuánto tarda en arrancar (v566: o en dejar de enseñar lo heredado)
@@ -4696,9 +4704,22 @@ const cierresVistos = new Set();
 // se escribe con OFICINA_ESCALADOS_LOG (no se ensucia el de verdad).
 const escaladosT = new Map(), escaladosVistos = new Set();
 const logEscalados = () => process.env.OFICINA_ESCALADOS_LOG || (PRUEBAS ? "" : require("path").join(__dirname, "..", ".evidencia", "escalados.log"));
+// v799 (los mismos escalados se repetían, una tanda por reinicio): lo ya
+// escalado se guarda en disco (<escalados>-vistos.json junto al log: { "hilo:desde": ms }) y se lee al arrancar; 14 días como mucho
+const vistosRuta = (LE) => LE.replace(/\.log$/i, "") + "-vistos.json";
+let vistosDisco = null;
+function yaEscalado(LE, k) {
+  const f = vistosRuta(LE);
+  if (!vistosDisco || vistosDisco.f !== f) { let o = {}; try { o = JSON.parse(fs.readFileSync(f, "utf8")) || {}; } catch (x) {} vistosDisco = { f, o }; }
+  const o = vistosDisco.o; if (o[k]) return true;
+  const ahora = Date.now(); for (const [x, t] of Object.entries(o)) if (!(ahora - t < 14 * 864e5)) delete o[x];
+  o[k] = ahora; try { fs.mkdirSync(require("path").dirname(f), { recursive: true }); fs.writeFileSync(f, JSON.stringify(o)); } catch (x) {}
+  return false;
+}
 function anotaEscalado(h) {
   const e = h.escalado, k = `${h.ts}:${e.desde || 0}`; if (escaladosVistos.has(k)) return; escaladosVistos.add(k);
   const LE = logEscalados(); if (!LE) return;
+  if (yaEscalado(LE, k)) return;   // v799: ya escalado antes de un reinicio
   // v783: una alarma con su propio texto (la de confusión: «!! confusión HH:MM <persona> en «tema»: …») va tal cual
   if (e.texto) { try { fs.mkdirSync(require("path").dirname(LE), { recursive: true }); fs.appendFileSync(LE, `${new Date(e.t).toLocaleString("sv-SE", { timeZone: "Europe/Madrid" })} | ${e.tipo || "escalado"} | ${h.ts} | ${e.a} | ${e.texto}\n`); } catch (x) {} return; }
   // v786: la comprobación vencida de v774 trae desde = «comp:<hora>» (no la relanzó nadie): dice qué falta y para cuándo era; la hora del
@@ -4764,7 +4785,19 @@ function etiquetaDe(m) {
         else { for (const x of ias) if (!hace.ias.includes(x)) hace.ias.push(x); for (const x of enc) if (!hace.encargos.some((y) => y.ia === x.ia)) hace.encargos.push(x); } } }
     else hecho = v || true;
   }
-  return hay ? { toca: toca.slice(0, 160), hace, hecho, espera } : null;
+  // v799: «Te toca (Persona1 y Persona2, no tú): … Texto para
+  // pasarles si quieres: "…"» de una IA, en el hilo de Humano y sin etiqueta: la cabecera seguía con el OK viejo y el texto llevaba jerga
+  // («candado de Coo/Grok»). Lo que tienen que hacer otras personas lo pasa Humano: sale como sí/no «¿OK a enviar esto a Persona1 y Persona2?»
+  // con el texto para ellos de borrador (paraOtros). Una etiqueta [te toca: …] del mismo mensaje manda.
+  let paraOtros = null;
+  const po = !toca && !espera && t.match(/^\s*[*_]*\s*te toca\s*\(\s*([^()\n]{2,60}?)\s*,?\s*no\s+(?:a\s+)?t[uú]\s*\)\s*[*_]*\s*:?\s*([\s\S]*)$/i);
+  if (po && !/^(?:humano|t[uú])$/i.test(po[1].trim())) {
+    const a = po[1].replace(/\s+/g, " ").trim(), cuerpo = po[2].trim();
+    const cit = cuerpo.match(/\b(?:texto|mensaje)\s+(?:para\s+(?:pas[aá]rse?l[oae]s?|ell[oa]s|[A-ZÁÉÍÓÚÑ][\wáéíóúñü]+)|que\s+(?:les\s+)?puedes\s+pasar)[^:\n"«“]{0,40}:\s*["«“]([^"»”]{3,600})["»”]/i);
+    const borrador = cit ? cit[1].trim() : cuerpo.replace(/\s*\b(?:texto|mensaje)\s+para\s+pas[aá]rse?l[oae]s?\b[\s\S]*$/i, "").trim().slice(0, 600);
+    toca = `¿OK a enviar esto a ${a}?`; paraOtros = { a, borrador }; hay = true;
+  }
+  return hay ? { toca: toca.slice(0, 160), hace, hecho, espera, paraOtros } : null;
 }
 // v638 (punto 3): a qué IAs nombra Humano en un mensaje («@Coo @Claude @Cursor miradlo», «miradlo los 3»), en orden Coo, Claude, Cursor
 function iasNombradas(t) {
@@ -5826,6 +5859,7 @@ if (PRUEBAS) module.exports = { auditaToca, temaDeIA, quienDe: (m) => quien(m), 
 
 module.exports.quienTrabaja = quienTrabaja;   // v723
 if (PRUEBAS) module.exports.tituloHilo = tituloHilo;   // v734
+if (PRUEBAS) module.exports.lineaDeHoy = lineaDeHoy;   // v799
 if (PRUEBAS) Object.assign(module.exports, { anotaEscalado, hhmmSi });   // v786
 if (PRUEBAS) module.exports.versionAppPc = versionAppPc;   // v743
 if (PRUEBAS) Object.assign(module.exports, { traerYa, traerYaRuta, traerYaHilo, TEXTO_TRAER_YA });   // v755
