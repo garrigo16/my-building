@@ -1036,6 +1036,41 @@ function opciones(t) {
 const PRIV_J = /^\s*(?:↩️?|:leftwards_arrow_with_hook:)\s*\*?Humano\*?\s+a\s+\*?([^*\n]+?)\*?\s+por privado\b/;
 const RELEVO_PERSONA = /^(?:💬|📧)\s*(?:Charla|Gus):\s*([A-ZÁÉÍÓÚÑ][\wáéíóúñü]+)(?:\s+[A-ZÁÉÍÓÚÑ][\wáéíóúñü]+)?(?:\s*\([^)]{0,60}\))?\s+(?:ha\s+vuelto\s+a\s+(?:escribir|contestar|responder|preguntar)|ha\s+(?:escrito|contestado|respondido|preguntado)|te\s+(?:escribe|pregunta|contesta|responde|menciona|pide)|(?:dice|escribe|pregunta|contesta|responde|pide)\b|(?:dijo|escribió|preguntó|contestó|respondió|pidió)(?![\wáéíóúñü]))/;
 const sinTildes = (s) => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+// v778: un tema que pidió OTRA persona no se cierra con [hecho] sin respuesta a quien lo
+// pidió. Quién lo pidió: la línea «Origen: <canal> · <persona>» del primer mensaje o, si no la trae, el título «Nombre Apellido · …»
+// (no «PRJX · Jira», «Proyecto · parte 3», «2FA de admins»); lo de Humano («Origen: Me he dado cuenta yo», un relevo) no cuenta.
+const NO_SOLIC = /^(me he dado cuenta|relevo|yo\b|humano|la oficina|oficina|sistema|coo|claude|cursor|grok|charla|gus)\b/i;
+const PERSONAS_SOL = ["marta", "lucia", "pablo", "ana", "luis", "laura", "pedro", "elena"];
+function solicitanteDe(textoRaiz, titulo) {
+  const r = textoPlano(textoRaiz || "");
+  const o = r.match(/(?:📥|:inbox_tray:)?\s*Origen:\**\s*([^\n·*]+)(?:·\s*([^\n*]+))?/);
+  let canal = "", quien = "";
+  if (o) {
+    canal = String(o[1] || "").trim(); quien = String(o[2] || "").replace(/^\s*(?:privado de|de)\s+/i, "").trim();
+    if (/^(me he dado cuenta|relevo|yo\b)/i.test(canal)) return null;
+  }
+  if (quien && !NO_SOLIC.test(quien)) return { a: quien, canal };
+  const t = (String(titulo || "").match(/^\s*([^·]{2,60}?)\s*·/) || [])[1] || "";
+  const pal = t.split(/\s+/).filter(Boolean);
+  const esPersona = pal.length >= 1 && pal.length <= 4 && pal.every((p) => /^[A-ZÁÉÍÓÚÑ][a-záéíóúñü]+$/.test(p))
+    && !NO_SOLIC.test(t) && (pal.length >= 2 || PERSONAS_SOL.includes(sinTildes(pal[0])));
+  return esPersona ? { a: t, canal: /^(jira|correo|chat|slack|reuni)/i.test(canal) ? canal : "" } : null;
+}
+// ¿consta que ya se le contestó? Una frase con su nombre y «enviado/contestado/respondido/avisado…» sin «no/falta/aún no».
+function respondidoA(msgs, sol) {
+  const noms = String(sol.a || "").split(/\s+/).map(sinTildes).filter((n) => n.length >= 3);
+  const VERBO = /\b(enviad[oa]s?|mandad[oa]s?|contestad[oa]|respondid[oa]|avisad[oa]|le he (?:contestado|respondido|escrito|mandado|enviado|avisado)|le hemos (?:contestado|respondido|escrito)|ya (?:lo )?sabe)\b/;
+  return (msgs || []).some((m) => textoPlano(m.texto).split(/(?<=[.!?\n])\s+/).some((fr) => { const x = sinTildes(fr);
+    return VERBO.test(x) && noms.some((n) => new RegExp("\\b" + n + "\\b").test(x)) && !/\b(no|falta|aun no|pendiente|sigue esperando)\b/.test(x); }));
+}
+// el borrador exacto que se le mandaría (nada se envía sin tu OK): «Hola <nombre>, ya está: <resumen del [hecho]>»
+function borradorSolicitante(sol, textoHecho, hecho) {
+  const nombre = String(sol.a || "").split(/\s+/).find((p) => PERSONAS_SOL.includes(sinTildes(p))) || String(sol.a || "").split(/\s+/)[0];
+  // el resumen del [hecho: …] va primero (dice qué se hizo); si no lo hay, el texto del mensaje sin etiquetas
+  let res = typeof hecho === "string" ? hecho.replace(/\s+/g, " ").trim() : "";
+  if (!res) res = textoPlano(textoHecho || "").replace(/\[[^\]]*\]/g, " ").replace(/^\s*(Coo|Claude|Cursor|Grok)\s*:\s*/i, "").replace(/\s+/g, " ").trim();
+  return "Hola " + nombre + ", ya está: " + res.slice(0, 600);
+}
 const esRaiz = (m) => (!m.subtype || m.subtype === "bot_message") && (!m.thread_ts || m.thread_ts === m.ts);
 const DIAS_SLACK = 14, VIEJOS_POR_VUELTA = 6;
 let slackViejos = [];
@@ -2337,7 +2372,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     else { estado = "cerrado"; motivo = "sin nada pendiente a la vista"; }
     const mEtq = conv.filter((m) => m.quien !== "Humano" && tsMs(m.ts) > tJx && etiquetaDe(m)).pop();
     const etq = etiquetaDe(mEtq);
-    let pideOk = null, propio = null;
+    let pideOk = null, propio = null, solPend = null, borradorSol = null;   // v778
     const mEsp = conv.filter((m) => m.quien !== "Humano" && etiquetaDe(m)).pop();
     const eEsp = etiquetaDe(mEsp);
     let esperaA = null;
@@ -2465,6 +2500,15 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
         else if (mins > 20 && IAS.includes(ia)) { estado = "parado"; motivo = `➡️ ${que} — no se ha despertado a ${ia}: mete presión`; }
         else { estado = "espera_ia"; motivo = `➡️ ${que}`; }
       } else if (etq.hecho && !cierraValido(mEtq.quien)) cierreBloqueado(h.ts, mEtq);   // v765: guardia de cierres (solo IAs o Humano)
+      else if (etq.hecho && (solPend = solicitanteDe(raiz.texto, h.titulo || tituloHilo(raiz.texto))) && !respondidoA(conv.slice(1), solPend)) {   // v778
+        // un [hecho] en algo que pidió otra persona no cierra sin respuesta: te toca «¿Le contesto a X?» con el borrador exacto
+        estado = "humano"; espera = [];
+        const borr = borradorSolicitante(solPend, mEtq.texto, etq.hecho);
+        motivo = `📨 ¿Le contesto a ${solPend.a}? El [hecho] de ${mEtq.quien} (${hhmm(tsMs(mEtq.ts))}) no cierra sin respuesta a quien lo pidió`;
+        pideOk = { pregunta: `¿Le contesto a ${solPend.a}?`, de: IAS.includes(mEtq.quien) ? mEtq.quien : "Coo", para: solPend.a, canal: solPend.canal, borrador: borr,
+          t: tsMs(mEtq.ts), fuente: textoPlano(mEtq.texto), quien: mEtq.quien, solicitante: true };
+        borradorSol = { a: solPend.a, canal: solPend.canal, texto: borr };
+      }
       else if (etq.hecho) { estado = "cerrado"; espera = []; cerradoPor = mEtq.quien; motivo = `✔ cerrado en el hilo (hecho${etq.hecho !== true ? ": " + etq.hecho : ""})`; }
     }
     if (!enMarcha.length && typeof prEstado === "object") {
@@ -3037,6 +3081,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       objetivo: objetivoDe(raiz.texto), origen: origen0,
       trae: ["Charla", "Gus"].includes(raiz.quien) ? raiz.quien : null, creado: tsMs(h.ts),
       terminaron: terminaron[h.ts] || [], avisados: avisados[h.ts] || [], ...(cooAvisado[h.ts] ? { cooAvisado: cooAvisado[h.ts] } : {}),   // v508: «✔ terminó HH:MM» / «⚠ no pudo» y «📨 Coo avisado» (trabaja fuera)   // v506: «arrancando»   // v157: para «⚙️ X está trabajando…» en el panel
+      ...(borradorSol ? { borradorSolicitante: borradorSol } : {}),   // v778: «¿Le contesto a X?» con el texto exacto
       ult: { quien: ultQuien, t: ultT, texto: String(ultTexto).slice(0, 260) }, n: conv.length,
       msgs: conv.slice(-8).map((m) => ({ quien: m.quien, t: tsMs(m.ts), texto: textoPlano(m.texto).slice(0, 4000), ...(m.ofi ? { ofi: true } : {}) })),   // v661: ofi = salió por la app de la oficina
       // "desde": desde cuándo está en este estado = último mensaje (o el arranque del trabajo)
