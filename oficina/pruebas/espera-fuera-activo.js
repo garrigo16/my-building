@@ -34,7 +34,7 @@ module.exports = async ({ prueba, igual, C, T, setAhora }) => {
   await prueba("v594: sin actividad de noche sigue igual: nadie despierta y se revisa a las 08:05", () => {
     const x = mira(hilo("17:39"), "22:00");
     igual([x.h.esperaPerdida, x.h.despertando, x.lista.length, x.lanzaria.length, x.h.dueno.tipo], [false, false, 0, 0, "otro"], "en reposo");
-    igual(/08:05/.test(x.h.cajaPor), true, "dice cuándo");
+    igual(/mañana 8:30/.test(x.h.cajaPor), true, "dice cuándo (v715: el inicio de horario-laboral.js, no las 08:05)");
   });
   await prueba("v594: en horario no cambia: lo de este turno lo sigue despertando la oficina", () => {
     const x = mira(hilo("19:10"), "19:33", { humanoActivo: true });

@@ -1344,6 +1344,15 @@ function proximaRevision(t) {
   while ([0, 6].includes(d.getDay())) d.setDate(d.getDate() + 1);
   return d.toLocaleDateString("es-ES", { weekday: "long" });
 }
+// v715: la revisión que se enseña fuera de horario nunca es anterior al inicio de horario-laboral.js: si las 08:05
+// caen antes de que abra la franja, «Se revisa mañana 8:30» (abreTxt); si no, «Se revisa a las 08:05» como siempre.
+function revisionFuera(ahora) {
+  const rev = new Date(ahora); rev.setHours(8, 5, 0, 0); if (rev.getTime() <= ahora) rev.setDate(rev.getDate() + 1);
+  while ([0, 6].includes(rev.getDay())) rev.setDate(rev.getDate() + 1);
+  let hl = {}; try { hl = HORARIO.estadoHorario(ahora, horarioAhora()); } catch (e) {}
+  if (hl.fuera && hl.abre > rev.getTime()) return { ...aOtro(`la revisión de ${hl.abreTxt}`, `Se revisa ${hl.abreTxt}`), texto: `fuera de horario no se despierta a nadie: se revisa ${hl.abreTxt}` };
+  return { ...aOtro("la revisión de las 08:05", "Se revisa a las 08:05"), texto: `fuera de horario no se despierta a nadie: se revisa el ${proximaRevision(ahora)} a las 08:05` };
+}
 const aHumano = (causa) => ({ tipo: "humano", etiqueta: "Te toca revisarlo", causa, texto: causa });
 const aOtro = (quien, etiqueta) => ({ tipo: "otro", quien, ...(etiqueta ? { etiqueta } : {}) });
 
@@ -1395,7 +1404,7 @@ function duenoBase(h, { ahora, guardianActivo = false, despertados = {}, humanoA
   // Nadie lo tiene, o le toca a una IA sin señal real
   const ias = (h.espera || []).filter((x) => IAS.includes(x)), t = (h.ult && h.ult.t) || h.desde || 0, q = h.ult && h.ult.quien;
   if (h.despertando) return { tipo: "ia", quien: ias[0] || "Claude", enCurso: true };   // ya lo está despertando la oficina, con sus límites
-  if (!enHorario(ahora) && !humanoActivo) { const texto = `fuera de horario no se despierta a nadie: se revisa el ${proximaRevision(ahora)} a las 08:05`; return { ...aOtro("la revisión de las 08:05", "Se revisa a las 08:05"), texto, noUrgente: true }; }
+  if (!enHorario(ahora) && !humanoActivo) return { ...revisionFuera(ahora), noUrgente: true };
   const r = despertados[claveDe(h)];
   if (r) {
     if (r.fase === "lanzado" && ahora - r.t < LANZADO_MAX) return { tipo: "ia", quien: "Claude", senal: true, restringido: true, etiqueta: "Claude revisándolo", texto: "Claude (solo lectura) lo está revisando" };
@@ -1417,11 +1426,42 @@ function duenoBase(h, { ahora, guardianActivo = false, despertados = {}, humanoA
   return { tipo: "ia", quien: "Claude", pendiente: true, etiqueta: "Claude va a revisarlo", texto: "nadie tiene el siguiente paso: Claude (solo lectura) va a revisarlo" };
 }
 
+// v715: lo que ve Humano sigue al estado real.
+// - (la hora de revisión fuera de horario se calcula en su origen: revisionFuera(), en duenoBase)
+// - un proceso largo vivo (procesos-largos.json, < 2 h) que casa con el tema es su dueño: «Refresco UAT en curso: 56 % (hace 4 min)»
+// - el título «X · …» de un tema que ahora espera a X (esperaA.quien, otro preguntó después) pasa a «X · esperando su respuesta[ por DM]»
+const PROCESOS_LARGOS = process.env.OFICINA_PROCESOS_LARGOS || path.join(os.homedir(), ".claude", "handoffs", "salesforce", "procesos-largos.json");
+const PROCESO_VIEJO = 2 * 3600e3;
+function procesosVivos(ahora, lista) {
+  if (!lista) { if (PRUEBAS && !process.env.OFICINA_PROCESOS_LARGOS) return []; try { lista = JSON.parse(fs.readFileSync(process.env.OFICINA_PROCESOS_LARGOS || PROCESOS_LARGOS, "utf8")); } catch (e) { return []; } }
+  return (Array.isArray(lista) ? lista : []).filter((p) => p && p.nombre && (p.patron || p.tema) && Number.isFinite(+p.t) && ahora - +p.t >= -60e3 && ahora - +p.t < PROCESO_VIEJO && !(+p.pct >= 100));
+}
+function duenoVisible(h, d, ctx) {
+  const ahora = ctx.ahora || Date.now();
+  if (!d || d.tipo === "cerrado") return d;
+  const texto = [h.titulo, h.tema, h.proyecto].filter(Boolean).join(" · ");
+  const p = procesosVivos(ahora, ctx.procesos).find((x) => { try { return new RegExp(x.patron || String(x.tema).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i").test(texto); } catch (e) { return false; } });
+  if (p && !["humano"].includes(d.tipo === "humano" && d.permiso ? "humano" : "")) {
+    const min = Math.max(0, Math.round((ahora - +p.t) / 60e3)), pct = Number.isFinite(+p.pct) ? ` ${Math.round(+p.pct)} %` : "";
+    const et = `${p.nombre} en curso:${pct} (hace ${min} min)`;
+    h.esperaA = { proceso: p.nombre, quien: p.nombre, pct: +p.pct, t: +p.t, ...(p.id ? { id: p.id } : {}) };
+    h.estadoReal = h.estadoReal || h.estado; h.estado = "espera_otro"; h.caja = "esperando"; h.cajaPor = h.motivo = et; delete h.teToca;
+    if (ctx.a && ctx.a.deTi) ctx.a.deTi = ctx.a.deTi.filter((x) => x.hilo !== h.ts);
+    return { tipo: "otro", quien: p.nombre, proceso: true, etiqueta: et, texto: et, noUrgente: true };
+  }
+  const q = h.esperaA && h.esperaA.quien;
+  if (h.estado === "espera_otro" && q && h.esperaA.de && h.esperaA.de !== q && typeof h.titulo === "string" && h.titulo.startsWith(`${q} · `) && !/esperando/i.test(h.titulo)) {
+    h.tituloOriginal = h.titulo; h.titulo = `${q} · esperando su respuesta${/(^|[^\p{L}])DM([^\p{L}]|$)/u.test(h.titulo) ? " por DM" : ""}`;
+  }
+  return d;
+}
+
 // Aplica el invariante sobre el resultado de analizar(). Devuelve lo que debe recoger el guardián.
 function fijaDuenos(a, ctx) {
+  ctx = { ...ctx, a };
   const lista = [];
   for (const h of a.hilos || []) {
-    const d = h.dueno = duenoDe(h, ctx);
+    const d = h.dueno = duenoVisible(h, duenoDe(h, ctx), ctx);
     if ((d.encargo || /^Fuera de/.test(d.etiqueta || "")) && (h.estado === "humano" || h.caja === "toca")) {   // v661: ni estado ni caja de «Te toca»
       h.estadoReal = h.estado; h.cajaReal = h.caja; h.estado = "espera_ia"; h.caja = d.texto ? "esperando" : "trabajando"; h.cajaPor = d.texto || h.cajaPor; h.motivo = d.texto || h.motivo;
     }
