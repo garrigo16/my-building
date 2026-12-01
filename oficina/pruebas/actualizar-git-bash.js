@@ -30,7 +30,10 @@ module.exports = async ({ prueba, igual, casa }) => {
     const lanzadoAntes = S.upd.lanzado, errAntes = S.errores.update;
     try {
       igual(S.lanzaActualizarAhora("prueba v785", { spawn }), true, "lanza");
-      const x = lanzados[0] || {};
+      // v796 (cero ventanas): va por herramientas/oculto.js (node … -- <bash> <script>): el bash y el script, tras «--»
+      const l = lanzados[0] || {}, sep = (l.args || []).indexOf("--");
+      casa(String((l.args || [])[0] || ""), /oculto\.js$/, "por oculto.js");
+      const x = { exe: (l.args || [])[sep + 1], args: (l.args || []).slice(sep + 2), o: l.o || {} };
       if (WSL.test(String(x.exe || ""))) throw new Error("ha elegido el bash de WSL: " + x.exe);
       casa(String(x.exe), /bash\.exe$/i, "un bash.exe con ruta"); igual(fs.existsSync(x.exe), true, "que existe");
       casa(String((x.args || [])[0]), /herramientas[\\/]actualizar-ahora\.sh$/, "el script"); igual([x.o.detached, x.o.windowsHide], [true, true], "suelto y sin ventana");
