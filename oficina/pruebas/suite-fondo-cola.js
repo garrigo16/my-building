@@ -87,9 +87,19 @@ module.exports = async ({ prueba, igual, casa }) => {
     });
 
     if (process.platform === "win32") await prueba("c) la suite de fondo corre con prioridad baja (BelowNormal en Windows)", async () => {
-      const r = repo(["bien.js"]), k = caja(), sal = barra(path.join(k.d, "prioridad.txt"));
-      const x = await fondo(r, k, { SUITE_CMD: `powershell.exe -NoProfile -NonInteractive -Command "(Get-Process -Id $(cat /proc/$$/winpid)).PriorityClass" > ${sal}` });
-      igual(x.rc, 0, "sale bien (" + x.out + ")"); igual(lee(sal).trim(), "BelowNormal", "prioridad de la suite");
+      // v794: la prioridad se mide RELATIVA a la de quien lanza la suite. Dentro de otra suite de fondo (nice -n 10) este test ya va en
+      // BelowNormal y la suite de dentro baja un escalón más (Idle): antes esperaba BelowNormal a secas y salía rojo solo en la suite completa.
+      const r = repo(["bien.js"]), k = caja(), sal = barra(path.join(k.d, "prioridad.txt")), sal0 = barra(path.join(k.d, "prioridad0.txt"));
+      const mira = (f) => `powershell.exe -NoProfile -NonInteractive -Command "(Get-Process -Id $(cat /proc/$$/winpid)).PriorityClass" > ${f}`;
+      const ORDEN = ["Idle", "BelowNormal", "Normal", "AboveNormal", "High", "RealTime"];
+      const b = await lanza("bash", ["-c", mira(sal0)], {}), base = lee(sal0).trim();  // la misma sonda, lanzada igual pero sin la suite
+      igual([b.rc, ORDEN.includes(base)], [0, true], "prioridad de quien lanza la suite (" + base + b.out + ")");
+      const x = await fondo(r, k, { SUITE_CMD: mira(sal) });
+      igual(x.rc, 0, "sale bien (" + x.out + ")");
+      if (base === "Idle") { console.log("    ⚠ omitido: quien lanza la suite ya va en Idle, no hay prioridad más baja que comprobar"); return; }
+      const esperada = base === "Normal" ? "BelowNormal" : base === "BelowNormal" ? "Idle" : null;
+      if (esperada) igual(lee(sal).trim(), esperada, "prioridad de la suite (quien la lanza: " + base + ")");
+      else igual(ORDEN.indexOf(lee(sal).trim()) < ORDEN.indexOf(base), true, "prioridad de la suite (" + lee(sal).trim() + ") más baja que " + base);
     });
 
     await prueba("d) 4 ficheros en rojo con carga que pasan al repetirlos solos: sin vuelta atrás y una línea sin «!!» en escalados.log", async () => {
