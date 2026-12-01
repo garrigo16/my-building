@@ -1489,8 +1489,8 @@ function fijaDuenos(a, ctx) {
     const h = x.tipo === "hilo" && (a.hilos || []).find((y) => y.ts === x.hilo);
     if (!h || !(x.pideOk || (x.opciones && x.opciones.length)) || x.permisoCoo) continue;
     const c = ENC.comprobacionPendiente(h, { ahora: ctx.ahora, conj: ctx.conj || {} }); if (!c) continue;
-    const falta = c.falta.join(" y "), tema = String(h.titulo || "").slice(0, 80);
-    if (c.vencida) { const q = `⚠ comprobación sin llegar en «${tema}»: falta ${falta}`; Object.assign(x, { texto: q, teToca: q, opciones: [], pideOk: null, comprobacion: c }); h.teToca = h.cajaPor = q; h.comprobacion = c; }
+    const falta = c.falta.join(" y ");
+    if (c.vencida) { const q = falta ? `⚠ comprobación sin llegar: falta ${falta}` : "⚠ comprobación sin llegar"; Object.assign(x, { texto: q, teToca: q, opciones: [], pideOk: null, comprobacion: c }); h.teToca = h.cajaPor = q; h.comprobacion = c; }
     else { x.fuera = true; h.estadoReal = h.estado; h.estado = "espera_ia"; h.caja = "esperando"; h.cajaPor = h.motivo = `Esperando la comprobación de ${falta}`; h.comprobacion = c; }
   }
   if (a.deTi) a.deTi = a.deTi.filter((x) => !x.fuera);
