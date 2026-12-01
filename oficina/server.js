@@ -321,7 +321,7 @@ function lanzaNueva(errLog) {
 }
 function estadoUpdate(ahora = Date.now()) {
   const ad = codigo.alDia, m = upd.mem.malo, maloVale = !!(m && upd.lista && m.sha && m.sha === upd.lista.sha);
-  const u = { modo: upd.cfg.actualizar, interruptor: upd.cfg.interruptor || upd.cfg.actualizar, aplicada: upd.aplicada || null, lista: upd.lista, cocina: upd.cocina, pospuesto: upd.mem.pospuesto > ahora ? upd.mem.pospuesto : 0, estrenando: upd.estrenando,
+  const u = { modo: upd.cfg.actualizar, interruptor: upd.cfg.interruptor || upd.cfg.actualizar, aplicada: upd.aplicada || null, actual: upd.actual || null, lista: upd.lista, cocina: upd.cocina, pospuesto: upd.mem.pospuesto > ahora ? upd.mem.pospuesto : 0, estrenando: upd.estrenando,
     reciente: ad && ad.t && ad.version && ahora - ad.t < 3 * MIN ? { version: ad.version, t: ad.t } : null, bloqueado: !!(errores.alDia || maloVale) };
   return { ...u, linea: UPD.lineaUpdate(u, ahora) };
 }
@@ -573,7 +573,7 @@ function aplicadaAlArrancar(mem = upd.mem, ahora = Date.now()) {
 async function repasaCocina(sin, repo = path.join(__dirname, "..")) {
   if (upd.enCurso) return; upd.enCurso = true;
   try { const k = await UPD.miraCocina({ ejecuta: run, repo, remotos: REMOTOS, cfg: upd.cfg.cocina, memo: upd.memo, sinEstrenar: !!(sin && (sin.oficina || sin.escucha)) });
-    upd.lista = k.lista; upd.cocina = k.cocina; refrescaUpdate(); }
+    upd.lista = k.lista; upd.cocina = k.cocina; if (k.actual) upd.actual = k.actual; refrescaUpdate(); }   // v809: actual, para «✔ Al día · vNNN»
   catch (e) {} finally { upd.enCurso = false; }
 }
 function actualizarRuta(req, res) {

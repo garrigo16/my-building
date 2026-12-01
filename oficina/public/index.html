@@ -8138,16 +8138,30 @@ document.head.insertAdjacentHTML("beforeend",`<style id="v566">
 #update .up-btn{padding:3px 11px;font-size:.82rem;cursor:pointer}
 #update .up-pri{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 #update button:disabled{opacity:.5;cursor:default}
-#update .up-auto{display:inline-flex;align-items:center;gap:5px;font-size:.82rem;cursor:pointer;white-space:nowrap}
+#update .up-auto{display:inline-flex;align-items:center;gap:5px;font-size:.82rem;cursor:pointer;white-space:nowrap;margin-left:auto}
+#update.up-aldia{padding:4px 12px;margin-bottom:10px}   /* v809: siempre a la vista, discreta */
 body.oficina-caida #update{display:none}
 body.oficina-actualizando :is([data-okb],[data-o],[data-ok-escritura],[data-ext-hecho],#p-enviar,.desp-btn){pointer-events:none;opacity:.6}
 </style>`);
 var estreno=null, hueco=null;
+// v809: la línea está SIEMPRE con el estado de este equipo:
+// «✔ Al día · vNNN» o «⬆ Versión nueva lista: …» con «Actualizar ahora» (también en automático y aunque no pueda ponerse al día solo)
+function lineaFija(l,u){
+  if(!u||(l&&l.que==="estrenando")) return l;
+  const v=x=>x&&x.version?"v"+x.version:"", dia="✔ Al día"+(v(u.actual)?" · "+v(u.actual):"");
+  let r=l;
+  if(!r&&u.lista) r={que:"lista",texto:"⬆ Versión nueva lista"+(v(u.lista)?": "+v(u.lista):"")+(u.lista.trae?" ("+u.lista.trae+")":""),botones:["ahora"]};
+  else if(!r) r={que:"aldia",texto:u.actual?dia:"Mirando si hay versión nueva…",botones:[]};
+  else if(r.que==="cocina"&&u.actual) r={...r,texto:dia+" · "+r.texto};
+  if((r.que==="lista"||r.que==="pospuesta")&&!(r.botones||[]).includes("ahora")) r={...r,botones:["ahora",...(r.botones||[])]};
+  return r;
+}
 function pintaLineaUpdate(l,u){
   const b=document.getElementById("update"); if(!b) return;
+  l=lineaFija(l,u);
   if(!l){ if(!b.hidden||b.innerHTML){ b.hidden=true; b.innerHTML=""; b.dataset.h=""; } return; }
   const BT={ahora:"Actualizar ahora",posponer:"Más tarde"};
-  const html=`<span class="up-txt">${esc(l.texto)}</span>`+(l.botones||[]).filter(k=>BT[k]).map(k=>`<button type="button" class="btn up-btn${k==="ahora"?" up-pri":""}" data-up="${k}">${BT[k]}</button>`).join("")+(u&&u.interruptor&&(l.botones||[]).includes("ahora")?`<label class="up-auto" title="Encendido: la versión preparada se aplica sola cuando ninguna IA está a mitad de turno"><input type="checkbox" data-up-auto${u.interruptor==="auto"?" checked":""}> Actualizaciones automáticas</label>`:"");   // v780b (#309)
+  const html=`<span class="up-txt">${esc(l.texto)}</span>`+(l.botones||[]).filter(k=>BT[k]).map(k=>`<button type="button" class="btn up-btn${k==="ahora"?" up-pri":""}" data-up="${k}">${BT[k]}</button>`).join("")+(u&&u.interruptor&&l.que!=="estrenando"?`<label class="up-auto" title="Encendido: la versión preparada se aplica sola cuando ninguna IA está a mitad de turno"><input type="checkbox" data-up-auto${u.interruptor==="auto"?" checked":""}> Actualizaciones automáticas</label>`:"");   // v780b (#309)
   const h=l.que+"|"+html; if(b.dataset.h===h&&!b.hidden) return;
   b.dataset.h=h; b.className="up-"+l.que; b.innerHTML=html; b.hidden=false;
   b.title=u&&u.modo==="manual"?'Este equipo se actualiza cuando tú quieras («actualizar»: «manual» en config.local.json)':u&&u.modo==="auto"?'Este equipo se actualiza solo («actualizar»: «auto»)':"";

@@ -88,6 +88,10 @@ async function miraCocina({ ejecuta, repo, ahora = Date.now(), cfg = COCINA, mem
   const sale = { lista: null, cocina: [], t: ahora };
   const local = String((await g("rev-parse", "HEAD")).out || "").trim();
   if (!local) return sale;
+  // v809: en qué versión está este equipo («✔ Al día · v807» en la página), del último asunto con vNNN (sin red; una vez por HEAD)
+  const kA = "actual:" + local;
+  if (!(kA in memo)) memo[kA] = versionDe(String((await g("log", "-30", "--format=%s", local)).out || "").split("\n").map((l) => l.trim()).filter(Boolean));
+  sale.actual = { sha: local.slice(0, 7), version: memo[kA] };
   const R = remotos[0] || "origin", refsDe = {};
   for (const r of remotos) { const rem = await g("ls-remote", r); refsDe[r] = {};
     if (rem.ok) for (const l of String(rem.out || "").split("\n")) { const m = l.match(/^([0-9a-f]{40})\s+(\S+)/); if (m) refsDe[r][m[2]] = m[1]; } }
