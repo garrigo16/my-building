@@ -164,6 +164,8 @@ ZONA="${ZONA# }"; [ -n "$ZONA" ] || ZONA="correr.js"   # sin ninguno, el humo m�
 # v781 (subidas en 5 min o menos): una subida con tests=262 de 279 s por UN fichero lento (253 s). Los que
 # tardaron > SUBE_LENTO_SEG (60) la última vez (~/.oficina/tiempos-tests.json) no bloquean: van a la suite en segundo plano tras el ff
 # (suite-fondo.sh, con vuelta atrás si sale en rojo). Si todos son lentos, se queda el más rápido. Tope por fichero: SUBE_TOPE_SEG (120).
+# v790: el cortado por tiempo se repite una vez solo, como los que fallan, con SUBE_TOPE_REINT_SEG (180); suite-fondo.sh: una a la vez,
+# prioridad baja y, antes de deshacer, repite solos los ficheros en rojo.
 LENTOS=$(node -e 'let t={};try{t=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))}catch(e){}
   const z=process.argv[3].split(" ").filter(Boolean),lim=+process.argv[2]*1000,l=z.filter((f)=>(t[f]||0)>lim);
   if(l.length===z.length)l.sort((a,b)=>t[a]-t[b]).shift();console.log(l.join(" "))' "${LOTES_TIEMPOS:-$HOME/.oficina/tiempos-tests.json}" "${SUBE_LENTO_SEG:-60}" "$ZONA" 2>/dev/null)
@@ -177,7 +179,7 @@ if [ "${SUBE_VIGILA:-1}" = "1" ]; then
   VPID=$!; sleep 3
 fi
 if [ -n "${SUBE_TESTS+x}" ]; then (cd "$WT" && bash -c "$SUBE_TESTS") > "$SAL/tests.txt" 2>&1; RC=$?
-else ( cat /proc/$BASHPID/winpid > "$SAL/pid" 2>/dev/null; cd "$WT" && OFICINA_PRUEBAS_FICHEROS="$LISTA" LOTES_TOPE_SEG="${SUBE_TOPE_SEG:-120}" node "$AQUI/correr-lotes.js" ) > "$SAL/tests.txt" 2>&1; RC=$?; fi
+else ( cat /proc/$BASHPID/winpid > "$SAL/pid" 2>/dev/null; cd "$WT" && OFICINA_PRUEBAS_FICHEROS="$LISTA" LOTES_TOPE_SEG="${SUBE_TOPE_SEG:-120}" LOTES_TOPE_REINT_SEG="${SUBE_TOPE_REINT_SEG:-180}" node "$AQUI/correr-lotes.js" ) > "$SAL/tests.txt" 2>&1; RC=$?; fi
 echo "fase tests: $TB0→$(date +%s) ($(( $(date +%s) - TB0 )) s, en paralelo con correr-lotes.js; lentos: ${LENTOS:-ninguno})"
 TESTS="$(echo $ZONA | wc -w) ficheros $(grep -aoE '[0-9]+ bien, [0-9]+ mal' "$SAL/tests.txt" | tail -1 | tr -d ',' | tr ' ' '_')"
 LOTES=$(grep -aoE '[0-9]+ a la vez' "$SAL/tests.txt" | tail -1 | cut -d' ' -f1); [ -n "$LOTES" ] && TESTS="$TESTS en_${LOTES}_a_la_vez"

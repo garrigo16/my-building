@@ -5,19 +5,57 @@
 # del commit subido y, si sale en rojo, hace la vuelta atrás que ya existe (sube.sh --deshacer <commit>: git revert, push, reinicio
 # y humo) y deja UNA línea en .evidencia/escalados.log («!! suite en rojo …»), que lee el parte del jefe.
 # Uso: suite-fondo.sh <repo> <commit>      (log: .evidencia/suite-fondo-<commit>.log)
-# Variables (pruebas): SUITE_CMD (en vez de correr-lotes), SUITE_DESHACER (en vez de sube.sh --deshacer), OFICINA_ESCALADOS_LOG.
+# v790 (meta de Humano: «subida ≤5 min y que no se pare por nada»): dos subidas seguidas dejaron cada una
+# su suite completa a la vez y la siguiente subida se paró por tests de zona en rojo bajo esa carga; peor: una suite en rojo por
+# carga deshace un commit bueno. Ahora: 1) UNA suite a la vez: cerrojo .evidencia/suite-fondo.cerrojo («pid-windows commit inicio»); la
+# siguiente espera su turno; si el pid ya no vive o el cerrojo pasa de SUITE_CERROJO_MAX_SEG (2 h), se limpia; 2) la suite corre con
+# prioridad baja (nice -n 10 = BelowNormal en Windows, y sus hijos: node, bash, navegadores); 3) antes de deshacer, los ficheros en rojo
+# (lista LOTES_FALLAN de correr-lotes.js) se repiten solos, uno a uno, con prioridad normal y aún con el cerrojo; solo si vuelven a
+# fallar se deshace. Lo que pasó, una línea en escalados.log (con «!!» solo si se deshace).
+# Variables (pruebas): SUITE_CMD (en vez de correr-lotes; si escribe la lista en rojo en $LOTES_FALLAN, se repite igual), SUITE_DESHACER
+# (en vez de sube.sh --deshacer), OFICINA_ESCALADOS_LOG, SUITE_CERROJO, SUITE_ESPERA_SEG (15), SUITE_NICE (10), SUITE_REPITE_MAX (40).
 set -u
 REPO="$1"; C="$2"; AQUI="$(cd "$(dirname "$0")" && pwd)"
 ESC="${OFICINA_ESCALADOS_LOG:-$REPO/.evidencia/escalados.log}"; mkdir -p "$(dirname "$ESC")"
 T0=$(date +%s); echo "suite-fondo: $C inicio $(date '+%d/%m %H:%M:%S')"
-WT="$(mktemp -d)/suite"
+# 1) v790: una suite a la vez (cerrojo con el pid de Windows: dos Git Bash distintos no comparten la tabla de procesos)
+CERROJO="${SUITE_CERROJO:-$REPO/.evidencia/suite-fondo.cerrojo}"; mkdir -p "$(dirname "$CERROJO")"
+YO=$(cat /proc/$$/winpid 2>/dev/null || echo $$)
+vivo() { [ -n "$1" ] && node -e 'try{process.kill(+process.argv[1],0)}catch(e){process.exit(e.code==="EPERM"?0:1)}' "$1" 2>/dev/null; }
+ESPERO=""; VACIO=0
+while ! ( set -o noclobber; echo "$YO $C $(date +%s)" > "$CERROJO" ) 2>/dev/null; do
+  OP=""; OC=""; OT=""; read -r OP OC OT < "$CERROJO" 2>/dev/null; [ -e "$CERROJO" ] || continue   # recién soltado: otra vez
+  if [ -z "$OP" ] && [ $(( VACIO += 1 )) -lt 5 ]; then sleep 1; continue; fi   # recién creado y aún vacío: 5 s de gracia
+  if vivo "$OP" && [ $(( $(date +%s) - ${OT:-0} )) -lt "${SUITE_CERROJO_MAX_SEG:-7200}" ]; then
+    [ -n "$ESPERO" ] || echo "suite-fondo: $C espera su turno (suite de ${OC:-?} en marcha, pid $OP)"; ESPERO=1; sleep "${SUITE_ESPERA_SEG:-15}"
+  else echo "suite-fondo: cerrojo viejo (pid ${OP:-?} de ${OC:-?}: ya no vive o pasa de ${SUITE_CERROJO_MAX_SEG:-7200} s), se limpia"
+    [ "$(cat "$CERROJO" 2>/dev/null)" = "$(echo $OP $OC $OT)" ] && rm -f "$CERROJO"; VACIO=0; fi
+done
+trap '[ "$(cut -d" " -f1 "$CERROJO" 2>/dev/null)" = "$YO" ] && rm -f "$CERROJO"' EXIT; trap 'exit 143' TERM INT HUP
+[ -n "$ESPERO" ] && echo "suite-fondo: $C turno a las $(date '+%H:%M:%S') ($(( $(date +%s) - T0 )) s esperando)"
+# 2) v790: la suite, con prioridad baja (y sin reintento propio de correr-lotes: el reintento es el paso 3, ya sin carga)
+D="$(mktemp -d)"; WT="$D/suite"; FALLAN_F="$D/fallan.txt"; : > "$FALLAN_F"
 git -C "$REPO" worktree add -q --detach "$WT" "$C" || { echo "suite-fondo: sin worktree de $C"; exit 2; }
-if [ -n "${SUITE_CMD:-}" ]; then (cd "$WT" && bash -c "$SUITE_CMD"); RC=$?
+NICE=""; command -v nice >/dev/null 2>&1 && NICE="nice -n ${SUITE_NICE:-10}"
+if [ -n "${SUITE_CMD:-}" ]; then (cd "$WT" && LOTES_FALLAN="$FALLAN_F" $NICE bash -c "$SUITE_CMD"); RC=$?
 else LISTA=$(cd "$WT/oficina/pruebas" && ls -- *.js | grep -vxE 'correr\.js|casos-hoy\.js|en-vivo\.js' | tr '\n' ',')
-  (cd "$WT" && OFICINA_PRUEBAS_FICHEROS="correr.js,$LISTA" LOTES_TOPE_SEG="${SUITE_TOPE_SEG:-400}" node "$AQUI/correr-lotes.js"); RC=$?; fi
-git -C "$REPO" worktree remove --force "$WT" 2>/dev/null
+  (cd "$WT" && OFICINA_PRUEBAS_FICHEROS="correr.js,$LISTA" LOTES_TOPE_SEG="${SUITE_TOPE_SEG:-400}" LOTES_REINTENTOS=0 LOTES_FALLAN="$FALLAN_F"     $NICE node "$AQUI/correr-lotes.js"); RC=$?; fi
+# 3) v790: antes de deshacer, lo que sale en rojo se repite solo, uno a uno, con prioridad normal (seguimos con el cerrojo)
+FALLAN=$(tr ',\n' '  ' < "$FALLAN_F" | xargs echo); RAZON=""
+if [ "$RC" != 0 ] && [ -n "$FALLAN" ]; then
+  N=$(echo $FALLAN | wc -w)
+  if [ "$N" -le "${SUITE_REPITE_MAX:-40}" ]; then
+    echo "suite-fondo: $N en rojo ($FALLAN): se repiten solos, uno a uno"; : > "$FALLAN_F.2"
+    (cd "$WT" && OFICINA_PRUEBAS_FICHEROS="${FALLAN// /,}" LOTES_N=1 LOTES_REINTENTOS=0 LOTES_TOPE_SEG="${SUITE_TOPE_SEG:-400}"       LOTES_FALLAN="$FALLAN_F.2" node "$AQUI/correr-lotes.js"); RC2=$?
+    SIGUEN=$(tr ',\n' '  ' < "$FALLAN_F.2" | xargs echo)
+    if [ "$RC2" = 0 ]; then RC=0
+      echo "$(date '+%d/%m %H:%M') suite de fondo de $C: $N en rojo con carga ($FALLAN) pasan al repetirlos solos; sin vuelta atrás; log .evidencia/suite-fondo-$C.log" >> "$ESC"
+    else RAZON="repetidos solos, siguen en rojo: ${SIGUEN:-$FALLAN}"; fi
+  else RAZON="$N ficheros en rojo, más de ${SUITE_REPITE_MAX:-40}: sin repetir"; fi
+elif [ "$RC" != 0 ]; then RAZON="sin lista de ficheros en rojo"; fi
+git -C "$REPO" worktree remove --force "$WT" 2>/dev/null; rm -rf "$D"
 echo "suite-fondo: $C fin rc=$RC en $(( $(date +%s) - T0 )) s"
 [ "$RC" = 0 ] && exit 0
-echo "$(date '+%d/%m %H:%M') !! suite en rojo tras subir $C -> vuelta atrás (sube.sh --deshacer $C); log .evidencia/suite-fondo-$C.log" >> "$ESC"
+echo "$(date '+%d/%m %H:%M') !! suite en rojo tras subir $C ($RAZON) -> vuelta atrás (sube.sh --deshacer $C); log .evidencia/suite-fondo-$C.log" >> "$ESC"
 if [ -n "${SUITE_DESHACER:-}" ]; then bash -c "$SUITE_DESHACER $C"; else bash "$AQUI/sube.sh" --deshacer "$C"; fi
 exit 1

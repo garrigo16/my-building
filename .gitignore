@@ -35,3 +35,6 @@ oficina-arranque.vbs
 
 # v740: DLL del NuGet Microsoft.Web.WebView2 1.0.4314.35; se bajan aparte (ver oficina/app-pc/construir.ps1)
 oficina/app-pc/webview2/
+
+# v790: cerrojo de la suite de fondo (una a la vez; herramientas/suite-fondo.sh)
+.evidencia/suite-fondo.cerrojo

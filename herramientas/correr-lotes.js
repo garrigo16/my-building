@@ -18,7 +18,14 @@ const N = Math.max(1, parseInt(process.env.LOTES_N, 10) || Math.min(6, Math.max(
 const NAV = Math.max(1, parseInt(process.env.LOTES_NAV, 10) || Math.min(3, N));
 const TOPE = (parseInt(process.env.LOTES_TOPE_SEG, 10) || 300) * 1000;
 const REINT = process.env.LOTES_REINTENTOS !== undefined ? parseInt(process.env.LOTES_REINTENTOS, 10) || 0 : 3;
+// v790: un fichero cortado por tiempo se repite (como los que fallan) con LOTES_TOPE_REINT_SEG (por defecto, el mismo tope): un test
+// cortado a su tope bajo la carga de dos suites de fondo y otra vez al repetirlo. LOTES_FALLAN: fichero
+// donde se deja la lista de los que acaban en rojo (la usa suite-fondo.sh para repetirlos solos antes de deshacer).
+const TOPE_REINT = (parseInt(process.env.LOTES_TOPE_REINT_SEG, 10) || TOPE / 1000) * 1000;
 const TIEMPOS = process.env.LOTES_TIEMPOS || path.join(os.homedir(), ".oficina", "tiempos-tests.json");
+// v790: las LOTES_* son de este proceso, no de los tests: con LOTES_REINTENTOS=0 de suite-fondo.sh heredada, el test correr-lotes.js
+// (que lanza otro correr-lotes dentro) salía en rojo siempre y la suite de fondo desharía cada subida.
+const ENV_HIJO = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^LOTES_/i.test(k)));
 
 const leeJson = (f) => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch (_) { return {}; } };
 const tiempos = leeJson(TIEMPOS);
@@ -30,19 +37,19 @@ function mata(pr) {  // el árbol entero: correr.js lanza bash, navegadores…
   if (process.platform === "win32") { try { execFileSync("taskkill", ["/T", "/F", "/PID", String(pr.pid)], { stdio: "ignore" }); } catch (_) {} }
   else { try { pr.kill("SIGKILL"); } catch (_) {} }
 }
-function uno(f) {
+function uno(f, topeMs = TOPE) {
   return new Promise((ok) => {
     const t0 = Date.now(); let out = "", tope = false;
-    const pr = spawn(process.execPath, [CORRER], { cwd: RAIZ, env: { ...process.env, OFICINA_PRUEBAS_FICHEROS: f }, windowsHide: true });
+    const pr = spawn(process.execPath, [CORRER], { cwd: RAIZ, env: { ...ENV_HIJO, OFICINA_PRUEBAS_FICHEROS: f }, windowsHide: true });
     pr.stdout.on("data", (d) => { out += d; }); pr.stderr.on("data", (d) => { out += d; });
-    const reloj = setTimeout(() => { tope = true; mata(pr); }, TOPE);
+    const reloj = setTimeout(() => { tope = true; mata(pr); }, topeMs);
     pr.on("close", (rc) => {
       clearTimeout(reloj);
       const m = [...out.matchAll(/(\d+) bien, (\d+) mal/g)].pop();
       let bien = m ? +m[1] : 0, mal = m ? +m[2] : 0;
-      if (tope) { mal++; out += `\n  ✘ ${f}: pasa de ${TOPE / 1000} s, cortado`; }
+      if (tope) { mal++; out += `\n  ✘ ${f}: pasa de ${topeMs / 1000} s, cortado`; }
       else if (rc !== 0 && !mal) { mal = 1; out += `\n  ✘ ${f}: sale con código ${rc} sin decir qué falla`; }
-      ok({ f, rc: tope ? 1 : rc, bien, mal, ms: Date.now() - t0, out });
+      ok({ f, rc: tope ? 1 : rc, bien, mal, ms: Date.now() - t0, out, tope });
     });
   });
 }
@@ -74,13 +81,14 @@ const limpia = (out) => out.split("\n").filter((l) => !/^Git Bash para las prueb
   const pasados = [];
   if (fallan.length && fallan.length <= REINT) {
     for (const f of fallan) {  // solo, sin nada al lado
-      const r = await uno(f), r0 = res.get(f);
+      const r0 = res.get(f), r = await uno(f, r0.tope ? TOPE_REINT : TOPE);  // v790: el cortado por tiempo, con más tope al repetirlo
       if (!r.mal && !r.rc) { pasados.push(f); res.set(f, { ...r, out: r.out + `\n  ↻ ${f}: falló (${r0.mal} mal) y pasa al repetirlo solo:\n      ` + limpia(r0.out).split("\n").filter((l) => /✘/.test(l)).join("\n      ").replace(/✘/g, "×") }); }
-      else res.set(f, { ...r, out: r0.out + `\n  ↻ ${f}: repetido solo, vuelve a fallar` });
+      else res.set(f, { ...r, out: r0.out + `\n  ↻ ${f}: repetido solo, vuelve a fallar` + (r.tope ? ` (pasa de ${TOPE_REINT / 1000} s)` : "") });
     }
   }
   let bien = 0, mal = 0;
   for (const f of FICHS) { const r = res.get(f); bien += r.bien; mal += r.mal; console.log(`── ${f} (${(r.ms / 1000).toFixed(1)} s)\n${limpia(r.out)}`); }
+  if (process.env.LOTES_FALLAN) try { fs.writeFileSync(process.env.LOTES_FALLAN, FICHS.filter((f) => res.get(f).mal || res.get(f).rc).join(",")); } catch (_) {}  // v790
   try { const t = leeJson(TIEMPOS); for (const [f, r] of res) t[f] = r.ms; fs.mkdirSync(path.dirname(TIEMPOS), { recursive: true }); fs.writeFileSync(TIEMPOS, JSON.stringify(t)); } catch (_) {}
   console.log(`\n${mal ? "✘" : "✔"} ${bien} bien, ${mal} mal · ${FICHS.length} ficheros · ${Math.min(N, FICHS.length)} a la vez · ${Math.round((Date.now() - t0) / 1000)} s` +
     (pasados.length ? ` · reintento pasado: ${pasados.join(",")}` : ""));
