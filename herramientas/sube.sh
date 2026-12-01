@@ -211,6 +211,10 @@ paso ff_push
 
 # ---------- e) reinicio y f) humo ----------
 TOCA_ANTES=$(toca_mide); [ -n "$TOCA_ANTES" ] || TOCA_ANTES="-"; echo "f2) «toca» antes del reinicio: $TOCA_ANTES"
+CIERRES_F=$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/sube-cierres.$$")   # f3) v765 guardia de cierres: hilos abiertos antes (solo si listo)
+curl -s --max-time 10 "$HUMO_URL/api/estado" 2>/dev/null | node "$AQUI/guardia-cierres.js" abiertos > "$CIERRES_F" 2>/dev/null
+CIERRES_N=$(node -e 'try{console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))).length)}catch(e){console.log(0)}' "$CIERRES_F" 2>/dev/null)
+echo "f3) cierres: ${CIERRES_N:-0} temas abiertos antes del reinicio"
 reinicio; paso reinicio
 MOTIVO=""
 if humo; then HUMO_OK=1
@@ -220,6 +224,15 @@ if humo; then HUMO_OK=1
     else TOCA_DESPUES="?"; echo "f2) /api/estado sin listo:true tras ${TOCA_SEG} s: sin medida de «toca» (no bloquea)"; fi
   fi
 else HUMO_OK=0; fi
+if [ "$HUMO_OK" = 1 ] && [ -z "$MOTIVO" ] && [ "${CIERRES_N:-0}" -gt 0 ]; then   # f3) v765: ¿alguno pasó a cerrado sin [hecho] válido?
+  toca_espera >/dev/null 2>&1
+  CIERRES_MAL=$(curl -s --max-time 10 "$HUMO_URL/api/estado" 2>/dev/null | node "$AQUI/guardia-cierres.js" revisa "$CIERRES_F" 2>/dev/null)
+  rm -f "$CIERRES_F"
+  if [ -n "$CIERRES_MAL" ]; then paso humo; CIERRES_UNA=$(printf '%s' "$CIERRES_MAL" | tr '\n' ';' | sed 's/;$//; s/;/; /g')
+    echo "✘ cierres sin [hecho] válido: $CIERRES_UNA"; linea "CIERRES sin [hecho] válido: $CIERRES_UNA (sin vuelta atrás)"
+    aviso "$RAMA subida ($NUEVO) pero cerró temas sin [hecho] válido: $CIERRES_UNA. No se revierte: mirar a mano."; exit 3; fi
+  echo "f3) cierres: ninguno sin [hecho] válido"
+fi
 if [ "$HUMO_OK" = 1 ] && [ -z "$MOTIVO" ]; then paso humo; linea "OK"; echo "✔ $RAMA en producción: main $ANTES→$NUEVO en $(( $(date +%s) - T0 )) s"
   [ -z "${SUBE_REPO:-}" ] && [ -f "$REPO/herramientas/contexto-trabajo.js" ] && node "$REPO/herramientas/contexto-trabajo.js" >/dev/null 2>&1   # v680: CONTEXTO-TRABAJO.md al día
   exit 0; fi

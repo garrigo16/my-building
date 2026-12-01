@@ -2212,7 +2212,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
     const tJx = Math.max(0, ...conv.filter((m) => m.quien === "Humano").map((m) => tsMs(m.ts)));
     const esTimbre = /^(🔔|:bell:)|timbre del canal/i.test(tituloHilo(raiz.texto));
     const planoIA = esTimbre ? plano : (conv.filter((m) => tsMs(m.ts) > tJx && tsMs(m.ts) >= tUlt - 30 * MIN && IAS.includes(m.quien)).map((m) => textoPlano(m.texto)).join("\n") || plano);
-    let estado, espera = [], motivo = "";
+    let estado, espera = [], motivo = ""; let cerradoPor = null;   // v765: quién puso el [hecho] que cerró (lo mira la guardia de sube.sh)
     const relevoPersona = (() => { for (let i = conv.length - 1; i >= 0 && ["Charla", "Gus"].includes(conv[i].quien); i--)
       if (RELEVO_PERSONA.test(textoPlano(conv[i].texto).trim())) return conv[i]; return null; })();
     const preguntaPrevia = () => conv.filter((m) => tsMs(m.ts) > tJx && IAS.includes(m.quien) && !/contestó por privado/.test(m.texto || ""))
@@ -2411,7 +2411,8 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
         else if (vence(tUlt, 3 * 3600e3)) { estado = "olvidado"; motivo = `➡️ ${que} — nadie lo ha cogido en 3 h`; }
         else if (mins > 20 && IAS.includes(ia)) { estado = "parado"; motivo = `➡️ ${que} — no se ha despertado a ${ia}: mete presión`; }
         else { estado = "espera_ia"; motivo = `➡️ ${que}`; }
-      } else if (etq.hecho) { estado = "cerrado"; espera = []; motivo = `✔ cerrado en el hilo (hecho${etq.hecho !== true ? ": " + etq.hecho : ""})`; }
+      } else if (etq.hecho && !cierraValido(mEtq.quien)) cierreBloqueado(h.ts, mEtq);   // v765: guardia de cierres (solo IAs o Humano)
+      else if (etq.hecho) { estado = "cerrado"; espera = []; cerradoPor = mEtq.quien; motivo = `✔ cerrado en el hilo (hecho${etq.hecho !== true ? ": " + etq.hecho : ""})`; }
     }
     if (!enMarcha.length && typeof prEstado === "object") {
       const iaMsgs = conv.filter((m) => m.quien !== "Humano" && ahora - tsMs(m.ts) < 48 * 3600e3);
@@ -2971,7 +2972,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       proyecto, tema: objetivoDe(raiz.texto) ? limpiaTitulo(tituloHilo(raiz.texto)) : temaDe(tituloHilo(raiz.texto), textoPlano(raiz.texto).slice(0, 400)),
       // quién ha pasado por la sala del tema en las últimas 3 h (para la vista por temas)
       participan: [...new Set(conv.filter((m) => ahora - tsMs(m.ts) < 3 * 3600e3 && IAS.includes(m.quien)).map((m) => m.quien))],
-      ts: h.ts, titulo: limpiaTitulo(tituloHilo(raiz.texto)), url: enlace(ult.ts, h.ts), estado, motivo, espera, enMarcha,
+      ts: h.ts, titulo: limpiaTitulo(tituloHilo(raiz.texto)), url: enlace(ult.ts, h.ts), estado, motivo, espera, enMarcha, ...(cerradoPor ? { cerradoPor } : {}),
       trabajan: enMarcha.map((ia) => ({ ia, desde: (desdeT[h.ts] || {})[ia] || 0, arrancando: (arrancan[h.ts] || []).includes(ia),
         ...((porSenal[h.ts] || {})[ia] ? { senal: true, ult: porSenal[h.ts][ia] } : {}) }))
         .concat(Object.entries(trabajanIA[h.ts] || {}).filter(([ia]) => !enMarcha.includes(ia)).map(([ia, desde]) => ({ ia, desde, soloLuz: true }))),   // v723: solo luz
@@ -4386,6 +4387,18 @@ function lanzarClaudeComoHumano(texto, ts, hilo, extra) {
   const sc = RAIZ.herramienta("atender-slack.sh");
   anota(`hilo ${hilo} lanzo Claude como Humano (mensaje ${ts})`);
   if (lanzaScript([sc, f], `hilo ${hilo} Claude lanzado como Humano`, { hilo, ia: "Claude" })) marcaArranque(hilo, "Claude");   // v506/v508
+}
+// v765: GUARDIA de cierres. Un [hecho] solo cierra el tema si es de una IA (Coo, Claude, Cursor, Grok, Charla, Gus) o de Humano (su cuenta o la app «Oficina Humano»). El de
+// cualquier otro (la oficina, Sistema/bot, coordinador, persona, desconocido) no cierra: el tema sigue como estaría sin ese [hecho]
+// y queda una alarma para el jefe en .evidencia/cierres-bloqueados.log, una vez por mensaje.
+const CIERRAN = new Set(["Coo", "Claude", "Cursor", "Grok", "Charla", "Gus", "Humano"]);
+const cierraValido = (q) => CIERRAN.has(String(q || ""));
+const logCierres = () => process.env.OFICINA_CIERRES_LOG || require("path").join(__dirname, "..", ".evidencia", "cierres-bloqueados.log");
+const cierresVistos = new Set();
+function cierreBloqueado(hilo, m) {
+  const k = `${hilo}:${m && m.ts}`; if (cierresVistos.has(k)) return; cierresVistos.add(k);
+  const linea = `${new Date().toLocaleString("sv-SE", { timeZone: "Europe/Madrid" })} | cierre bloqueado | ${hilo} | ${(m && m.quien) || "?"} (msg ${m && m.ts}) puso [hecho] sin poder cerrar: el tema sigue abierto | ${textoPlano((m && m.texto) || "").replace(/\s+/g, " ").slice(0, 160)}\n`;
+  try { const LC = logCierres(); fs.mkdirSync(require("path").dirname(LC), { recursive: true }); fs.appendFileSync(LC, linea); } catch (e) {}
 }
 // v155: la etiqueta de estado con la que acaba cada mensaje de una IA para Humano (pauta, punto 0)
 //   [te toca: ¿OK a X?]   [lo hace: Claude — X]   [hecho]
