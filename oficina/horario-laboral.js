@@ -133,6 +133,12 @@ function aplica(est, ahora = Date.now(), cfg = POR_DEFECTO) {
     const u = motivoUrgente(d); if (u) { deTi.push({ ...d, urgenteProd: u }); continue; }
     cola.push({ tipo: d.tipo || "timbre", hilo: d.hilo, titulo: d.titulo, texto: d.teToca || d.texto || "", t: d.t || 0, url: d.url });
   }
+  // v734: lo de Humano que llega por deTi (caja «toca», sin estado
+  // «humano») también queda aparcado: la sala dice «Te toca a las 08:30». Lo que espera a otro (una IA, una persona) no se toca.
+  const porDeTi = new Set(cola.filter((c) => c.hilo && !enCola.has(c.hilo)).map((c) => c.hilo));
+  for (let i = 0; i < hilos.length; i++) { const x = hilos[i];
+    if (!porDeTi.has(x.ts) || x.aparcado || x.urgenteProd || x.esperaA || !(x.caja === "toca" || (x.dueno && x.dueno.tipo === "humano"))) continue;
+    hilos[i] = { ...x, ...(x.dueno && x.dueno.tipo === "humano" ? { dueno: { ...x.dueno, etiqueta: `Te toca a las ${h.abreHora}` } } : {}), aparcado: { hasta: h.abreHora, abreTxt: h.abreTxt, estado: x.estado, caja: x.caja, motivo: x.motivo } }; }
   let coordinacion = est.coordinacion;
   if (coordinacion && Array.isArray(coordinacion.piden)) {
     const quedan = coordinacion.piden.filter((p) => { if (motivoUrgente(p)) return true; cola.push({ tipo: "pide", id: p.id, titulo: `Te pide ${p.de}`, texto: p.texto || "", t: p.t || 0 }); return false; });

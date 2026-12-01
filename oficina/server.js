@@ -980,12 +980,21 @@ function apuntesLimpios(a) {
 }
 function tituloHilo(t) {
   const b = (t || "").match(/\*Hilo:\s*([^*\n]+)\*/);   // "*Hilo: tema*" en negrita: solo lo de dentro
-  if (b) return textoPlano(b[1]).trim().slice(0, 90);
+  if (b) return cortaTitulo(textoPlano(b[1]).trim());
   const p = textoPlano(t);
   const m = p.match(/Hilo:\s*([^\n]+)/);
   let s = (m ? m[1] : p.split("\n")[0]).replace(/^Coo:\s*/, "").trim();
   if (!m) { const e = s.match(/^(.{12,}?[.:!?)»])\s+1[.)]\s+\S/); if (e) s = e[1].replace(/[.:]$/, ""); }
-  return s.length > 90 ? s.slice(0, 88) + "…" : s;
+  return cortaTitulo(s);
+}
+// v734: un título de más de 90 no se corta a media frase. Si lo
+// que sobra es un paréntesis, acaba antes de él (sin «…»); si no, en la última palabra entera que cabe, con «…».
+function cortaTitulo(s) {
+  if (s.length <= 90) return s;
+  const p = s.lastIndexOf(" (", 89), cierra = p < 0 ? -1 : s.indexOf(")", p);
+  if (p >= 30 && (cierra < 0 || cierra > 88)) return s.slice(0, p).replace(/[\s,;:·—-]+$/, "");
+  const e = s.slice(0, 89).replace(/\s+\S*$/, "").replace(/[\s,;:·—-]+$/, "");
+  return (e.length >= 30 ? e : s.slice(0, 88)) + "…";
 }
 const PROMETE = /\b(te aviso|te avisar[eé]|te lo (paso|traigo|confirmo)|te (paso|traigo|confirmo)|ajustamos|ajusto|lo ajusto|lo preparo|preparo (el|la|los|las)|lo dejo (listo|hecho)|en cuanto (tenga|est[eé]|conteste|salga)|lo confirmo|vuelvo con|me pongo con|lo actualizo|actualizamos|lo cruzamos|lo cruzo|me encargo|nos encargamos|lo reviso|lo revisamos|estamos (revisando|mirando|cruzando)|primero hay que revisar\w*|a[uú]n no tengo)\b/i;
 const A_LA_ESPERA = /\bcuando (entre|salga|est[eé]|llegue|conteste|contesten|termine|responda|se (suba|despliegue|haga))\b[^.]{0,120}\b(dime|av[ií]same|me dices|te pido|te aviso|seguimos|lo retomo|pongo aqu[ií]|lo pongo|te cuento|te lo (paso|traigo|cuento)|lo traigo)\b/i;
@@ -5292,3 +5301,4 @@ if (PRUEBAS) module.exports = { auditaToca, quienDe: (m) => quien(m), esPrueba, 
   COORD, leeDelegados, leeJuntados, leeEnEllo, mandaEnEllo, enElloRuta, HOSTS, apuntaDelegado, coordinadores, delegarRuta, juntarRuta, trasCursor, cursorApagado, quizaCalendario, sinCalendario: () => { calT = 0; calEnCurso = false; reuniones = null; delete errores.calendario; }, verReuniones: () => reuniones, CLAVE, TEXTO_EN_ELLO, setPR: (o) => { prEstado = o || {}; }, setCorteTitulo1: (t) => { corteTitulo1 = t === null ? ARRANQUE_TIT1 : t; }, setJira: (o) => { jiraContestados = o; }, setJiraCreadas: (o) => { jiraCreadas = o; } };
 
 module.exports.quienTrabaja = quienTrabaja;   // v723
+if (PRUEBAS) module.exports.tituloHilo = tituloHilo;   // v734
