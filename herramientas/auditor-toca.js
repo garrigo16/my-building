@@ -13,6 +13,18 @@ const ENC = require("./encargo-abierto.js");
 // a) la regla de las pruebas es la de v659b (server.js esPrueba / sinPruebas): el servidor la pasa; aquí no se duplica. Sin ella (a mano,
 // contra /api/estado, que ya sale sin pruebas), a) no se mira.
 
+// v801b (sin romper v591): lo que una IA tiene RETENIDO esperando el OK de Humano SÍ es suyo, aunque el
+// encargo siga abierto: la retención que dice «es tuyo» (v618) y el resultado de un tema con entorno (v591: Claude solo lo ha leído y
+// pide su OK), salvo que Humano ya diera su OK antes de ese encargo («el OK está dado»: entonces el siguiente paso es de la IA).
+const esOkJ = (t) => { try { return require("./regla-ok.js").esOk(t); } catch (e) { return false; } };
+function esperaTuOk(h, e) {
+  if (!h) return false;
+  if (h.retenido && h.retenido.tuyo) return true;
+  const d = h.dueno; if (!d || d.tipo !== "humano" || !d.entorno) return false;
+  const tE = e ? +e.t || 0 : Infinity;
+  return !(h.msgs || []).some((m) => m.quien === "Humano" && !ENC.esDeOficina(m) && !/^\s*\*?Hilo:/.test(String(m.texto || "")) && (+m.t || 0) <= tE && esOkJ(String(m.texto || "")));
+}
+
 // estado = lo que da /api/estado ({ hilos, deTi }). Devuelve [{ hilo, titulo, causas: [..] }]
 function audita(estado, { esPrueba = null } = {}) {
   const hilos = new Map(((estado && estado.hilos) || []).map((h) => [h.ts, h]));
@@ -25,7 +37,9 @@ function audita(estado, { esPrueba = null } = {}) {
     if (esPrueba && (esPrueba(titulo) || esPrueba(h.tema) || esPrueba(d.titulo) || esPrueba(primero.replace(/^\s*\*?Hilo:\s*/, "")))) causas.push("a) es una prueba");
     // v686: lo contestado en el canal git del hilo también cierra (la misma regla que bloqueaTeToca, v669)
     const git = (h.git || []).map((b) => ({ quien: b && b.de, t: +(b && b.t) || 0, texto: String((b && (b.cuerpo || b.tit)) || "") }));
-    const e = ENC.encargoAbierto(msgs, git); if (e) causas.push(`b) encargo abierto a ${e.ia}`);
+    const e = ENC.encargoAbierto(msgs, git);
+    if (esperaTuOk(h, e)) { if (causas.length) out.push({ hilo: d.hilo, titulo: titulo.slice(0, 120), causas, ultT: (h.ult && h.ult.t) || (msgs.length ? msgs[msgs.length - 1].t : 0) || 0 }); continue; }   // v801b: espera su OK (solo a) lo saca)
+    if (e) causas.push(`b) encargo abierto a ${e.ia}`);
     const p = ENC.preguntaSinRespuesta(msgs, git); if (p) causas.push("c) la última pregunta de Humano no tiene respuesta");
     const ofi = msgs.filter((m) => m.quien === "Humano" && ENC.esDeOficina(m) && !/^\s*(?:🤖|:robot_face:)/.test(String(m.texto || "")));
     // (sin un mensaje de Humano de verdad después: si escribió él luego, «Te toca» puede ser por lo suyo)
@@ -68,7 +82,7 @@ function padresComoHumano(mensajes, ids = {}) {
     .map((m) => ({ ts: m.ts, app: m.app_id, titulo: String(m.text).replace(/^\s*[_*]Hilo:\s*/, "").split(/\r?\n/)[0].replace(/[_*]\s*$/, "").slice(0, 120),
       causa: "e) tema abierto con la cuenta de Humano por una app (le suscribe al hilo): ábrelo con crear-tema.js" }));
 }
-module.exports = { audita, aplica, padresComoHumano };
+module.exports = { audita, aplica, padresComoHumano, esperaTuOk };
 if (require.main === module) {
   (async () => {
     const r = await fetch(process.env.OFICINA_URL || "http://127.0.0.1:4317/api/estado", { signal: AbortSignal.timeout(20e3) });

@@ -1545,6 +1545,7 @@ const ANTIGUA_MAX = 12 * 3600e3;   // v591: una espera que se quedó sin despert
 // v591: un tema que toca un entorno u org: Claude solo lo lee y el resultado es siempre «le toca a Humano», nunca permiso para actuar
 const ENTORNO = /\b(QA|UAT|prod|producci[oó]n|preproducci[oó]n|sandbox|orgs?|entornos?|staging|full\s*copy|despliegue|deploy)\b/i;
 const tocaEntorno = (h) => ENTORNO.test(`${h.titulo || ""} ${h.motivo || ""} ${(h.ult && h.ult.texto) || ""}`);
+const AUDITOR = () => require(path.join(__dirname, "..", "herramientas", "auditor-toca.js"));   // v801: la regla del auditor de «Te toca»
 const conOk = (h, c) => tocaEntorno(h) ? { ...aHumano(`toca un entorno y necesita tu OK; Claude solo lo ha leído. ${c}`), entorno: true } : aHumano(c);
 const IAS = ["Coo", "Claude", "Cursor", "Grok"], MARGEN_PERSONA = MIN, NO_PERSONA = ["Humano", "Sistema", "Charla", "Gus", "canal", "la oficina"];
 const enHorario = (t) => { const d = new Date(t); return d.getDay() >= 1 && d.getDay() <= 5 && d.getHours() >= 8 && d.getHours() < 20; };
@@ -1601,8 +1602,10 @@ function duenoDe(h, ctx) {
   // v591/v618: lo que es expresamente de Humano tampoco se toca: el OK a un entorno (Claude solo lo ha leído) y la retención que dice «es tuyo»
   if (base.tipo !== "humano" || base.entorno || (h.retenido && h.retenido.tuyo)) return base;
   const bl = ENC.bloqueaTeToca(h); if (!bl) return base;
-  // v585b (caso 3): el último encargo era a Claude y Claude ya dijo que lo suyo está hecho: ese encargo está cerrado, toca revisar y cerrar
-  if (bl.encargo && bl.encargo.ia === "Claude" && /^Claude ya dijo que lo suyo está hecho/.test(base.causa || "")) return base;
+  // v585b (caso 3) iba a «Te toca» cuando el último encargo era a Claude y Claude ya dijo que lo suyo está hecho. v801 (el auditor sacó
+  // de PROD un plan B, «b) encargo abierto a Claude»): un encargo abierto a una IA no es de Humano;
+  // si la IA del encargo dice que no le queda nada, lo decide el coordinador (⏫ escalado en fijaDuenos), como v772/v774
+  if (bl.encargo && bl.encargo.ia === "Claude" && /^Claude ya dijo que lo suyo está hecho/.test(base.causa || "")) return { tipo: "ia", quien: "Claude", senal: true, etiqueta: "Escalado al coordinador", texto: bl.texto, encargo: bl, nadaEncargo: bl.encargo };
   const trab0 = [...new Set([...(h.trabajan || []).filter((x) => !(x && x.soloLuz)).map((x) => x && x.ia), ...(h.enMarcha || []).map((x) => x && (x.quien || x))].filter((x) => typeof x === "string" && x))];
   if (trab0.length) return { tipo: "ia", quien: trab0.join(" y "), senal: true, encargo: bl };
   return { tipo: "ia", quien: bl.ia, senal: true, etiqueta: `Esperando a ${bl.ia}`, texto: bl.texto, encargo: bl, ...(sinRespuesta[h.ts] ? { cooNoContesta: sinRespuesta[h.ts] } : {}) };
@@ -1633,6 +1636,8 @@ function duenoBase(h, { ahora, guardianActivo = false, despertados = {}, humanoA
   if (/^↩/.test(mot)) return aOtro("la respuesta que pediste", "Esperando respuesta");
   if (/^🙂/.test(mot)) return { tipo: "cerrado" };   // le diste las gracias: no hay siguiente paso que buscar
   if (/^✔ Claude dice que lo suyo/.test(mot)) return aHumano("Claude ya dijo que lo suyo está hecho y nadie tiene el siguiente paso: ciérralo o di qué sigue");
+  // v801 (#305/#347): lo escalado al coordinador (IA parada, v772/v795) es suyo: no vuelve a «Te toca» por «el guardián no lo ha recogido»
+  if (h.escalado && h.escalado.a && /⏫/.test(mot)) return { ...aOtro(`el coordinador (${h.escalado.a})`, "Escalado al coordinador"), texto: mot };
 
   // Nadie lo tiene, o le toca a una IA sin señal real
   const ias = (h.espera || []).filter((x) => IAS.includes(x)), t = (h.ult && h.ult.t) || h.desde || 0, q = h.ult && h.ult.quien;
@@ -1695,6 +1700,15 @@ function fijaDuenos(a, ctx) {
   const lista = [];
   for (const h of a.hilos || []) {
     const d = h.dueno = duenoVisible(h, duenoDe(h, ctx), ctx);
+    if (d.nadaEncargo) {   // v801: la IA del encargo dice que no le queda nada → ⏫ escalado al coordinador, fuera de «Te toca»
+      const sf = h.sf || COORD.detectaSF(h, (h.msgs && h.msgs[0] && h.msgs[0].texto) || ""), aQ = sf ? COORD.SF : "el jefe", k = `${h.ts}:nada:${d.nadaEncargo.t || 0}`;
+      const tE = escaladosT.get(k) || ctx.ahora || Date.now(); escaladosT.set(k, tE);
+      const que = (/\[\s*lo hace\s*:?\s*[*_]*\w+\s*[—–-]+\s*([^\]]+)\]/i.exec(d.nadaEncargo.texto || "") || [])[1], ia = d.nadaEncargo.ia;
+      h.estadoReal = h.estadoReal || h.estado; h.estado = "espera_ia"; h.caja = "esperando"; h.teToca = "";
+      h.cajaPor = h.motivo = d.texto = `⏫ ${ia} dice que no le queda nada${que ? ` de «${que.trim().slice(0, 80)}»` : " del encargo"} · escalado al coordinador (${aQ}) ${hhmm(tE)}`;
+      h.escalado = { ia, a: aQ, t: tE, desde: `nada:${d.nadaEncargo.t || 0}`, n: 1, tema: h.titulo, texto: `${ia} dice que no le queda nada del encargo en «${h.titulo}»; no se le pregunta a Humano` };
+      anotaEscalado(h);
+    }
     if ((d.encargo || d.fuera) && (h.estado === "humano" || h.caja === "toca")) {   // v661: ni estado ni caja de «Te toca»
       h.estadoReal = h.estado; h.cajaReal = h.caja; h.estado = "espera_ia"; h.caja = d.texto ? "esperando" : "trabajando"; h.cajaPor = d.texto || h.cajaPor; h.motivo = d.texto || h.motivo;
     }
@@ -1756,6 +1770,19 @@ function fijaDuenos(a, ctx) {
   // v661: lo que no es de Humano sale de «Te toca» aunque lo metiera analizar() (estado «humano»)
   const noTuyo = new Set((a.hilos || []).filter((h) => h.dueno && h.dueno.tipo !== "humano" && h.dueno.tipo !== "cerrado" && (h.dueno.encargo || h.dueno.fuera)).map((h) => h.ts));
   if (noTuyo.size && a.deTi) a.deTi = a.deTi.filter((x) => x.comprobacion || !(x.tipo === "hilo" && noTuyo.has(x.hilo)));   // v703: el «⚠ comprobación sin llegar» sobrevive al encargo abierto
+  // v801 (el auditor sacó de PROD lo que el servidor había metido: credenciales, Google Chat, plan B):
+  // la MISMA regla del auditor (auditor-toca.js audita), aquí: un encargo abierto a una IA, la pregunta de Humano sin
+  // respuesta o lo publicado por la oficina con su nombre no son «Te toca». El permiso de Coo (v669) sí es suyo.
+  if (a.deTi && a.deTi.length) {
+    const aud = new Map(AUDITOR().audita({ hilos: a.hilos || [], deTi: a.deTi.filter((x) => !x.permisoCoo) }).map((x) => [x.hilo, x]));
+    for (const h of aud.size ? a.hilos || [] : []) {
+      const x = aud.get(h.ts); if (!x) continue;
+      const causa = x.causas.join("; ");
+      if (!h.dueno || h.dueno.tipo === "humano") h.dueno = { ...aOtro("el auditor de «Te toca»", estadoClaro(h, causa)), fuera: true, texto: `No te toca: ${causa}` };
+      if (h.estado === "humano" || h.caja === "toca") { h.estadoReal = h.estado; h.estado = "espera_ia"; h.caja = "esperando"; h.teToca = ""; h.cajaPor = h.motivo = h.dueno.texto || h.motivo; }
+    }
+    if (aud.size) a.deTi = a.deTi.filter((x) => x.permisoCoo || (x.tipo && x.tipo !== "hilo") || !aud.has(x.hilo));
+  }
   return lista;
 }
 

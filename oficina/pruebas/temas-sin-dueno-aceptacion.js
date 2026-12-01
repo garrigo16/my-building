@@ -51,11 +51,13 @@ module.exports = async ({ prueba, igual, casa, C, T, setAhora }) => {
     igual([x.h.dueno.tipo, x.h.caja, x.a.deTi.filter((d) => d.hilo === x.h.ts).length], ["humano", "toca", 1], "te toca, una vez"); casa(x.h.dueno.causa || x.h.motivo, /\S/, "con la causa");
   });
 
-  await prueba("v585b caso 3 «Pasarela API · TCK-1404»: Claude dice que lo suyo está hecho: a Humano, revisar y cerrar, con la causa", () => {
+  // v801: un encargo abierto a una IA no es «Te toca» de Humano, aunque la IA diga que no le queda nada.
+  // Antes (v585b caso 3) iba a Humano «revisar y cerrar»; ahora se escala al coordinador (⏫), nunca a Humano.
+  await prueba("v801 (antes v585b caso 3) «Pasarela API · TCK-1404»: Claude dice que lo suyo está hecho: escalado al coordinador, no a Humano", () => {
     const msgs = [m("09:30:00", "Claude", "*Hilo: Pasarela API · TCK-1404*"), m("09:35:00", "Humano", "@Coo mira esto"), m("09:40:00", "Coo", "Lo miro.\n[lo hace: Claude — revisar]")];
     const x = mira(msgs, "12:00", { L: { traspasos: [{ tipo: "RELANZO", t: T("09:49"), ia: "Claude", clave: `slack:${msgs[0].ts}:${msgs[2].ts}` }], nadaHilo: { [msgs[0].ts]: T("09:55") } } }); conDueno(x.h);
-    igual([x.h.dueno.tipo, x.h.caja, x.lista.length], ["humano", "toca", 0], "le toca a Humano");
-    casa(x.h.dueno.causa, /Claude.*hecho.*ci[eé]rralo/i, "dice la causa y qué hacer");
+    igual([x.h.dueno.tipo === "humano", x.h.caja === "toca", !!x.h.escalado, x.a.deTi.filter((d) => d.hilo === x.h.ts).length], [false, false, true, 0], `no le toca a Humano (dueño ${JSON.stringify(x.h.dueno)}, caja ${x.h.caja})`);
+    casa(x.h.motivo, /⏫.*escalado al coordinador/i, "dice que está escalado al coordinador");
   });
 
   const sap = () => [m("12:00:00", "Claude", "*Hilo: SAP y Mulesoft · credenciales*"), m("12:01:00", "Humano", "@Coo mira esto"), m("12:02:00", "Coo", "Lo miro.\n[lo hace: Claude — revisar]")];
