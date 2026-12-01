@@ -139,7 +139,7 @@ async function leerReuniones() {
     const r = await fetch("https://slack.com/api/conversations.history", { method: "POST",
       headers: { Authorization: "Bearer " + bot, "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ channel: c.CALENDARIO_CANAL, limit: "20" }), signal: tope() });
     const k = await r.json();
-    if (!k.ok) throw new Error("agenda: Slack " + k.error + (k.error === "not_in_channel" || k.error === "channel_not_found" ? " (añade la app Claude OCA al canal)" : ""));
+    if (!k.ok) throw new Error("agenda: Slack " + k.error + (k.error === "not_in_channel" || k.error === "channel_not_found" ? " (añade la app Claude al canal)" : ""));
     const m = (k.messages || []).find((x) => /📅 Agenda de Humano|:date: Agenda de Humano/.test(x.text || "") && /```/.test(x.text || ""));
     if (!m) return [];
     const crudo = m.text.split("```")[1].replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/<(https?:\/\/[^|>]+)(\|[^>]*)?>/g, "$1");

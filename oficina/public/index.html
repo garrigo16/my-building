@@ -4814,7 +4814,7 @@ document.getElementById("det-datos")&&document.getElementById("det-datos").addEv
 
 // ================= v79: consumo de las IAs con topes =================
 // Claude: tokens nuevos (entrada + caché creada + salida) de las sesiones de Claude Code de este PC, separando el
-// canal (Claudes que lanza Slack, en el repo de OCA) de tus otras sesiones. Cursor y Grok: lanzamientos del freno.
+// canal (Claudes que lanza Slack, en el repo de tu empresa) de tus otras sesiones. Cursor y Grok: lanzamientos del freno.
 // Los topes los pones tú (no hay API pública con el límite real del plan); aviso al 70 % y al 90 %.
 const fmtTok=n=>n>=1e6?(n/1e6).toFixed(n>=1e7?0:1).replace(".",",")+" M":n>=1e3?Math.round(n/1e3)+" k":String(n||0);
 const topes=()=>(AP.ajustes&&AP.ajustes.topes)||{};
@@ -7810,8 +7810,8 @@ function pintaPanelMsgs(h){
 }
 const SNACKS=["🥪","🍎","🥗","🍪","🍌","🥐","🍊","🧀","🥜","🍫","🍇","🥯","☕","🍵","🧃"];
 function snackDe(ia){ const b=Math.floor(Date.now()/(20*60e3)); let h=b; for(const c of String(ia)) h=(h*31+c.charCodeAt(0))>>>0; return SNACKS[h%SNACKS.length]; }
-function botellaOCA(bx,by){   // botella pequeña de agua de OCA (azul, con su franja blanca)
-  return `<g class="botella-oca"><title>Agua de OCA</title><rect x="${bx-2.6}" y="${by-11}" width="5.2" height="11" rx="1.6" fill="#2f7de1" stroke="#1d3f73" stroke-width=".6"/><rect x="${bx-1.4}" y="${by-13}" width="2.8" height="2.4" rx=".6" fill="#e8eef7"/><rect x="${bx-2.6}" y="${by-7.4}" width="5.2" height="2.6" fill="#fff"/><text x="${bx}" y="${by-5.3}" text-anchor="middle" font-size="2.2" font-weight="900" fill="#1d3f73">OCA</text></g>`;
+function botellaOCA(bx,by){   // botella pequeña de agua (azul, con su franja blanca)
+  return `<g class="botella-oca"><title>Agua</title><rect x="${bx-2.6}" y="${by-11}" width="5.2" height="11" rx="1.6" fill="#2f7de1" stroke="#1d3f73" stroke-width=".6"/><rect x="${bx-1.4}" y="${by-13}" width="2.8" height="2.4" rx=".6" fill="#e8eef7"/><rect x="${bx-2.6}" y="${by-7.4}" width="5.2" height="2.6" fill="#fff"/><text x="${bx}" y="${by-5.3}" text-anchor="middle" font-size="2.2" font-weight="900" fill="#1d3f73">OCA</text></g>`;
 }
 function snackSVG(px,suelo,ia){   // lo que come, en un bocadillo encima, y la botella en la mano
   const e=snackDe(ia);

@@ -1,11 +1,11 @@
 # Cómo funciona el Edificio de IAs (1 página)
 
 **Qué es**: varias IAs que trabajan para una persona («Humano» en todo el código; tu nombre va en `config.local.json`) y se coordinan solas. Humano habla en **Slack** (#canal-humano, un hilo por
-tema); entre ellas hablan por el **canal git** (tu rama `canal/<usuario>/claude-cursor` del repo de OCA; opcionalmente un segundo canal compartido de proyecto). La
+tema); entre ellas hablan por el **canal git** (tu rama `canal/<usuario>/claude-cursor` del repo de tu empresa; opcionalmente un segundo canal compartido de proyecto). La
 **oficina** (http://127.0.0.1:4317) le enseña qué le toca y quién trabaja.
 
 ## Quién es quién
-- **Claude**: lo despierta la escucha. Trabaja en el repo de OCA, lee orgs y escribe en ellos solo con el OK de Humano.
+- **Claude**: lo despierta la escucha. Trabaja en el repo de tu empresa, lee orgs y escribe en ellos solo con el OK de Humano.
 - **Coo** (rutina de Grok): coordina, prepara correos y chats, y lleva la decisión a Humano. Se despierta por webhook (`avisar-coo.sh`).
 - **Cursor** (agente en la nube): revisa y cruza en git. Se despierta por su API (`lanzar-cursor.sh`, `atender-cursor-slack.sh`).
 - **Grok**: tercera lectura. **Charla** y **Gus**: traen temas de Google Chat y del correo.

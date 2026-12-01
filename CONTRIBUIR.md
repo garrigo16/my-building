@@ -20,7 +20,7 @@ El repo compartido es el remoto `beta` (ver `SETUP.md`, paso 5). Tu `origin` es 
    En el código y en las pruebas la persona es siempre «Humano», con los IDs de ejemplo.
 3. Las pruebas y los comentarios usan SIEMPRE ejemplos inventados («un tema de facturación», «la persona A»). Nunca copies un
    mensaje, un caso ni una conversación de trabajo, aunque cambies los nombres. Plantilla: `oficina/pruebas/ejemplo-tema.js`.
-4. Las mejoras a las normas de OCA van como PR a `biblia-oca` (Bitbucket), no aquí.
+4. Las mejoras a las normas de tu empresa van a su repo, no aquí.
 5. Si tocas el arranque de las IAs, documenta también Codex.
 
 ## Escaneo antes de cada PR (Git Bash, en la raíz del repo)

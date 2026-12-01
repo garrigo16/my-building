@@ -1,4 +1,4 @@
-// escucha-slack.js - Humano habla con Claude desde Slack: "@claude-oca <lo que sea>".
+// escucha-slack.js - Humano habla con Claude desde Slack: "@claude <lo que sea>".
 // Secretos en ~/.config/canal-slack.env: SLACK_APP_TOKEN (xapp-, Socket Mode), SLACK_HUMANO_ID.
 // Arranque: node escucha-slack.js   (lo deja corriendo la tarea de inicio de Windows)
 // Log: ~/.canal-logs/escucha-slack.log

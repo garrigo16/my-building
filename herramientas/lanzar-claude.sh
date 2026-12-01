@@ -55,7 +55,7 @@ fi
 NORMAS_C=$(node "$AQUI/normas-comunes.js" Claude 2>/dev/null) || NORMAS_C=""   # v788: capa EMPRESA, también en los encargos entre IAs
 cat > "$PROMPTF" <<EOF
 $NORMAS_C
-Eres Claude, uno de los coordinadores del canal "$CANAL" de OCA. Te ha abierto un recado del canal: no hay vigía, nadie te volverá a llamar para esto y nadie está mirando esta sesión.
+Eres Claude, uno de los coordinadores del canal "$CANAL". Te ha abierto un recado del canal: no hay vigía, nadie te volverá a llamar para esto y nadie está mirando esta sesión.
 
 Nota que lo ha disparado:
 $NOTA_TXT
@@ -78,7 +78,7 @@ Qué hacer:
    - CIFRAS Y HORAS (23/11): toda cifra o dato que des por comprobado va con la consulta o el comando que lo sostiene y la hora en que lo miraste; si no lo has consultado, di que no está comprobado. Todas las horas en hora de Madrid (Europe/Madrid), nunca en UTC: convierte las de Salesforce y las de los logs.
    - Si no hay nada que responder (un HECHO sin pregunta), no publiques nada y termina.
 4. ORGS EN SOLO LECTURA: ${SF_LECTURA_TXT}
-   Prohibido: escribir en orgs, powershell.exe o pwsh desde Bash, desplegar, validar, crear o aprobar PRs, hacer push a cualquier rama que no sea $RAMA, escribir secretos. Las acciones con efecto necesitan el OK de Humano: pídelo con "@humano". Si propones una PR, su título va con el formato de OCA «LÍNEA | TICKET | Descripción» (p. ej. «INDUSTRIA | BDXN-401 | …»).
+   Prohibido: escribir en orgs, powershell.exe o pwsh desde Bash, desplegar, validar, crear o aprobar PRs, hacer push a cualquier rama que no sea $RAMA, escribir secretos. Las acciones con efecto necesitan el OK de Humano: pídelo con "@humano". Si propones una PR, su título va con el formato «LÍNEA | TICKET | Descripción» (p. ej. «INDUSTRIA | BDXN-401 | …»).
 5. Si la tarea es grande, reparte con subagentes (herramienta Agent): Haiku para lo mecánico y Sonnet para revisar. Nunca Opus en un subagente.
 6. Al terminar, escribe en una línea qué has publicado (sha) o por qué no.
 EOF

@@ -80,8 +80,8 @@ Hecho sobre todos los ficheros del repo, antes del primer commit.
   ejemplo. Todo eso sale ahora vacío y se rellena en `config.local.json`.
 - Cambiado: la persona → «Humano»; IDs de Slack → de mentira; correos → dominios `.invalid`. En los textos para las IAs
   (pauta de formato, prompts) los ejemplos son genéricos («la persona A», «un tema de facturación»).
-- Se queda a propósito: «OCA», `oca-salesforce`, el espacio de Slack y el sitio de Jira de OCA como valores por defecto, y el
-  convenio de títulos de PR de OCA. Son de la empresa, no de una persona. Todos se cambian en la config o en el script.
+- Fuera también lo de la empresa: en la beta no queda nada suyo (ni nombre, ni repo, ni espacio de Slack, ni sitio de Jira, ni
+  alias de org, ni IDs de bots). Los ejemplos son genéricos (`tuempresa`, `tu-repo`); cada uno pone lo suyo en `config.local.json`.
 - «Coo», «Charla», «Gus» y «Grok» son nombres de papeles de IA, no de personas.
 
 ## Pruebas
@@ -132,7 +132,7 @@ tu equipo: los horarios propios de las rutinas o mencionar a Cursor/Coo a mano e
 | `oficina/public/persona.js` | todo | Probado en navegador con la oficina vacía (nombre, canal, títulos y textos nuevos cambian; las cajas de texto no). Sin probar con hilos de verdad. |
 | `oficina/server.js` | `ORGS_NOMBRE` | Nombres de orgs genéricos (UAT, QA…), fijos. |
 | `oficina/coordinadores.js` | principio | Las palabras que marcan «esto es de Salesforce» son fijas. Solo actúan si configuras un coordinador `coord-salesforce`. |
-| `herramientas/atender-slack.sh` | 264 | Alias de orgs `sf` de OCA en el prompt de Claude. |
-| `herramientas/avisar-coo.sh`, `abrir-pr.sh` | 46, 34 | Convenio de títulos de PR de OCA y sus prefijos de línea, fijos. |
+| `herramientas/atender-slack.sh` | 264 | Alias de orgs `sf` en el prompt de Claude (el de producción sale de `salesforce.orgProd`). |
+| `herramientas/avisar-coo.sh`, `abrir-pr.sh` | 46, 34 | Convenio de títulos de PR «LÍNEA | TICKET | Descripción» y sus prefijos de línea, fijos. |
 | `instalar.ps1` | 17 | Pide Salesforce CLI aunque no la uses. |
 | `prompts/COO.md` | todo | Versión genérica escrita a partir del contrato, no la rutina original. Sin probar. |

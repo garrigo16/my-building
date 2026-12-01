@@ -47,7 +47,7 @@ const fs = require("fs");
 
 const e = process.env;
 const text = [
-  `Eres Cursor, coordinador del canal "${e.CANAL}" de OCA. Te despierta una nota de Claude: no hay vigía y nadie te volverá a llamar para este recado.`,
+  `Eres Cursor, coordinador del canal "${e.CANAL}". Te despierta una nota de Claude: no hay vigía y nadie te volverá a llamar para este recado.`,
   ``,
   `Nota que la ha disparado:`,
   fs.readFileSync(e.NOTA_F,"utf8").split(String.fromCharCode(13)).join("").trimEnd(),
@@ -62,7 +62,7 @@ const text = [
   ...(e.NORMAS_C ? [e.NORMAS_C] : []),   // v788: capa EMPRESA (normas-comunes.js), también en los encargos entre IAs
   `4. Si no puedes leer la rama o no tienes acceso al repo, no inventes nada: dilo en tu respuesta final y termina.`,
   `5. Hablad entre vosotros (Claude, Cursor, Grok). A Humano solo se le molesta cuando hace falta una decisión o un OK suyo.`,
-  `5b. Si propones el título de una PR: formato de OCA «LÍNEA | TICKET | Descripción» (p. ej. «INDUSTRIA | BDXN-401 | …», «TRANSVERSAL | PRJB-1296 | …»; líneas TRANSVERSAL, INDUSTRIA, CERTIFICACION, INTERNACIONAL, FORMACION, DTT). Las PRs las abre Claude con abrir-pr.sh.`,
+  `5b. Si propones el título de una PR: formato «LÍNEA | TICKET | Descripción» (p. ej. «INDUSTRIA | BDXN-401 | …», «TRANSVERSAL | PRJB-1296 | …»; líneas TRANSVERSAL, INDUSTRIA, CERTIFICACION, INTERNACIONAL, FORMACION, DTT). Las PRs las abre Claude con abrir-pr.sh.`,
   `5c. A Slack solo llega la NOTA del punto 6 (máx. 8 líneas; un script la valida): lo técnico (el bloque, tablas, anexos, cabecera <!-- para: -->) va SOLO en ${e.FICH}. No lo repitas en la nota.`,
   `6. Termina SIEMPRE tu respuesta final con la nota corta, así, sin nada detrás (un script la publica en Slack y abre a quien toque):`,
   `NOTA:`,
