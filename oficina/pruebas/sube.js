@@ -1,8 +1,10 @@
 // sube.js - v652: herramientas/sube.sh con un repo de juguete temporal (remoto desnudo + «producción» en main). Sin red ni Slack:
 // tests, reinicio y humo de mentira (SUBE_TESTS, SUBE_REINICIO y un servidor http local). La puerta es la de verdad.
+// v780 (#309): sube.sh ya no reinicia: deja .evidencia/version-preparada.json y «PREPARADA» en subidas.log; el reinicio, el humo y
+// la vuelta atrás («HUMO FALLA») son de herramientas/actualizar-ahora.sh (el botón «Actualizar ahora»), con el mismo arnés.
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os"), http = require("http"), { execFileSync, execFile } = require("child_process");
-const SUBE = path.join(__dirname, "..", "..", "herramientas", "sube.sh");
+const SUBE = path.join(__dirname, "..", "..", "herramientas", "sube.sh"), AHORA = path.join(__dirname, "..", "..", "herramientas", "actualizar-ahora.sh");
 // v678: SUBE_PUERTA_PRUEBAS para un equipo sin la puerta de casa (el portátil); sin ella, la de verdad
 const PUERTA = process.env.SUBE_PUERTA_PRUEBAS || path.join(__dirname, "..", "..", "herramientas", "puerta_main.py");   // copia del repo
 
@@ -15,36 +17,50 @@ module.exports = async ({ prueba, igual, casa }) => {
   const srv = http.createServer((q, r) => { const n = fs.existsSync(REIN) ? fs.readFileSync(REIN, "utf8").split("\n").length - 1 : 0; r.statusCode = estadoHumo === 500 && n >= 2 ? 200 : estadoHumo; r.end(q.url.includes("/api/estado") ? '{"hilos":[]}' : "ok"); });
   await new Promise((ok) => srv.listen(0, "127.0.0.1", ok));
   const LOG = path.join(base, "subidas.log"), RELEVO = path.join(base, "relevo.md");
-  const sube = (rama, extra = {}) => new Promise((ok) => execFile("bash", [SUBE, rama], { cwd: prod, encoding: "utf8", timeout: 120000, env: { ...process.env,
+  const corre = (guion, args, extra = {}) => new Promise((ok) => execFile("bash", [guion, ...args], { cwd: prod, encoding: "utf8", timeout: 120000, env: { ...process.env,
     SUBE_REPO: prod, SUBE_TESTS: "true", SUBE_REINICIO: "true", SUBE_VIGILA: "0", SUBE_PUERTA: PUERTA, SUBE_LOG: LOG, SUBE_RELEVO: RELEVO,
     SUBE_HUMO_URL: "http://127.0.0.1:" + srv.address().port, SUBE_HUMO_SEG: "4", SUBE_OK_TERCEROS: "0", GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@t", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@t", ...extra } },
     (e, so, se) => ok({ rc: e ? e.code : 0, out: so + se })));
+  const sube = (rama, extra) => corre(SUBE, [rama], extra), ahora = (extra) => corre(AHORA, [], extra);
+  const MARCA = () => path.join(prod, ".evidencia", "version-preparada.json"), rein = (f) => ({ SUBE_REINICIO: "echo x >> '" + f.replace(/\\/g, "/") + "'" });
+  const nRein = (f) => fs.existsSync(f) ? fs.readFileSync(f, "utf8").split("\n").length - 1 : 0;
   const rama = (n, f, t, msg, desde = "main") => { git(prod, "branch", n, desde); const wt = path.join(base, "wt-" + n); git(prod, "worktree", "add", "-q", wt, n);
     escribe(wt, f, t); git(wt, "add", "-A"); git(wt, "commit", "-qm", msg); git(prod, "worktree", "remove", "--force", wt); };
   try {
     execFileSync("git", ["init", "-q", "--bare", "-b", "main", remoto]);
     execFileSync("git", ["clone", "-q", remoto, prod], { stdio: "ignore" });
-    git(prod, "checkout", "-q", "-b", "main"); escribe(prod, "app.js", "v0\n"); git(prod, "add", "-A"); git(prod, "commit", "-qm", "inicio"); git(prod, "push", "-q", "origin", "main");
+    git(prod, "checkout", "-q", "-b", "main"); escribe(prod, "app.js", "v0\n"); escribe(prod, ".gitignore", ".evidencia/\n"); git(prod, "add", "-A"); git(prod, "commit", "-qm", "inicio"); git(prod, "push", "-q", "origin", "main");
 
-    await prueba("sube.sh: rama que hace ff, humo bien → main y el remoto en la rama, y UNA línea con segundos por paso", async () => {
+    await prueba("sube.sh: rama que hace ff → main y el remoto en la rama, marca PREPARADA sin reiniciar y UNA línea con segundos por paso; actualizar-ahora.sh con humo bien la estrena", async () => {
       rama("v1", "app.js", "v1\n", "v1: cambio; test app.js (rojo→verde)");
-      const r = await sube("v1");
+      const R1 = path.join(base, "reinicios-v1"), r = await sube("v1", rein(R1));
       igual(r.rc, 0, "código de salida (" + r.out.slice(-400) + ")");
       igual(git(prod, "rev-parse", "main"), git(prod, "rev-parse", "v1"), "main = v1");
       igual(git(prod, "rev-parse", "origin/main"), git(prod, "rev-parse", "v1"), "push hecho");
       const l = fs.readFileSync(LOG, "utf8").trim().split("\n");
       igual(l.length, 1, "una línea por subida");
-      casa(l[0], /rama=v1 \| commit=\w+ antes=\w+ \| t: rebase=\d+ tests=\d+ puerta=\d+ ff_push=\d+ reinicio=\d+ humo=\d+ total=\d+ .*\| OK$/, "línea de subidas.log");
+      casa(l[0], /rama=v1 \| commit=\w+ antes=\w+ \| t: rebase=\d+ tests=\d+ puerta=\d+ ff_push=\d+ preparada=\d+ total=\d+ .*\| PREPARADA: espera «Actualizar ahora»$/, "línea de subidas.log");
       igual(fs.existsSync(path.join(prod, ".evidencia", "v1.md")), false, "sin .md de evidencia por versión");
+      igual(nRein(R1), 0, "sube.sh no reinicia");
+      const m = JSON.parse(fs.readFileSync(MARCA(), "utf8"));
+      igual(m.rama + " " + m.nuevo, "v1 " + git(prod, "rev-parse", "--short", "main"), "marca version-preparada.json");
+      const a = await ahora(rein(R1));
+      igual(a.rc, 0, "actualizar-ahora.sh (" + a.out.slice(-400) + ")"); igual(nRein(R1), 1, "un reinicio");
+      igual(fs.existsSync(MARCA()), false, "la marca se gasta");
+      casa(fs.readFileSync(LOG, "utf8").trim().split("\n").pop(), /rama=v1 .*t: reinicio=\d+ humo=\d+ .*\| ACTUALIZADO con el botón: OK$/, "línea del botón");
     });
 
-    await prueba("sube.sh: rama atrasada (rebase solo) y humo que falla → git revert de lo subido, push, aviso y línea «HUMO FALLA»", async () => {
+    await prueba("sube.sh: rama atrasada (rebase solo) queda PREPARADA; actualizar-ahora.sh con humo que falla → git revert de lo subido, push, aviso y línea «HUMO FALLA»", async () => {
       rama("v2", "app.js", "v2\n", "v2: rompe el arranque; test x antes: rojo, despues: verde");
       escribe(prod, "otro.txt", "x\n"); git(prod, "add", "-A"); git(prod, "commit", "-qm", "main avanza"); git(prod, "push", "-q", "origin", "main");
       const antes = git(prod, "rev-parse", "main"); estadoHumo = 500;
       // el humo falla con lo nuevo; tras el segundo reinicio (el de la vuelta atrás) vuelve a dar 200
-      const r = await sube("v2", { SUBE_REINICIO: "echo x >> '" + REIN.replace(/\\/g, "/") + "'" }); estadoHumo = 200;
-      igual(r.rc, 1, "código de salida");
+      const r = await sube("v2", rein(REIN));
+      igual(r.rc, 0, "sube.sh (" + r.out.slice(-400) + ")"); igual(nRein(REIN), 0, "sube.sh no reinicia");
+      igual(fs.readFileSync(path.join(prod, "app.js"), "utf8").trim(), "v2", "main con v2");
+      casa(fs.readFileSync(LOG, "utf8").trim().split("\n").pop(), /rama=v2 .*\| PREPARADA: espera «Actualizar ahora»$/, "línea PREPARADA");
+      const a = await ahora(rein(REIN)); estadoHumo = 200;
+      igual(a.rc, 1, "código de salida de actualizar-ahora.sh");
       igual(fs.readFileSync(path.join(prod, "app.js"), "utf8").trim(), "v1", "producción vuelve a lo de antes");
       casa(git(prod, "log", "-1", "--format=%s"), /^Revert "v2/, "es un git revert");
       igual(git(prod, "merge-base", "--is-ancestor", antes, "main") === "", true, "sin reescribir main");
@@ -79,7 +95,7 @@ module.exports = async ({ prueba, igual, casa }) => {
       casa(fs.readFileSync(LOG, "utf8").trim().split("\n").pop(), /rama=v6 .*tests=1 ficheros 2_bien_1_mal en_3_a_la_vez .*PARADA: tests de zona en rojo/, "línea de la parada");
       const r2 = await sube("v6", conLotes("bien1.js,inestable.js,bien2.js"));
       igual(r2.rc, 0, "código (" + r2.out.slice(-300) + ")"); igual(git(prod, "rev-parse", "main"), git(prod, "rev-parse", "v6"), "main = v6");
-      casa(fs.readFileSync(LOG, "utf8").trim().split("\n").pop(), /rama=v6 .*3_bien_0_mal en_3_a_la_vez reintento_pasado=inestable\.js .*\| OK$/, "la línea dice el reintento");
+      casa(fs.readFileSync(LOG, "utf8").trim().split("\n").pop(), /rama=v6 .*3_bien_0_mal en_3_a_la_vez reintento_pasado=inestable\.js .*\| PREPARADA: espera «Actualizar ahora»$/, "la línea dice el reintento");
     });
   } finally { srv.close(); try { fs.rmSync(base, { recursive: true, force: true }); } catch (_) {} }
 };

@@ -13,7 +13,7 @@ module.exports = async ({ prueba, igual }) => {
   const html = fs.readFileSync(path.join(PUB, "index.html"), "utf8");
   await prueba("v625 Actualizar: el botón usa el mecanismo de siempre (/api/actualizar que:ahora) y recarga con el service worker al día", async () => {
     igual(/id="act-btn"/.test(html), true, "botón ↻ en la cabecera");
-    igual([/async function pideUpdate\(que\)/.test(html), /pideUpdate\("ahora"\)/.test(html), /getRegistration\(\)/.test(html) && /\.update\(\)/.test(html), /caches\.delete/.test(html)], [true, true, true, true], "una sola función de envío; SW al día y sin caché");
+    igual([/async function pideUpdate\(que(,extra)?\)/.test(html), /pideUpdate\("ahora"\)/.test(html), /getRegistration\(\)/.test(html) && /\.update\(\)/.test(html), /caches\.delete/.test(html)], [true, true, true, true], "una sola función de envío; SW al día y sin caché");
     igual((html.match(/fetch\("\/api\/actualizar"/g) || []).length, 1, "un solo sitio que llama a /api/actualizar");
   });
   if (!navegador()) { console.log("  ⚠ sin Edge ni Chrome: no se comprueba en la página"); return; }

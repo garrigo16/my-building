@@ -8113,6 +8113,7 @@ document.head.insertAdjacentHTML("beforeend",`<style id="v566">
 #update .up-btn{padding:3px 11px;font-size:.82rem;cursor:pointer}
 #update .up-pri{background:var(--ink);color:var(--panel);border-color:var(--ink)}
 #update button:disabled{opacity:.5;cursor:default}
+#update .up-auto{display:inline-flex;align-items:center;gap:5px;font-size:.82rem;cursor:pointer;white-space:nowrap}
 body.oficina-caida #update{display:none}
 body.oficina-actualizando :is([data-okb],[data-o],[data-ok-escritura],[data-ext-hecho],#p-enviar,.desp-btn){pointer-events:none;opacity:.6}
 </style>`);
@@ -8121,7 +8122,7 @@ function pintaLineaUpdate(l,u){
   const b=document.getElementById("update"); if(!b) return;
   if(!l){ if(!b.hidden||b.innerHTML){ b.hidden=true; b.innerHTML=""; b.dataset.h=""; } return; }
   const BT={ahora:"Actualizar ahora",posponer:"Más tarde"};
-  const html=`<span class="up-txt">${esc(l.texto)}</span>`+(l.botones||[]).filter(k=>BT[k]).map(k=>`<button type="button" class="btn up-btn${k==="ahora"?" up-pri":""}" data-up="${k}">${BT[k]}</button>`).join("");
+  const html=`<span class="up-txt">${esc(l.texto)}</span>`+(l.botones||[]).filter(k=>BT[k]).map(k=>`<button type="button" class="btn up-btn${k==="ahora"?" up-pri":""}" data-up="${k}">${BT[k]}</button>`).join("")+(u&&u.interruptor&&(l.botones||[]).includes("ahora")?`<label class="up-auto" title="Encendido: la versión preparada se aplica sola cuando ninguna IA está a mitad de turno"><input type="checkbox" data-up-auto${u.interruptor==="auto"?" checked":""}> Actualizaciones automáticas</label>`:"");   // v780b (#309)
   const h=l.que+"|"+html; if(b.dataset.h===h&&!b.hidden) return;
   b.dataset.h=h; b.className="up-"+l.que; b.innerHTML=html; b.hidden=false;
   b.title=u&&u.modo==="manual"?'Este equipo se actualiza cuando tú quieras («actualizar»: «manual» en config.local.json)':u&&u.modo==="auto"?'Este equipo se actualiza solo («actualizar»: «auto»)':"";
@@ -8147,13 +8148,14 @@ function aguantaHueco(){
 }
 function finHueco(){ if(hueco){ clearTimeout(hueco.reint); hueco=null; } }
 // v625: el envío de «Actualizar ahora» / «Más tarde», en una función: lo usan la línea del update y el botón ↻ «Actualizar la app»
-async function pideUpdate(que){
+async function pideUpdate(que,extra){
   const cont=document.getElementById("update");
   if(cont){ cont.querySelectorAll("button").forEach(x=>{ x.disabled=true; });
     if(que==="ahora"&&cont.querySelector(".up-txt")){ cont.className="up-estrenando"; cont.querySelector(".up-txt").textContent="⬆ Actualizando… trayendo la versión nueva"; } }
   let sale={ok:false};
-  try{ const r=await fetch("/api/actualizar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:J.envio.k,que})}); const j=await r.json().catch(()=>({}));
+  try{ const r=await fetch("/api/actualizar",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k:J.envio.k,que,...(extra||{})})}); const j=await r.json().catch(()=>({}));
     sale={ok:!!(r.ok&&j.ok),...j};
+    if(r.ok&&j.ok&&que==="interruptor") toast(j.interruptor==="auto"?"✔ Actualizaciones automáticas: sí (se aplica sola cuando ninguna IA esté a mitad de turno)":"✔ Actualizaciones automáticas: no (solo con «Actualizar ahora»)");
     if(!r.ok||!j.ok) toast("⚠️ "+(j.error||"No se ha podido actualizar"));
     else if(que==="posponer") toast("Vale: sigue ahí hasta que quieras · no insisto hasta las "+hora(j.pospuesto));
     else if(que==="ahora"&&j.que==="igual") toast("Ya estaba al día");
@@ -8163,6 +8165,12 @@ async function pideUpdate(que){
   if(cont) cont.dataset.h=""; estadoLocalSucio=true; try{ carga(); }catch(e){}
   return sale;
 }
+// v780b (#309): interruptor «Actualizaciones automáticas» sí/no → POST /api/actualizar {k, que:"interruptor", valor:"auto"|"manual"}
+document.addEventListener("change",async ev=>{
+  const ch=ev.target&&ev.target.closest&&ev.target.closest("#update [data-up-auto]"); if(!ch||!J||!J.envio) return;
+  ch.disabled=true; const sale=await pideUpdate("interruptor",{valor:ch.checked?"auto":"manual"});   // el mismo envío (k y cabeceras) que «Actualizar ahora»
+  if(!sale.ok) ch.checked=!ch.checked; ch.disabled=false;
+});
 document.addEventListener("click",ev=>{
   const bt=ev.target&&ev.target.closest&&ev.target.closest("#update [data-up]"); if(!bt||bt.disabled||!J||!J.envio) return;
   pideUpdate(bt.dataset.up);

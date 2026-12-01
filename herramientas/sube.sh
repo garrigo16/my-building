@@ -64,9 +64,9 @@ linea() {  # h) una línea por subida
 aviso() { echo "⚠ sube.sh: $1"; [ -n "$RELEVO" ] && echo "- $(date '+%d/%m %H:%M') ⚠ sube.sh: $1" >> "$RELEVO" 2>/dev/null; }
 para() { echo "✘ sube.sh: $1"; linea "PARADA: $1"; exit 1; }
 
-reinicio() {  # e) mata SOLO los node de escucha y oficina de este repo (por su línea de comandos) y lanza las dos tareas
-  if [ -n "${SUBE_REINICIO+x}" ]; then bash -c "$SUBE_REINICIO"; return $?; fi
-  powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(cygpath -w "$AQUI/reinicia-oficina.ps1")" -Repo "$(cygpath -w "$REPO")"
+prepara() {  # e) v780: sin reiniciar PROD: marca la versión preparada para el botón «Actualizar ahora» (actualizar-ahora.sh)
+  printf '{"rama":"%s","antes":"%s","nuevo":"%s","t":%s}
+' "$RAMA" "$ANTES" "$(g rev-parse --short HEAD)" "$(date +%s)" > "$REPO/.evidencia/version-preparada.json"
 }
 humo() {  # f) 200 en la oficina y /api/estado con datos; como mucho HUMO_SEG segundos
   local fin=$(( $(date +%s) + HUMO_SEG )) c
@@ -95,7 +95,7 @@ revertir() {  # git revert (nunca reset) de los commits de main entre $1 (exclui
 atras() {  # g) y --atras: revert, push, reinicio, humo
   revertir "$1" || { aviso "el revert de $1..main tiene conflicto: main se queda como está, hay que mirarlo a mano"; return 1; }
   g push "$REMOTO" main >/dev/null 2>&1 || aviso "push del revert a $REMOTO falló"
-  reinicio; humo
+  prepara
 }
 en_main() { [ "$(g rev-parse --abbrev-ref HEAD)" = "main" ] || para "el repo de producción $REPO no está en main"
   [ -z "$(g status --porcelain --untracked-files=no)" ] || para "el repo de producción $REPO tiene cambios sin commit"; }
@@ -124,8 +124,7 @@ if [ "${1:-}" = "--deshacer" ]; then
   if [ "$(g rev-list --parents -n 1 "$2" | wc -w)" -gt 2 ]; then g revert --no-edit -m 1 "$2" >/dev/null; else g revert --no-edit "$2" >/dev/null; fi \
     || { g revert --abort 2>/dev/null; aviso "el revert de $2 tiene conflicto: main se queda como está"; para "revert de $2 con conflicto"; }
   NUEVO=$(g rev-parse --short HEAD); g push -q "$REMOTO" main 2>&1 || aviso "push del revert de $2 falló"
-  paso revert; reinicio; paso reinicio
-  if humo; then paso humo; linea "DESHECHO $2: OK"; exit 0; else paso humo; linea "DESHECHO $2: humo FALLA"; aviso "deshecho $2 pero el humo falla"; exit 1; fi
+  paso revert; mkdir -p "$REPO/.evidencia"; prepara; linea "DESHECHO $2: preparada (espera «Actualizar ahora»)"; exit 0
 fi
 
 RAMA="${1:-}"; [ -n "$RAMA" ] || { echo "Uso: sube.sh <rama> | --atras <commit>"; exit 2; }
@@ -209,38 +208,9 @@ NUEVO=$(g rev-parse --short HEAD)
 g push -q "$REMOTO" main 2>&1 || aviso "push de main ($NUEVO) a $REMOTO falló: main local va por delante"
 paso ff_push
 
-# ---------- e) reinicio y f) humo ----------
-TOCA_ANTES=$(toca_mide); [ -n "$TOCA_ANTES" ] || TOCA_ANTES="-"; echo "f2) «toca» antes del reinicio: $TOCA_ANTES"
-CIERRES_F=$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/sube-cierres.$$")   # f3) v765 guardia de cierres: hilos abiertos antes (solo si listo)
-curl -s --max-time 10 "$HUMO_URL/api/estado" 2>/dev/null | node "$AQUI/guardia-cierres.js" abiertos > "$CIERRES_F" 2>/dev/null
-CIERRES_N=$(node -e 'try{console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))).length)}catch(e){console.log(0)}' "$CIERRES_F" 2>/dev/null)
-echo "f3) cierres: ${CIERRES_N:-0} temas abiertos antes del reinicio"
-reinicio; paso reinicio
-MOTIVO=""
-if humo; then HUMO_OK=1
-  if [ "$TOCA_ANTES" != "-" ]; then   # f2) v759 guardia de «toca»
-    if TOCA_DESPUES=$(toca_espera); then echo "f2) «toca» $TOCA_ANTES→$TOCA_DESPUES (máximo +$TOCA_MAX)"
-      [ $(( TOCA_DESPUES - TOCA_ANTES )) -gt "$TOCA_MAX" ] && MOTIVO="toca $TOCA_ANTES→$TOCA_DESPUES (sube más de $TOCA_MAX)"
-    else TOCA_DESPUES="?"; echo "f2) /api/estado sin listo:true tras ${TOCA_SEG} s: sin medida de «toca» (no bloquea)"; fi
-  fi
-else HUMO_OK=0; fi
-if [ "$HUMO_OK" = 1 ] && [ -z "$MOTIVO" ] && [ "${CIERRES_N:-0}" -gt 0 ]; then   # f3) v765: ¿alguno pasó a cerrado sin [hecho] válido?
-  toca_espera >/dev/null 2>&1
-  CIERRES_MAL=$(curl -s --max-time 10 "$HUMO_URL/api/estado" 2>/dev/null | node "$AQUI/guardia-cierres.js" revisa "$CIERRES_F" 2>/dev/null)
-  rm -f "$CIERRES_F"
-  if [ -n "$CIERRES_MAL" ]; then paso humo; CIERRES_UNA=$(printf '%s' "$CIERRES_MAL" | tr '\n' ';' | sed 's/;$//; s/;/; /g')
-    echo "✘ cierres sin [hecho] válido: $CIERRES_UNA"; linea "CIERRES sin [hecho] válido: $CIERRES_UNA (sin vuelta atrás)"
-    aviso "$RAMA subida ($NUEVO) pero cerró temas sin [hecho] válido: $CIERRES_UNA. No se revierte: mirar a mano."; exit 3; fi
-  echo "f3) cierres: ninguno sin [hecho] válido"
-fi
-if [ "$HUMO_OK" = 1 ] && [ -z "$MOTIVO" ]; then paso humo; linea "OK"; echo "✔ $RAMA en producción: main $ANTES→$NUEVO en $(( $(date +%s) - T0 )) s"
-  [ -z "${SUBE_REPO:-}" ] && [ -f "$REPO/herramientas/contexto-trabajo.js" ] && node "$REPO/herramientas/contexto-trabajo.js" >/dev/null 2>&1   # v680: CONTEXTO-TRABAJO.md al día
-  exit 0; fi
-paso humo
-# ---------- g) el humo falla: vuelta atrás ----------
-# (v759: también si «toca» subió más de TOCA_MAX: MOTIVO)
-if [ -n "$MOTIVO" ]; then QUE="TOCA $TOCA_ANTES→$TOCA_DESPUES"; POR="«$MOTIVO»"; echo "✘ sube.sh: $MOTIVO: vuelta atrás"; else QUE="HUMO FALLA"; POR="el humo falló"; fi
-if atras "$ANTES"; then paso vuelta; NUEVO="$NUEVO→$(g rev-parse --short HEAD)"; linea "$QUE: revertido a $ANTES, humo OK"
-  aviso "$RAMA subida y REVERTIDA: $POR tras subirla ($NUEVO). Producción vuelve a $ANTES y el humo pasa."
-else paso vuelta; linea "$QUE: revert y humo de nuevo FALLA"; aviso "$RAMA: $POR, se revirtió a $ANTES y el humo SIGUE fallando. Mirar a mano."; fi
-exit 1
+# ---------- e) v780: SIN reinicio: la versión queda PREPARADA y PROD solo se reinicia con el botón «Actualizar ahora» ----------
+# (la oficina lee la marca, enseña «⬆ Versión nueva lista» aunque config diga «auto»; el clic lanza herramientas/actualizar-ahora.sh,
+# que reinicia y corre humo, f2 «toca» y f3 cierres con vuelta atrás automática)
+prepara; paso preparada; linea "PREPARADA: espera «Actualizar ahora»"; echo "✔ $RAMA en main ($ANTES→$NUEVO), preparada: PROD se actualiza al pulsar «Actualizar ahora» en la oficina"
+[ -z "${SUBE_REPO:-}" ] && [ -f "$REPO/herramientas/contexto-trabajo.js" ] && node "$REPO/herramientas/contexto-trabajo.js" >/dev/null 2>&1   # v680
+exit 0

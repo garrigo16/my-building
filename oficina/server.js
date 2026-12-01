@@ -307,7 +307,7 @@ function lanzaNueva(errLog) {
 }
 function estadoUpdate(ahora = Date.now()) {
   const ad = codigo.alDia, m = upd.mem.malo, maloVale = !!(m && upd.lista && m.sha && m.sha === upd.lista.sha);
-  const u = { modo: upd.cfg.actualizar, lista: upd.lista, cocina: upd.cocina, pospuesto: upd.mem.pospuesto > ahora ? upd.mem.pospuesto : 0, estrenando: upd.estrenando,
+  const u = { modo: upd.cfg.actualizar, interruptor: upd.cfg.interruptor || upd.cfg.actualizar, aplicada: upd.aplicada || null, lista: upd.lista, cocina: upd.cocina, pospuesto: upd.mem.pospuesto > ahora ? upd.mem.pospuesto : 0, estrenando: upd.estrenando,
     reciente: ad && ad.t && ad.version && ahora - ad.t < 3 * MIN ? { version: ad.version, t: ad.t } : null, bloqueado: !!(errores.alDia || maloVale) };
   return { ...u, linea: UPD.lineaUpdate(u, ahora) };
 }
@@ -451,6 +451,7 @@ function clasificaIA(p, porPid) {
 function cuentaIAs(lista) {
   const r = { n: 0, dudosas: 0, pids: [] }, porPid = new Map((lista || []).filter(Boolean).map((p) => [p.ProcessId, p]));
   for (const p of lista || []) {
+    if (p && /\b(sube|actualizar-ahora)\.sh\b/.test(String(p.CommandLine || ""))) r.subidas = (r.subidas || 0) + 1;   // v780b: otra subida viva
     if (String((p && p.Name) || "").toLowerCase() !== "claude.exe") continue;
     if (!p.CommandLine) { r.dudosas++; continue; }
     const a = trozosCmd(p.CommandLine).slice(1);
@@ -494,6 +495,8 @@ function avisoIA(x) {
 async function repasaCodigo({ ahoraMismo = false, repo = path.join(__dirname, ".."), reinicia = estrena, reiniciaEsc = async () => { estrenaEscT = Date.now(); await reiniciaEscuchaYa(); }, ahora = Date.now() } = {}) {
   const apagado = process.env.OFICINA_SIN_AL_DIA === "1";
   if (!PRUEBAS) upd.cfg = UPD.leeConfig();   // (se lee cada vez: cambiar el modo no pide reiniciar)
+  if (!PRUEBAS && upd.mem.autoAplicada && !upd.cfg.preparada && !upd.lanzado) aplicadaAlArrancar();   // v780b: soy la oficina nueva
+  if (!ahoraMismo && !PRUEBAS && process.env.OFICINA_SIN_AL_DIA !== "1") await autoActualiza({ ahora });   // v780b
   const m = upd.mem.malo;
   if (!ahoraMismo && upd.cfg.actualizar === "manual") { delete errores.alDia; delete errores.estrenoAplazado; }   // (en manual, ese aviso es el del último «Actualizar ahora»: no se queda; v588: y sin estreno automático no hay nada que esperar)
   const sin = ahoraMismo ? { oficina: cambioOficina(arranque) > 0, escucha: !!upd.arrEsc && Math.max(...DEP_ESCUCHA.map(mtimeDe)) > upd.arrEsc } : sinEstrenarAhora(arranque, upd.arrEsc);   // v504
@@ -514,6 +517,33 @@ async function repasaCodigo({ ahoraMismo = false, repo = path.join(__dirname, ".
   if (!apagado && !saliendo) await repasaCocina(sin, repo);
   return r;
 }
+// v780b: herramientas/actualizar-ahora.sh (reinicio, humo, f2, f3 y vuelta atrás), desde el botón o desde el interruptor
+function lanzaActualizarAhora(motivo) {
+  anota(`update: ${motivo} → herramientas/actualizar-ahora.sh`); upd.lanzado = Date.now();
+  const sh = require("child_process").spawn("bash", [path.join(__dirname, "..", "herramientas", "actualizar-ahora.sh")], { cwd: path.join(__dirname, ".."), detached: true, stdio: "ignore", windowsHide: true }); sh.on("error", () => {}); sh.unref();
+}
+// v780b: interruptor «Actualizaciones automáticas» encendido + versión preparada → se aplica sola, pero solo si no hay una IA a mitad
+// de turno (claude -p vivo) ni otra subida viva (sube.sh / actualizar-ahora.sh, o la que esta oficina ya lanzó). Si no, espera a la
+// vuelta siguiente (cada 3 min) y lo anota una vez. Apagado: solo con el clic. (marca, lanza y leer: para las pruebas)
+async function autoActualiza({ ahora = Date.now(), marca = UPD.marcaPreparada(__dirname), lanza = lanzaActualizarAhora, leer = (f) => fs.readFileSync(f, "utf8") } = {}) {
+  const c = upd.cfg || {};
+  if (!c.preparada || c.interruptor !== "auto") { delete upd.esperaAuto; return { aplica: false, por: "apagado" }; }
+  if (relevo.enCurso || saliendo || upd.manual) return { aplica: false, por: "ya se está actualizando" };
+  const x = await leeIAs();
+  const causa = upd.lanzado && ahora - upd.lanzado < 30 * MIN ? "ya hay una actualización en marcha"
+    : !x || !x.ok || x.n || x.dudosas ? causaAplazo(x) : x.subidas ? `${x.subidas} subida(s) en marcha (sube.sh / actualizar-ahora.sh)` : "";
+  if (causa) { if (upd.esperaAuto !== causa) { upd.esperaAuto = causa; anota(`update automática: espera: ${causa}`); } return { aplica: false, espera: causa }; }
+  let version = ""; try { version = String(JSON.parse(String(leer(marca))).version || "").replace(/^v/i, ""); } catch (e) {}
+  delete upd.esperaAuto; upd.mem.autoAplicada = { version, t: ahora }; UPD.guardaMemoria(FICH_UPDATE, upd.mem);
+  lanza(`actualización automática (interruptor encendido)${version ? " a v" + version : ""}`);
+  return { aplica: true, version };
+}
+// v780b: al arrancar tras una actualización automática: «✔ Actualizada a vXXX» (3 min) y se olvida
+function aplicadaAlArrancar(mem = upd.mem, ahora = Date.now()) {
+  const a = mem && mem.autoAplicada; if (!a) return null;
+  delete mem.autoAplicada; if (mem === upd.mem && !PRUEBAS) UPD.guardaMemoria(FICH_UPDATE, mem);
+  upd.aplicada = { version: a.version || "", t: ahora }; return upd.aplicada;
+}
 async function repasaCocina(sin, repo = path.join(__dirname, "..")) {
   if (upd.enCurso) return; upd.enCurso = true;
   try { const k = await UPD.miraCocina({ ejecuta: run, repo, remotos: REMOTOS, cfg: upd.cfg.cocina, memo: upd.memo, sinEstrenar: !!(sin && (sin.oficina || sin.escucha)) });
@@ -532,6 +562,11 @@ function actualizarRuta(req, res) {
       upd.mem.pospuesto = Date.now() + Math.min(24, Math.max(1, +j.horas || 3)) * 3600e3; UPD.guardaMemoria(FICH_UPDATE, upd.mem);
       anota(`update: pospuesto hasta las ${hhmm(upd.mem.pospuesto)}`); refrescaUpdate(); return fin(200, { ok: true, pospuesto: upd.mem.pospuesto });
     }
+    if (que === "interruptor") {   // v780b: «Actualizaciones automáticas» sí/no → `actualizar` en config.local.json de esta copia
+      const w = UPD.escribeInterruptor({ valor: j.valor });
+      if (!w.ok) return fin(400, { ok: false, error: w.error });
+      upd.cfg = UPD.leeConfig(); anota(`update: interruptor «Actualizaciones automáticas» → ${w.valor}`); refrescaUpdate(); return fin(200, { ok: true, interruptor: w.valor });
+    }
     if (que === "reanudar") { delete upd.mem.pospuesto; UPD.guardaMemoria(FICH_UPDATE, upd.mem); refrescaUpdate(); return fin(200, { ok: true }); }
     if (que !== "ahora" && que !== "reiniciar") return fin(400, { ok: false, error: "no sé qué es eso" });
     if (relevo.enCurso || saliendo || upd.manual) return fin(409, { ok: false, error: "Ya se está actualizando." });
@@ -543,6 +578,10 @@ function actualizarRuta(req, res) {
       for (let k = 0; codigo.enCurso && k < 120; k++) await new Promise((r) => setTimeout(r, 250));   // de uno en uno (v371)
       codigo.enCurso = true; codigo.comprobado = Date.now();
       delete upd.mem.pospuesto; delete upd.mem.malo; delete errores.update; UPD.guardaMemoria(FICH_UPDATE, upd.mem);
+      if (fs.existsSync(UPD.marcaPreparada(__dirname))) {   // v780: versión preparada por sube.sh: el botón lanza herramientas/actualizar-ahora.sh (reinicio, humo, f2, f3 y vuelta atrás)
+        codigo.enCurso = false; lanzaActualizarAhora("«Actualizar ahora» desde la página");
+        return fin(200, { ok: true, que: "actualizado", script: "actualizar-ahora.sh", iaViva, avisoIA: aviso });
+      }
       anota("update: «Actualizar ahora» desde la página");
       let r = null; try { r = await repasaCodigo({ ahoraMismo: true }); } finally { codigo.enCurso = false; }
       refrescaUpdate();
@@ -5628,7 +5667,7 @@ if (servidor) servidor.on("error", (e) => {
 if (servidor) { if (RELEVO) pideRelevo().then((ok) => { if (ok) relevoDado = Date.now(); abrePuerto(); }); else abrePuerto(); }
 
 // v159: para los tests de regresión (oficina/pruebas/correr.js)
-if (PRUEBAS) module.exports = { auditaToca, temaDeIA, quienDe: (m) => quien(m), esPrueba, sinPruebas, relevoAutoTic, verRelevoReg: () => relevoReg, feedbackRuta, leeMovil, esMovil, hostOk, origenOk, postLocal, setMovil: (m) => { MOVIL = m; }, encargoComoHumano, encargoCursorComoHumano, avisoOkEscritura, ganchosEstreno, aplazoEstreno, cuentaIAs, clasificaIA, iasVivas, actualizarRuta, errores, claveOficina: CLAVE, puertoOficina: PORT, DUENOS, lectorSinBloqueo, escribeSinBloquear, vueltaSinBloqueo, vigilanciaAhora, marcaHumano, apuntesVuelta, LECTOR_VUELTA, limpiaErr, cuerpoRelevo, heredaRelevo, verCodigo: () => codigo, UPD, upd, relevo, estadoUpdate, motivoArranque, estrena, repasaCodigo, verEstado: () => estado, diarioOtro, diarioHttp, informeHttp, limpiaTitulo, apuntesLimpios, leeApuntes, tituloHilo, temaDe, CANALES, REPO, horasTrabajo, enHorario, sumaHorasTrabajo, proximo805, leeOps, entreIAs, vivasEntre, cuentaCanalDia, canalHoy, ponAlDia, run, esGitRed, gitRed, analizar, bloquesDeTexto, horaBloque, opcionesDe, botonesDe, esTrabajo, gastoSesiones, setConsumo: (c) => { consumo = c; }, conTurno, sinTurno, setTurno: (t) => { turno = t; }, asuntoClaves, temasDesde, leerSemana, raices: () => raicesSemana, relanzaPendientes, sinRelanzados: () => { relanzados = []; }, lineas, rotaLogs, jiraVigia, cambioOficina, DEP_OFICINA, DEP_ESCUCHA, leerConsumo, verConsumo: () => consumo, anotados, prVigia, prCada, prs: () => prEstado, slackPost, cfg, jiraCred, huellaEstado, subeSobra, FICH_ESTADO, huellaEstadoAsync, gastoSesionesAsync, cursorApagado, grokApagado, fechaSinBloqueo, versionPagina, existeSinBloqueo, INDEX_HTML, miraInforme, quizaSubirEstado, fetchConTope, authClaude, estadoEscucha, vigilaEscucha, latidosDe, ordenLatido, turnoHuerfano, notaLatido, desdeTurno, leerTurno, verTurno: () => turno, turnoRuta, turnoAuto, decideTurnoAuto, enFranjaAuto, horarioAuto, HORARIO_AUTO, pasaTurno, escuchaVivaAqui, esperaDeFrase, iasNombradas, sinRegistroDe, turnosDe, cerrojoAuto, verErrores: () => ({ ...errores }), sinLatido: () => { latidoT = 0; }, vigiaParado, parseProcesos, hacenFaltaProcesos, miraWorktrees, avisoSucio, rescataSucio, rescataSucios, avisoRescate, sesionesPorHilo, noEnviadas, claudesColgados, transcriptDe, miraCodigo, avisoCodigo, ritmoDe, leerLogs, leerSlack, leerGit, leerProcesos, etiquetaDe, okParaClaude, esOkHumano, esCortesia, llanoS, llevarDe, quePasaDe, borradorDe, borradorCitado, chatDe, verViejos: () => slackViejos, tareaManual, hastaCuando, RETENIDO_TUYO, seguridadProd, SEG_PROD_ENTORNO, SEG_PROD_ACCION, AVISO_SEG_PROD, porEntregarDe, setOrgs: (xs) => { orgsAqui = new Set(xs); }, llevaASlack, resumenRendimiento, anotaRetraso, sinEstrenarAhora, cuerpoEstado, marcaArranque, marcaFin, enMovimiento, guionRelanzar, relacionadosDe, escribeRelacionados, quizaInforme, gastoSesionesCada, avisoGit, precargaLogs, sueltaPrecarga, lineasAsync, notaLento, vigilaFsSync, refrescaConfig, pideRefresco, avisaOyentes, verArrancando: () => arrancando,
+if (PRUEBAS) module.exports = { auditaToca, temaDeIA, quienDe: (m) => quien(m), esPrueba, sinPruebas, relevoAutoTic, verRelevoReg: () => relevoReg, feedbackRuta, leeMovil, esMovil, hostOk, origenOk, postLocal, setMovil: (m) => { MOVIL = m; }, encargoComoHumano, encargoCursorComoHumano, avisoOkEscritura, ganchosEstreno, aplazoEstreno, autoActualiza, aplicadaAlArrancar, cuentaIAs, clasificaIA, iasVivas, actualizarRuta, errores, claveOficina: CLAVE, puertoOficina: PORT, DUENOS, lectorSinBloqueo, escribeSinBloquear, vueltaSinBloqueo, vigilanciaAhora, marcaHumano, apuntesVuelta, LECTOR_VUELTA, limpiaErr, cuerpoRelevo, heredaRelevo, verCodigo: () => codigo, UPD, upd, relevo, estadoUpdate, motivoArranque, estrena, repasaCodigo, verEstado: () => estado, diarioOtro, diarioHttp, informeHttp, limpiaTitulo, apuntesLimpios, leeApuntes, tituloHilo, temaDe, CANALES, REPO, horasTrabajo, enHorario, sumaHorasTrabajo, proximo805, leeOps, entreIAs, vivasEntre, cuentaCanalDia, canalHoy, ponAlDia, run, esGitRed, gitRed, analizar, bloquesDeTexto, horaBloque, opcionesDe, botonesDe, esTrabajo, gastoSesiones, setConsumo: (c) => { consumo = c; }, conTurno, sinTurno, setTurno: (t) => { turno = t; }, asuntoClaves, temasDesde, leerSemana, raices: () => raicesSemana, relanzaPendientes, sinRelanzados: () => { relanzados = []; }, lineas, rotaLogs, jiraVigia, cambioOficina, DEP_OFICINA, DEP_ESCUCHA, leerConsumo, verConsumo: () => consumo, anotados, prVigia, prCada, prs: () => prEstado, slackPost, cfg, jiraCred, huellaEstado, subeSobra, FICH_ESTADO, huellaEstadoAsync, gastoSesionesAsync, cursorApagado, grokApagado, fechaSinBloqueo, versionPagina, existeSinBloqueo, INDEX_HTML, miraInforme, quizaSubirEstado, fetchConTope, authClaude, estadoEscucha, vigilaEscucha, latidosDe, ordenLatido, turnoHuerfano, notaLatido, desdeTurno, leerTurno, verTurno: () => turno, turnoRuta, turnoAuto, decideTurnoAuto, enFranjaAuto, horarioAuto, HORARIO_AUTO, pasaTurno, escuchaVivaAqui, esperaDeFrase, iasNombradas, sinRegistroDe, turnosDe, cerrojoAuto, verErrores: () => ({ ...errores }), sinLatido: () => { latidoT = 0; }, vigiaParado, parseProcesos, hacenFaltaProcesos, miraWorktrees, avisoSucio, rescataSucio, rescataSucios, avisoRescate, sesionesPorHilo, noEnviadas, claudesColgados, transcriptDe, miraCodigo, avisoCodigo, ritmoDe, leerLogs, leerSlack, leerGit, leerProcesos, etiquetaDe, okParaClaude, esOkHumano, esCortesia, llanoS, llevarDe, quePasaDe, borradorDe, borradorCitado, chatDe, verViejos: () => slackViejos, tareaManual, hastaCuando, RETENIDO_TUYO, seguridadProd, SEG_PROD_ENTORNO, SEG_PROD_ACCION, AVISO_SEG_PROD, porEntregarDe, setOrgs: (xs) => { orgsAqui = new Set(xs); }, llevaASlack, resumenRendimiento, anotaRetraso, sinEstrenarAhora, cuerpoEstado, marcaArranque, marcaFin, enMovimiento, guionRelanzar, relacionadosDe, escribeRelacionados, quizaInforme, gastoSesionesCada, avisoGit, precargaLogs, sueltaPrecarga, lineasAsync, notaLento, vigilaFsSync, refrescaConfig, pideRefresco, avisaOyentes, verArrancando: () => arrancando,
   leeRed, leeFuente, ESPERA_FUENTE, notaPaso, resumenFuentes, trasExcepcion, tic, leerCursor, slack, setRefrescar: (f) => { refrescarDe = f; ultimoRefresco = 0; corriendo = false; },
   COORD, leeDelegados, leeJuntados, leeEnEllo, mandaEnEllo, enElloRuta, HOSTS, apuntaDelegado, coordinadores, delegarRuta, juntarRuta, trasCursor, cursorApagado, quizaCalendario, sinCalendario: () => { calT = 0; calEnCurso = false; reuniones = null; delete errores.calendario; }, verReuniones: () => reuniones, CLAVE, TEXTO_EN_ELLO, setPR: (o) => { prEstado = o || {}; }, setCorteTitulo1: (t) => { corteTitulo1 = t === null ? ARRANQUE_TIT1 : t; }, setJira: (o) => { jiraContestados = o; }, setJiraCreadas: (o) => { jiraCreadas = o; } };
 

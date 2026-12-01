@@ -5,15 +5,32 @@ const MIN = 60e3, DIA = 24 * 3600e3;
 const SIN_CONFIG = "manual", CON_CONFIG = "manual";
 const COCINA = { ignora: ["estado-oficina", "canal/*"], minutos: 45, dias: 3, diasPR: 30 };
 
-function leeConfig({ dir = __dirname, env = process.env, leer = (f) => fs.readFileSync(f, "utf8") } = {}) {
+// v780: sube.sh ya no reinicia PROD: deja esta marca y, mientras esté, el modo es «manual» aunque la config diga «auto» (solo el botón)
+function marcaPreparada(dir = __dirname) { return path.join(dir, "..", ".evidencia", "version-preparada.json"); }
+function leeConfig({ dir = __dirname, env = process.env, leer = (f) => fs.readFileSync(f, "utf8"), existe = fs.existsSync } = {}) {
   let c = null, fichero = "";
   const cand = env.EDIFICIO_CONFIG === "ninguno" ? [] : [env.EDIFICIO_CONFIG, path.join(dir, "..", "config.local.json"), path.join(dir, "config.local.json")].filter(Boolean);
   for (const f of cand) { try { const x = JSON.parse(String(leer(f)).replace(/^﻿/, "")); if (x && typeof x === "object") { c = x; fichero = f; break; } } catch (e) {} }
   const vale = (v) => (/^(auto|manual)$/.test(String(v || "").trim().toLowerCase()) ? String(v).trim().toLowerCase() : "");
   const k = (c && c.cocina && typeof c.cocina === "object") ? c.cocina : {};
   const num = (v, d) => (Number.isFinite(+v) && +v > 0 ? +v : d);
-  return { actualizar: vale(env.OFICINA_ACTUALIZAR) || vale(c && c.actualizar) || (c ? CON_CONFIG : SIN_CONFIG), fichero,
+  const preparada = !!existe(marcaPreparada(dir));
+  // v780b: `interruptor` = «Actualizaciones automáticas» (lo que dice la copia, SIN mirar la marca): «auto» aplica sola la versión preparada
+  const interruptor = vale(env.OFICINA_ACTUALIZAR) || vale(c && c.actualizar) || (c ? CON_CONFIG : SIN_CONFIG);
+  return { actualizar: preparada ? "manual" : interruptor, interruptor, preparada, fichero,
     cocina: { ignora: Array.isArray(k.ignora) ? k.ignora.map(String) : COCINA.ignora, minutos: num(k.minutos, COCINA.minutos), dias: num(k.dias, COCINA.dias), diasPR: num(k.diasPR, COCINA.diasPR) } };
+}
+
+// v780b: el interruptor escribe `actualizar` en el config.local.json que encontró leeConfig (o, si no hay, en el de la raíz del
+// repo), sin tocar lo demás del fichero (.tmp + rename). Devuelve { ok, fichero, valor } o { ok: false, error }.
+function escribeInterruptor({ dir = __dirname, env = process.env, valor } = {}) {
+  const v = String(valor || "").trim().toLowerCase();
+  if (!/^(auto|manual)$/.test(v)) return { ok: false, error: "valor: auto o manual" };
+  const f = leeConfig({ dir, env }).fichero || (env.EDIFICIO_CONFIG && env.EDIFICIO_CONFIG !== "ninguno" ? env.EDIFICIO_CONFIG : path.join(dir, "..", "config.local.json"));
+  let c = {}; try { const x = JSON.parse(String(fs.readFileSync(f, "utf8")).replace(/^﻿/, "")); if (x && typeof x === "object") c = x; } catch (e) {}
+  c.actualizar = v;
+  try { fs.writeFileSync(f + ".tmp", JSON.stringify(c, null, 2) + "\n"); fs.renameSync(f + ".tmp", f); return { ok: true, fichero: f, valor: v }; }
+  catch (e) { return { ok: false, error: String((e && e.message) || e).slice(0, 160) }; }
 }
 
 function resumeCommit(s) {
@@ -135,6 +152,7 @@ function lineaUpdate(u, ahora = Date.now()) {
     if (u.bloqueado) return null;
     return { que: "lista", texto: `⬆ Versión nueva lista${v(L) ? ": " + v(L) : ""}${trae} · se estrena sola en un momento`, botones: [] };
   }
+  if (u.aplicada && ahora - u.aplicada.t < 3 * MIN) return { que: "estrenada", texto: `✔ Actualizada a ${v(u.aplicada) || "la versión nueva"}`, botones: [] };   // v780b
   if (u.reciente && ahora - u.reciente.t < 3 * MIN) return { que: "estrenada", texto: `✔ Estrenada la ${v(u.reciente) || "versión nueva"} a las ${hhmm(u.reciente.t)}`, botones: [] };
   const K = u.cocina || [];
   if (K.length) {
@@ -172,4 +190,4 @@ async function rollback({ ejecuta, repo, r, motivo, antes = "" }) {
 }
 
 function remotosDe(lista) { const l = String(lista || "").split(/\s+/).filter(Boolean); return l.includes("beta") ? ["beta", ...(l.includes("origin") ? ["origin"] : [])] : ["origin"]; }
-module.exports = { remotosDe, leeConfig, resumeCommit, versionDe, queTrae, casaGlob, miraCocina, lineaUpdate, leeMemoria, guardaMemoria, rollback, COCINA, SIN_CONFIG, CON_CONFIG };
+module.exports = { remotosDe, marcaPreparada, leeConfig, escribeInterruptor, resumeCommit, versionDe, queTrae, casaGlob, miraCocina, lineaUpdate, leeMemoria, guardaMemoria, rollback, COCINA, SIN_CONFIG, CON_CONFIG };
