@@ -1,7 +1,7 @@
 {
  "notas": {},
  "recordatorios": [],
- "ver": 20,
+ "ver": 21,
  "ajustes": {
   "cumple": "",
   "aniversario": "",
@@ -31,7 +31,8 @@
    "@ClaudeRespóndeme porfa": 1796031169181,
    "No eres Geoffrey entonces, no¿?": 1796031209112,
    "Me recibes¿? Di hola": 1796031213524,
-   "@Claude": 1796031222348
+   "@Claude": 1796031222348,
+   "Use any API auth": 1796116365236
   },
   "quitados": {
    "Prueba para Geoffrey": {
