@@ -1990,6 +1990,9 @@ function pintaOficina(monis){
 const MANT=["Canal e IAs","Canal git"];   // v62: plantas de mantenimiento, al fondo
 const PROY_COLOR={"Canal git":"#0f766e","General":"#78716c"};
 const PRIO={humano:0,parado:1,frenado:2,marcha:3,espera_ia:4,espera_otro:5,pausa:5,cerrado:8,olvidado:9};
+// v746: los temas importantes ocupan una planta entera ellos solos; los sencillos, como mucho 3 por planta.
+// No hay campo de prioridad en los temas: importante = te espera o está bloqueado (humano, parado, frenado: lo más alto de PRIO).
+function repartePlantas(hs){ const imp=t=>!!t.ts&&["humano","parado","frenado"].includes(t.estado), out=hs.filter(imp).map(t=>[t]), res=hs.filter(t=>!imp(t)); for(let k=0;k<res.length;k+=3) out.push(res.slice(k,k+3)); return out; }
 function franja(){const h=+new Date().toLocaleString("en-GB",{hour:"2-digit",hour12:false,timeZone:"Europe/Madrid"});return h>=8&&h<18?"dia":h>=18&&h<21?"tarde":"noche";}
 // ---------- monigotes de dibujos: contorno grueso, cabeza grande, colores planos ----------
 const TINTA="#1d1a17", PIEL="#f6c99a";
@@ -2309,7 +2312,8 @@ function pintaTorreBase(j){
     .sort((a,b)=>((a.p==="Canal git")-(b.p==="Canal git"))||(MANT.includes(a.p)-MANT.includes(b.p))||a.urg-b.urg||b.hs.length-a.hs.length);
   // filas: como mucho 3 salas por fila; un nivel puede ocupar varias filas
   const filas=[{tipo:"entrada"}];
-  niveles.forEach((nv,i)=>{for(let k=0;k<nv.hs.length;k+=3) filas.push({tipo:"nivel",nv,i,hs:nv.hs.slice(k,k+3),primera:k===0});});
+  // v746: lo importante (te espera o está bloqueado) ocupa una planta entera solo; lo sencillo, de 3 en 3
+  niveles.forEach((nv,i)=>{repartePlantas(nv.hs).forEach((hs,k)=>filas.push({tipo:"nivel",nv,i,hs,primera:k===0}));});
   const H=SUP+filas.length*HN+60;
   const fr=franja();
   const cielo=fr==="dia"?["#8ccbf0","#d8eef8"]:fr==="tarde"?["#4a3a7a","#f2a36b"]:["#0b1026","#2a3466"];

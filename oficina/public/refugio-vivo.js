@@ -1004,7 +1004,11 @@ function dibuja(t,mov){
   // Y solo si caben sin tirar nada (si no, se hacían y tiraban sin parar).
   // v666: TODAS las salas en las DOS escalas fijas (primero la de ahora de lo que se ve), sin «siCabe»: el tope de la caché (120 Mpx en el
   // PC) cabe de sobra con las dos y prepara() las marca como usadas, así que no se tiran. Sin precarga de la escala siguiente (ya está).
-  if(!camara&&nDibujos%10===0){ const orden=[...salas].sort((a,b)=>(b.x>x1||b.x+b.w<x0||b.y>y1||b.y+b.h<y0?0:1)-(a.x>x1||a.x+a.w<x0||a.y>y1||a.y+a.h<y0?0:1)); for(const Sp of [S,...PISOS_S.filter(e=>e!==S)]) for(const s of orden){ const d=datos[s.id]||{}, est=visV2(s,d), def=defDe(s,est); tramos(def.capas,[],def.vivas).forEach(r=>capaCam(s,est,d,def,r,Sp,true,false)); } }
+  // v794b: con v746 lo importante va solo en su planta (sala 3 veces más ancha) y todas las salas a las dos escalas ya no caben en el tope:
+  // se hacían y tiraban sin parar (de cerca a dpr 2, 2440 rehechas en 20 s). Sin «siCabe» solo lo imprescindible: lo que se ve a la escala
+  // de ahora y todas a la escala menor (la del modo cámara); el resto (lo que no se ve a la escala mayor) solo si cabe sin tirar nada.
+  if(!camara&&nDibujos%10===0){ const fuera=a=>a.x>x1||a.x+a.w<x0||a.y>y1||a.y+a.h<y0, orden=[...salas].sort((a,b)=>(fuera(b)?0:1)-(fuera(a)?0:1)), S0=Math.min(...PISOS_S); for(const Sp of [S,S0,...PISOS_S.filter(e=>e!==S&&e!==S0)]) for(const s of orden){ if(Sp===S&&Sp!==S0&&fuera(s)) continue; const d=datos[s.id]||{}, est=visV2(s,d), def=defDe(s,est); tramos(def.capas,[],def.vivas).forEach(r=>capaCam(s,est,d,def,r,Sp,true,Sp!==S0&&fuera(s))); }
+    if(S!==S0) for(const s of orden){ if(!fuera(s)) continue; const d=datos[s.id]||{}, est=visV2(s,d), def=defDe(s,est); tramos(def.capas,[],def.vivas).forEach(r=>capaCam(s,est,d,def,r,S,true,true)); } }
   pintaAscensor(g,lod,mov,x0,y0,x1,y1);   // v666: en vivo siempre (con gente dentro ya iba así; parado, su lámina se rehacía con cada zoom)
   /* la luz del descansillo se enciende al paso de quien sube o baja */
   if(x0<ROCA){ const conLuz=new Set(); for(const a of actores){ if(a.enAsc||a.x>ROCA+4) continue; if(a.q[0]&&a.q[0].k==="climb"){ conLuz.add(a.r); conLuz.add(a.q[0].to); } else conLuz.add(a.r); }

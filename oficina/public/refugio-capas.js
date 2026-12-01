@@ -111,7 +111,8 @@ function creaCache({maxPx=46e6,maxPre=24e6,maxLado=4096,reloj=()=>performance.no
   // v609: el modo cámara solo usa lo que ya está hecho; en reposo se deja encargado, sin pintar nada en este fotograma
   const tiene=base=>porBase.has(base);
   // v617: siCabe = solo si entra sin tirar nada (lo de reserva, de salas que no se ven): si no, hacerlo tiraba otra y se volvía a encargar
-  function prepara(base,S,w,h,pinta,siCabe){ const k=base+"@"+S, e=m.get(k); if(e){ e.t=tic; return; } if(!cola.has(k)) cola.set(k,{base,S,w,h,pinta,siCabe}); }
+  // v794b: lo de reserva no se marca como usado (es lo primero que se tira si falta sitio) ni se encarga si ya no cabe (no deja pendientes)
+  function prepara(base,S,w,h,pinta,siCabe){ const k=base+"@"+S, e=m.get(k); if(e){ if(!siCabe) e.t=tic; return; } if(siCabe){ const Sr=Math.min(S,maxLado/Math.max(w,h)); if(px+Math.ceil(w*Sr)*Math.ceil(h*Sr)>maxPx) return; } if(!cola.has(k)) cola.set(k,{base,S,w,h,pinta,siCabe}); }
   // Rehace lo pendiente sin pasarse de presupuesto en este fotograma
   function trabaja(ms=3){ tic++; if(ms<=0) return; const t0=performance.now(); for(const [c,k] of sinCaja){ sinCaja.delete(c); midela(c,k); if(performance.now()-t0>1) break; } for(const [k,j] of cola){ cola.delete(k); if(m.has(k)) continue; if(j.siCabe){ const Sr=Math.min(j.S,maxLado/Math.max(j.w,j.h)); if(px+Math.ceil(j.w*Sr)*Math.ceil(j.h*Sr)>maxPx) continue; } hace(j.base,j.S,j.w,j.h,j.pinta); if(performance.now()-t0>ms) break; } }
   // v636: precarga en tiempo libre. Solo si cabe sin tirar nada; una capa por hueco libre (cada una cuesta pocos ms) y más solo si sobra

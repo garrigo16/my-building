@@ -54,7 +54,8 @@ function trasera(q,c){
 // v624: cada flexo alumbra desde su pantalla verde (en la mesa, p .44; antes el cono salía 45 px a su izquierda y 23 más arriba, en el aire)
 // y la luz general, desde cada lámpara de techo (antes un cono desde el techo, en el centro, aunque ahí no colgara ninguna)
 function luz(q,c){ const {H,s,w}=c, n=Math.max(1,Math.round(w/230)); puestos(s).forEach(p=>{ const x=p.x-s.x+75.5; cono(q,x,H-47,H-24,6.5,34,"255,224,150",.3,.44); });
-  for(let i=0;i<n;i++) cono(q,w*(i+.5)/n,24,H,13,Math.min(150,w*.4/n+40),"255,232,184",.11); }
+  // v794b: como mucho se tocan en el suelo: en salas de planta entera (v746) se solapaban abajo y sumaban una punta de luz sin lámpara
+  for(let i=0;i<n;i++) cono(q,w*(i+.5)/n,24,H,13,Math.min(150,w*.4/n+40,w/n/2),"255,232,184",.11); }
 function mesa(q,c){
   const {H,lod,s,on}=c, T=H-27;
   puestos(s).forEach((p,i)=>{

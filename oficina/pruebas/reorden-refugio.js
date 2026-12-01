@@ -14,7 +14,13 @@ const base = require("./lod-suave-refugio.js").estado;
 let pausa = false;
 function estado() {
   const e = base(), b = base();
-  e.hilos = Array.from({ length: 16 }, (_, i) => { const h = JSON.parse(JSON.stringify(b.hilos[i % 10])); h.ts = "400." + i; h.titulo = h.tema = "Tema " + i; return h; });
+  e.hilos = Array.from({ length: 16 }, (_, i) => { const h = JSON.parse(JSON.stringify(b.hilos[i % 10])); h.ts = "400." + i; h.titulo = h.tema = "Tema " + i;
+    // v746: los importantes (humano/parado/frenado) van solos en su planta; con «parado» en marcha sigue habiendo plantas compartidas con gente
+    if (h.estado === "parado") Object.assign(h, { estado: "marcha", caja: "trabajando", enMarcha: [h.participan[0]], trabajan: [{ ia: h.participan[0], desde: h.desde }] });
+    // y cada tema con su propia IA (en la base los temas i e i+10, e i e i+5, compartían IA: manda_a podía mover la copia equivocada)
+    const ia = h.participan[0] + " " + i, cambia = (x) => (x === h.participan[0] ? ia : x);
+    Object.assign(h, { participan: [ia], enMarcha: h.enMarcha.map(cambia), trabajan: h.trabajan.map((w) => ({ ...w, ia: cambia(w.ia) })), ult: { ...h.ult, quien: ia } }); return h; });
+  e.monis = e.hilos.map((h) => ({ ...b.monis[0], id: "m" + h.participan[0], nombre: h.participan[0], ia: h.participan[0] }));
   if (pausa) Object.assign(e.hilos[0], { estado: "pausa", caja: "trabajando", enMarcha: [], trabajan: [] });
   return e;
 }
@@ -25,6 +31,10 @@ const GRABA = `(()=>{ const orden=()=>refugioVivo.salas().map(s=>s.id).join(); w
       __r.f.push({hechas:c.hechas,mpx:c.mpx,cambia:o!==__r.o,nav:refugioVivo.nav().puertas.map(p=>[p.id,p.r,p.m0,p.m1]),pu:refugioVivo.puertas?refugioVivo.puertas():null}); __r.o=o; }
     requestAnimationFrame(tick); }; requestAnimationFrame(tick); })()`;
 
+// v746: si la torre vieja está de «viaje» (una IA cambia de sala), pinta() deja el estado en __pendiente y lo pinta al acabar: si eso
+// cae a media prueba, la geometría cambia sola (y se pierde la ruta de quien cruza). Se vuelca ya, antes de grabar y tras el cambio.
+const VUELCA = "(()=>{ if(window.__pendiente){ const jj=window.__pendiente; window.__pendiente=null; ultimoSalas=\"\"; pintaTorre(jj); } viajando=false; })()";
+
 module.exports = async ({ prueba, igual }) => {
   console.log("v645: el Refugio no repinta todo de golpe ni cierra las puertas de golpe cuando las salas se reordenan");
   const hay = await conNavegador("reorden-refugio", estado, async ({ ev, abre, errores }) => {
@@ -34,14 +44,17 @@ module.exports = async ({ prueba, igual }) => {
       await ev("window.refugioVivo.lleno(true)"); await esperaF(1000);
       const conPuertas = (await ev("typeof refugioVivo.puertas")) === "function";   // antes de v645 no existía: la apertura no se puede leer
       // una puerta entre dos salas de una fila que no se mueve al reordenar (la del tema 0 se mueve), con alguien al lado para cruzarla
+      // (v746: alguien que esté solo en una sala, a un lado u otro: si la misma IA está en las dos, manda_a mueve la que ya está en destino)
       const p = await ev(`(()=>{ const nav=refugioVivo.nav(), c=refugioVivo.censo(), r0=(nav.filas.findIndex(f=>(f||[]).some(s=>s.id==='t:400.0')));
-        for(const pu of nav.puertas){ if(!pu.salaA||!pu.salaB||pu.r===r0) continue; const a=c.find(e=>!e.enRuta&&e.salaId===pu.salaB); if(a){ const s=nav.filas[pu.r].find(x=>x.id===pu.salaA); return {id:pu.id,x:pu.x,ia:a.ia,destino:pu.salaA,y:s.y+s.h/2}; } } return null })()`);
+        for(const pu of nav.puertas){ if(!pu.salaA||!pu.salaB||pu.r===r0) continue; for(const [de,a_] of [[pu.salaB,pu.salaA],[pu.salaA,pu.salaB]]){ const a=c.find(e=>!e.enRuta&&e.salaId===de&&c.filter(x=>x.ia===e.ia).length===1); if(a){ const s=nav.filas[pu.r].find(x=>x.id===a_); return {id:pu.id,x:pu.x,ia:a.ia,destino:a_,y:s.y+s.h/2}; } } } return null })()`);
       if (!p) throw new Error("no hay una puerta con alguien al lado para cruzarla");
+      await ev(VUELCA); await esperaF(300);
       await ev(`refugioVivo.mira(${p.x},${p.y},1.3)`); await esperaF(4000);   // reposo: caché llena y precarga
       await ev(GRABA); await esperaF(200);
       if (!(await ev(`refugioVivo.manda_a(${JSON.stringify(p.ia)},${JSON.stringify(p.destino)})`))) throw new Error("no sale hacia la otra sala");
       if (conPuertas) await hastaF(`(refugioVivo.puertas().find(x=>x.id===${JSON.stringify(p.id)})||{a:0}).a>.6`, "la puerta abierta", 8000); else await esperaF(1500);
       pausa = true; await ev("carga()");
+      await ev(VUELCA);
       await hastaF("__r.f.some(x=>x.cambia)", "el reorden de las salas", 4000); await esperaF(800);
       const f = await ev("__r.on=false,__r.f"), i = f.findIndex((x) => x.cambia), a = f[Math.max(0, i - 1)], c = f[Math.min(f.length - 1, i + 40)];
       const geo = (x) => new Map((x.nav || []).map((d) => [d[0], d.slice(1).join()])), navAntes = geo(a), navDesp = geo(f[i]);
