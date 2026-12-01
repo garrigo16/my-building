@@ -1120,6 +1120,53 @@ function respondidoA(msgs, sol) {
   return (msgs || []).some((m) => textoPlano(m.texto).split(/(?<=[.!?\n])\s+/).some((fr) => { const x = sinTildes(fr);
     return VERBO.test(x) && noms.some((n) => new RegExp("\\b" + n + "\\b").test(x)) && !/\b(no|falta|aun no|pendiente|sigue esperando)\b/.test(x); }));
 }
+// v797 #24 (salían de golpe muchos «¿Le contesto a…?», con [hecho] de hace casi dos semanas y la misma persona en varias entradas):
+// - antigüedad: solo se pregunta por cierres de las últimas SOL_MAX_H (36 h, relativa: una fecha fija rompe los casos de tests viejos); un
+//   [hecho] más viejo cierra como antes de v778 (36 h a las 8:30 deja lo del día anterior; 72 h cubriría el fin de semana)
+// - una persona, una entrada: lo que se le debe a la misma persona («¿Le contesto a…?», «¿OK a enviar esto a…?», «¿envío a…?»)
+//   va junto en «Te toca» («Lu: 3 temas (¿le contesto?)», teTocaGrupo con los hilos); los demás hilos del grupo esperan detrás
+// - tope: como mucho SOL_TOPE personas con «¿Le contesto a…?» a la vez; las demás, en cola hasta que contestes las de arriba.
+//   Sin estado en disco. Un OK que pidió una IA («¿OK a enviar esto a…?») no entra en el tope: nunca se esconde.
+const SOL_MAX_H = 36, SOL_TOPE = 3;
+const ALIAS_SOL = { lu: "lucia" };
+function personaRespuesta(P) {
+  if (!P) return null;
+  let n = "";
+  if (P.solicitante) n = String(P.para || "");
+  else { const r = String(P.pregunta || "").match(/¿\s*(?:OK a (?:enviar|mandar)(?: esto| este texto| el mensaje)?|Le contesto|Le respondo|env[ií]o(?: [^?]{0,40}?)?)\s+a\s+([A-ZÁÉÍÓÚÑ][\wáéíóúñü]+(?:\s+y\s+[A-ZÁÉÍÓÚÑ][\wáéíóúñü]+)?)/); n = r ? r[1] : ""; }
+  const pal = n.trim().split(/\s+/).filter(Boolean); if (!pal.length) return null;
+  const k = sinTildes(pal[0]);
+  return { clave: ALIAS_SOL[k] || k, nombre: /\sy\s/.test(n) ? n.trim() : pal[0] };
+}
+// lo agrupa sobre los hilos de analizar() antes de construir deTi; `enDeTi(h)` = el filtro de deTi (lo resuelto por Humano no cuenta)
+function agrupaRespuestas(hilos, enDeTi) {
+  const grupos = new Map();
+  for (const h of hilos) {
+    if (h.estado !== "humano" || h.retenido || !h.pideOk || !enDeTi(h)) continue;
+    const p = personaRespuesta(h.pideOk); if (!p) continue;
+    if (!grupos.has(p.clave)) grupos.set(p.clave, { ...p, hs: [] });
+    grupos.get(p.clave).hs.push(h);
+  }
+  const aparta = (h, motivo, cola) => {
+    h.estadoReal = h.estado; h.cajaReal = h.caja; h.colaSol = { ...cola, pideOk: h.pideOk, texto: motivo };
+    h.estado = "pausa"; h.caja = "esperando"; h.cajaPor = h.motivo = motivo; h.pideOk = null; h.opciones = []; delete h.teToca;
+  };
+  // por antigüedad: primero la persona que lleva más esperando
+  const lista = [...grupos.values()].map((g) => ({ ...g, hs: g.hs.sort((a, b) => ((a.pideOk.t || a.desde || 0) - (b.pideOk.t || b.desde || 0))) }))
+    .sort((a, b) => ((a.hs[0].pideOk.t || 0) - (b.hs[0].pideOk.t || 0)));
+  let nSol = 0;
+  for (const g of lista) {
+    g.nombre = personaRespuesta(g.hs[0].pideOk).nombre;   // como lo llama el primero («Lu», «Lucía»…)
+    const soloSol = g.hs.every((h) => h.pideOk.solicitante);
+    if (soloSol && nSol >= SOL_TOPE) { for (const h of g.hs) aparta(h, `📨 En cola: «¿Le contesto a ${g.nombre}?» sale cuando contestes las de arriba`, { persona: g.nombre, cola: true }); continue; }
+    if (soloSol) nSol++;
+    const [rep, ...resto] = g.hs;
+    if (!resto.length) continue;
+    rep.teToca = `${g.nombre}: ${g.hs.length} temas (${soloSol ? "¿le contesto?" : "¿OK a contestarle?"})`;
+    rep.teTocaGrupo = { persona: g.nombre, hilos: g.hs.map((h) => ({ ts: h.ts, titulo: h.titulo })) };
+    for (const h of resto) aparta(h, `📨 Va junto con «${String(rep.titulo || "").slice(0, 80)}» en «Te toca» (${rep.teToca})`, { persona: g.nombre, grupo: rep.ts });
+  }
+}
 // el borrador exacto que se le mandaría (nada se envía sin tu OK): «Hola <nombre>, ya está: <resumen del [hecho]>»
 function borradorSolicitante(sol, textoHecho, hecho) {
   const nombre = String(sol.a || "").split(/\s+/).find((p) => PERSONAS_SOL.includes(sinTildes(p))) || String(sol.a || "").split(/\s+/)[0];
@@ -1540,6 +1587,7 @@ function duenoDe(h, ctx) {
 function duenoBase(h, { ahora, guardianActivo = false, despertados = {}, humanoActivo = false, fuera = {} }) {
   if (["cerrado", "olvidado"].includes(h.estado) || ["resuelto", "quitado"].includes(h.marcaHumano)) return { tipo: "cerrado" };
   if (h.delegado && h.delegado.quien) return aOtro("Delegado");   // v579c: sin el nombre del coordinador
+  if (h.colaSol) return { ...aOtro("tu cola de respuestas", h.colaSol.cola ? "En cola" : "Va junto con otro"), texto: h.colaSol.texto };   // v797 #24
   if (h.caja === "pausa" || h.marcaHumano === "pausa") return aOtro("tu pausa", "En pausa");
   // v661 (auditor de «Te toca»): lo que el auditor sacó de «Te toca» no vuelve hasta que el hilo se mueva
   // v774: el rótulo dice el estado real, como lo
@@ -2610,7 +2658,7 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
         else if (mins > 20 && IAS.includes(ia)) { estado = "parado"; motivo = `➡️ ${que} — no se ha despertado a ${ia}: mete presión`; }
         else { estado = "espera_ia"; motivo = `➡️ ${que}`; }
       } else if (etq.hecho && !cierraValido(mEtq.quien)) cierreBloqueado(h.ts, mEtq);   // v765: guardia de cierres (solo IAs o Humano)
-      else if (etq.hecho && (solPend = solicitanteDe(raiz.texto, h.titulo || tituloHilo(raiz.texto))) && !respondidoA(conv.slice(1), solPend)) {   // v778
+      else if (etq.hecho && ahora - tsMs(mEtq.ts) <= SOL_MAX_H * 3600e3 && (solPend = solicitanteDe(raiz.texto, h.titulo || tituloHilo(raiz.texto))) && !respondidoA(conv.slice(1), solPend)) {   // v778 (v797: solo cierres de las últimas 36 h)
         // un [hecho] en algo que pidió otra persona no cierra sin respuesta: te toca «¿Le contesto a X?» con el borrador exacto
         estado = "humano"; espera = [];
         const borr = borradorSolicitante(solPend, mEtq.texto, etq.hecho);
@@ -3570,7 +3618,9 @@ function analizar(hilosSlack, L, P, agentes, git, previos) {
       || String(h.motivo || "").replace(/^[^\p{L}\d¿«]+/u, "").replace(/^(?:espera a Humano|te toca)\s*:\s*/i, "");
     h.teToca = llanoS(String(f || "")).replace(/\s+/g, " ").trim().slice(0, 200);
   }
-  const deTi = hilos.filter((h) => h.estado === "humano" && !(resueltos[h.tema || h.titulo] && ((h.ult && h.ult.t) || 0) <= resueltos[h.tema || h.titulo] + 60e3)).map((h) => ({ tipo: "hilo", hilo: h.ts, titulo: h.titulo, quien: h.ult.quien, texto: h.retenido ? h.motivo : h.ult.texto, url: h.url, t: h.desde, cruzado: h.cruzado, opciones: h.opciones, pideOk: h.pideOk, teToca: h.teToca || "", ...(h.retenido ? { retenido: h.retenido } : {}) }))
+  const noResuelto = (h) => !(resueltos[h.tema || h.titulo] && ((h.ult && h.ult.t) || 0) <= resueltos[h.tema || h.titulo] + 60e3);
+  agrupaRespuestas(hilos, noResuelto);   // v797 #24: una entrada por persona y como mucho 3 personas con «¿Le contesto a…?»
+  const deTi = hilos.filter((h) => h.estado === "humano" && noResuelto(h)).map((h) => ({ tipo: "hilo", hilo: h.ts, titulo: h.titulo, quien: h.ult.quien, texto: h.retenido ? h.motivo : h.ult.texto, url: h.url, t: h.desde, cruzado: h.cruzado, opciones: h.opciones, pideOk: h.pideOk, teToca: h.teToca || "", ...(h.teTocaGrupo ? { teTocaGrupo: h.teTocaGrupo } : {}), ...(h.retenido ? { retenido: h.retenido } : {}) }))
     .concat(sueltas.map((x) => ({ tipo: "timbre", titulo: "Decisión del canal git (sin tema: ábrela)", quien: "canal", texto: x.texto, url: x.url, t: x.t, cruzado: [], opciones: [] })));
   const trabajandoAhora = [...new Set(hilos.flatMap((h) => (h.trabajan || []).map((x) => x.ia)))];   // v723: la misma fuente para el menú
   return { hilos, monis, deTi, frenosHora: L.lanz.length, relanzar, trabajandoAhora };

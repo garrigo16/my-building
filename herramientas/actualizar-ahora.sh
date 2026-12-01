@@ -75,8 +75,9 @@ humo() {  # f) v791: sin responder o con error HTTP, FALLA tras HUMO_SEG; respon
   done
 }
 toca_mide() {  # v759: nº de hilos con caja «toca» en /api/estado; vacío si no responde, no es JSON o aún no está listo
+  # v797 #24: también los que te tocan y están aparcados fuera de horario («🌙 te lo enseño mañana»): de noche la caja «toca» da 0
   curl -s --max-time 10 "$HUMO_URL/api/estado" 2>/dev/null | node -e 'let s="";process.stdin.on("data",(d)=>s+=d).on("end",()=>{try{const j=JSON.parse(s);
-    if(j&&j.listo===true&&!j.heredado&&Array.isArray(j.hilos))console.log(j.hilos.filter((h)=>h&&h.caja==="toca").length)}catch(e){}})' 2>/dev/null
+    if(j&&j.listo===true&&!j.heredado&&Array.isArray(j.hilos))console.log(j.hilos.filter((h)=>h&&(h.caja==="toca"||(h.aparcado&&h.aparcado.caja==="toca"))).length)}catch(e){}})' 2>/dev/null
 }
 toca_espera() {  # v759: tras el humo, espera a listo:true (como mucho TOCA_SEG s) y cuenta
   local fin=$(( $(date +%s) + TOCA_SEG )) n
