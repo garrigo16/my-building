@@ -119,6 +119,17 @@ if [ -n "$LEIDO" ] && [ "$LEIDO" != "$VISTO" ] && [ "${REAPLICAR_SIN_LEER:-0}" !
   git log --format='  %h %cd %s' --date=format:%H:%M "$LEIDO..origin/$RAMA" >&2 || true
   echo "$VISTO" > "$ESTADO"; exit 6
 fi
+# v738: otro Claude pasó el fichero de bloque del anterior con el mensaje de SU tema y el bloque salía dos veces en el canal. Se apunta qué id se
+# mandó con qué mensaje; el mismo id con otro mensaje es el bloque de otro: se para (17) y no sale «YA PUBLICADO» ni «ID REPETIDO»
+# (que invitaba a cambiarle el id y publicar el texto equivocado). Con el mismo mensaje es un reintento: sigue la guarda de siempre.
+MARCAS="$HOME/.publicar-canal-$CANAL.ids"; MSG1=$(printf '%s' "$MSG" | head -n1 | tr -d '\r\t')
+if [ -n "$ID_BLOQUE" ] && [ -s "$MARCAS" ]; then
+  antes=$(awk -F'\t' -v id="$ID_BLOQUE" '$1==id{m=$2} END{print m}' "$MARCAS" 2>/dev/null)
+  if [ -n "$antes" ] && [ "$antes" != "$MSG1" ]; then
+    echo "BLOQUE DE OTRO: el bloque $ID_BLOQUE ya se mandó desde aquí con «$antes»; tú publicas «$MSG1». ¿Es el fichero de otra IA? Tu bloque NO se ha publicado: escribe el tuyo en un fichero propio (con su id) y vuelve a lanzar" >&2
+    exit 17
+  fi
+fi
 # (v638: después de lo de «no has leído»: quien no ha leído el canal sigue parando aunque su bloque ya esté)
 if ya_esta; then ya_publicado; fi
 for intento in $(seq 1 "$MAX"); do
@@ -153,6 +164,8 @@ for intento in $(seq 1 "$MAX"); do
   git commit -q -m "$MSG
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>" -- "$FICH" "${ANEXOS[@]}"
+  # v738: antes del push (puede entrar aunque dé error): este id va con este mensaje
+  if [ -n "$ID_BLOQUE" ]; then { printf '%s\t%s\n' "$ID_BLOQUE" "$MSG1" >> "$MARCAS" && tail -n 500 "$MARCAS" > "$MARCAS.t" && mv -f "$MARCAS.t" "$MARCAS"; } 2>/dev/null || true; fi
   PUSHERR=""
   if PUSHERR=$(git push -q origin "HEAD:refs/heads/$RAMA" 2>&1); then
     # Cursor 478 (hueco 5): si el fetch de verificación falla tras un push bueno, NO se reaplica.
