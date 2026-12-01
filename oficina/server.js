@@ -3766,7 +3766,7 @@ async function refrescar() {
       freno: { ultimaHora: L.lanz.length, max: 40,
         proximo: L.lanz.length ? Math.max(0, Math.min(...L.lanz.map((x) => x.t)) + 60 * MIN - Date.now()) : 0,
         porQuien: L.lanz.reduce((a, x) => { a[x.quien] = (a[x.quien] || 0) + 1; return a; }, {}) },
-      envio: { directo: !!tokenHumano(), k: CLAVE }, traerYa: { t: traerYaEst.t, hilo: traerYaEst.hilo, code: traerYaEst.code }, turno: { ...turno }, semana, historial, consumo: consumo.dias, gastoSes: gastoSesionesCada(Date.now(), gastoSesiones, gastoSesionesAsync),
+      envio: { directo: !!tokenHumano(), k: CLAVE }, traerYa: { t: traerYaEst.t, hilo: traerYaEst.hilo, code: traerYaEst.code, fase: traerYaEst.fase || "", n: traerYaEst.n || 0, motivo: traerYaEst.motivo || "", tf: traerYaEst.tf || 0 }, turno: { ...turno }, semana, historial, consumo: consumo.dias, gastoSes: gastoSesionesCada(Date.now(), gastoSesiones, gastoSesionesAsync),
       cursorApagado: cursorApagado(undefined, true),   // v576 (v640: sin bloquear; v768): true = Team Y personal agotadas: la oficina no llama a la API de Cursor
       cursorTeamAgotada: cursorTeamAgotada(true),   // v768: herramientas/cursor-apagado = Team agotada → Cursor con la cuenta personal
       cursorPersonalAgotada: cursorPersonalAgotada(undefined, true),   // v768: sin clave personal o herramientas/cursor-personal-apagado
@@ -5297,7 +5297,38 @@ async function disparaTraerYa({ url, key, cuerpo }) {
     body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(30e3) });
   return r.ok ? { ok: true } : { ok: false, error: "webhook http " + r.status };
 }
-async function traerYa({ conf = () => cfg(), apagado = () => grokApagado(), hiloFijo = (p) => traerYaHilo({ pedido: p }), publicar = publicaTraerYa, lanzarAviso = lanzaAvisoTraerYa, ahora = Date.now(), est = traerYaEst, pedido = "" } = {}) {
+// v770 (#295 paso 2, camino A): antes que a Coo, la oficina lee ella misma Google Chat (herramientas/gchat-leer.js: perfil propio, headless,
+// solo lectura) y publica lo nuevo en el hilo con el bot. Fases en estado.traerYa para el botón: leyendo → traído N | falló (motivo).
+// Si falla (sin sesión, sin lista…), lo de siempre: aviso a Coo (v766). En pruebas no lee nada salvo que se le pase leerChat.
+const GCHAT = () => require("../herramientas/gchat-leer.js");
+const leerChatDefecto = PRUEBAS ? null : () => GCHAT().leer();
+const nuevosChatDefecto = (items) => GCHAT().nuevos(items);
+const limpioChat = (s) => String(s || "").replace(/[<>\[\]]/g, "").replace(/\s+/g, " ").trim();
+const textoTraidoChat = (nv, ahora) => "🤖 Oficina: Google Chat, leído por la oficina a las " + new Date(ahora).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" }) +
+  " (sin contestar ni marcar nada): " + nv.map((i) => limpioChat(i.nombre) + (i.hora ? " (" + limpioChat(i.hora) + ")" : "") + ": «" + limpioChat(i.texto).slice(0, 220) + "»").join(" · ");
+async function traerYaChat({ h, c, apagado, publicar, lanzarAviso, leerChat, nuevosChat, est, ahora }) {
+  let r; try { r = await leerChat(); } catch (e) { r = { ok: false, motivo: "error", error: String(e.message || e) }; }
+  if (r && r.ok) {
+    const nv = nuevosChat(r.items || []);
+    try { if (nv.length) await publicar({ canal: h.canal, hilo: h.hilo, texto: textoTraidoChat(nv, ahora) }); est.fase = "traido"; est.n = nv.length; }
+    catch (e) { est.fase = "fallo"; est.motivo = "no pude publicar en Slack: " + limpiaErr(String(e.message || e)); }
+  } else { est.fase = "fallo"; est.motivo = limpioChat((r && (r.error || r.motivo)) || "sin respuesta").slice(0, 160); }
+  est.tf = Date.now();
+  if (est.fase === "fallo" && !apagado() && (c.GROK_WEBHOOK_URL || c.COO_WEBHOOK_URL)) {   // respaldo: Coo y Charla, como en v766
+    try { const ts = await publicar({ canal: h.canal, hilo: h.hilo, texto: TEXTO_TRAER_YA_HILO }); const a = await lanzarAviso({ canal: h.canal, hilo: h.hilo, quien: "Humano", ts }); est.code = (a && a.code) || 0; } catch (e) { est.code = 0; }
+  }
+  try { anota("TRAER YA: hilo " + h.hilo + ", Google Chat " + (est.fase === "traido" ? "traído " + est.n : "falló (" + est.motivo + ")") + (est.code ? ", webhook http " + est.code : "")); } catch (e) {}
+}
+async function traerYa({ conf = () => cfg(), apagado = () => grokApagado(), hiloFijo = (p) => traerYaHilo({ pedido: p }), publicar = publicaTraerYa, lanzarAviso = lanzaAvisoTraerYa, ahora = Date.now(), est = traerYaEst, pedido = "", leerChat = leerChatDefecto, nuevosChat = nuevosChatDefecto } = {}) {
+  if (leerChat) {
+    const h = hiloFijo(pedido);
+    if (h && h.desconocido) return { code: 404, body: { ok: false, motivo: "hilo-desconocido", error: "Ese tema ya no está en la oficina." } };
+    if (!h) return { code: 409, body: { ok: false, motivo: "sin-hilo", error: "No hay ningún tema donde dejar lo traído." } };
+    if (est.fase === "leyendo" || (est.t && ahora - est.t < 30e3)) return { code: 200, body: { ok: true, yaPedido: true, hace: Math.round((ahora - est.t) / 1000), t: est.t, fase: est.fase } };
+    Object.assign(est, { t: ahora, hilo: h.hilo, code: 0, fase: "leyendo", n: 0, motivo: "", tf: 0 });
+    est.trabajo = traerYaChat({ h, c: conf() || {}, apagado, publicar, lanzarAviso, leerChat, nuevosChat, est, ahora }).catch(() => {}).then(() => { est.fase = est.fase === "leyendo" ? "fallo" : est.fase; });
+    return { code: 200, body: { ok: true, t: ahora, hilo: h.hilo, fase: "leyendo" } };
+  }
   if (apagado()) return { code: 409, body: { ok: false, motivo: "apagado", error: "Grok (Coo y Charla) está apagado (grok-apagado): no se le pide nada." } };
   const c = conf() || {}, url = c.GROK_WEBHOOK_URL || c.COO_WEBHOOK_URL, key = c.GROK_WEBHOOK_KEY || c.COO_WEBHOOK_KEY;
   if (!url || !key) return { code: 409, body: { ok: false, motivo: "sin-webhook", error: "No hay webhook de Grok configurado: no se puede pedir a Charla." } };

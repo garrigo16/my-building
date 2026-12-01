@@ -46,16 +46,24 @@ st.textContent+=`#pc-traer-ya{position:fixed;z-index:22;right:20px;bottom:20px;p
 let tyVuelta=0;
 const hhmm=(t)=>new Date(t).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Madrid"});
 let tyPedido=null, tyHasta=0;   // v766: el último pedido (t, hilo) y hasta cuándo manda el mensaje de la respuesta
-function tyEstado(){ const p=((typeof J!=="undefined"&&J&&J.traerYa&&J.traerYa.t&&J.traerYa.hilo)?J.traerYa:null)||tyPedido; if(!p||!p.t) return "";
+function tyEstado(){ const js=(typeof J!=="undefined"&&J&&J.traerYa&&J.traerYa.t&&J.traerYa.hilo)?J.traerYa:null;
+  const p=(js&&(!tyPedido||js.t>=tyPedido.t))?js:(tyPedido||js); if(!p||!p.t) return "";
   const h=((typeof J!=="undefined"&&J&&J.hilos)||[]).find(x=>x.ts===p.hilo);
-  if(h&&(h.msgs||[]).some(m=>m.quien==="Coo"&&m.t>p.t)) return "";
+  const coo=h&&(h.msgs||[]).some(m=>m.quien==="Coo"&&m.t>p.t);
+  // v770: fases de la lectura propia de Google Chat (leyendo → traído N | falló y por qué; al fallar, Coo de respaldo)
+  if(p.fase==="leyendo") return "leyendo Google Chat… ("+hhmm(p.t)+")";
+  if(p.fase==="traido") return Date.now()-(p.tf||p.t)>600000?"":(p.n?"traído "+p.n+" de Google Chat "+hhmm(p.tf||p.t):"nada nuevo en Google Chat "+hhmm(p.tf||p.t));
+  if(p.fase==="fallo"){ if(Date.now()-(p.tf||p.t)>600000) return ""; const m="Google Chat falló: "+(p.motivo||"?");
+    if(!/^2/.test(String(p.code||""))||coo) return m; return Date.now()-p.t>240000?m+" · sin respuesta de Coo desde "+hhmm(p.t):m+" · pedido a Coo "+hhmm(p.t); }
+  if(coo) return "";
   return Date.now()-p.t>240000?"sin respuesta de Coo desde "+hhmm(p.t):"pedido "+hhmm(p.t)+" (hilo "+p.hilo+")"; }
 function tyPon(txt){ if(ty.textContent!==txt){ ty.textContent=txt; ty.title=txt||ty.getAttribute("aria-label"); } }
 function tyDice(txt){ ty.textContent=txt; ty.title=txt; tyHasta=Date.now()+15000; clearTimeout(tyVuelta); tyVuelta=setTimeout(pinta,15100); pinta(); }
 ty.addEventListener("click",async()=>{ if(ty.disabled) return; ty.disabled=true;
   try{ const k=(typeof J!=="undefined"&&J&&J.envio&&J.envio.k)||"";
     const hl=abiertoAhora()||(toca()[0]||{}).ts||""; const r=await fetch("/api/traer-ya",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k,hilo:hl})}); const j=await r.json().catch(()=>({}));
-    if(j&&j.ok&&j.yaPedido) tyDice(`Ya pedido a Charla hace ${j.hace} s`);
+    if(j&&j.ok&&j.yaPedido) tyDice(j.fase?`Ya pedido hace ${j.hace} s`:`Ya pedido a Charla hace ${j.hace} s`);
+    else if(j&&j.ok&&j.fase){ tyPedido={t:j.t||Date.now(),hilo:j.hilo||hl,fase:j.fase}; tyHasta=0; pinta(); }
     else if(j&&j.ok){ tyPedido={t:j.t||Date.now(),hilo:j.hilo||hl}; tyDice("pedido "+hhmm(tyPedido.t)+" (hilo "+tyPedido.hilo+")"); }
     else tyDice("No pedido: "+((j&&j.error)||("error "+r.status)));
   }catch(e){ tyDice("No pedido: sin conexión con la oficina"); } finally{ ty.disabled=false; } });
