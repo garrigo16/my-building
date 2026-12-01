@@ -161,7 +161,15 @@ P="oficina/pruebas"
 # v678: la zona la calcula zona-tests.sh (con la zona fina de los ficheros centrales; probada en oficina/pruebas/zona-tests.js)
 ZONA=$(bash "$AQUI/zona-tests.sh" "$REPO" "$RAMA" "$WT")
 ZONA="${ZONA# }"; [ -n "$ZONA" ] || ZONA="correr.js"   # sin ninguno, el humo mínimo: los casos de correr.js
-LISTA="${ZONA// /,}"; echo "b) tests de zona: $LISTA"
+# v781 (subidas en 5 min o menos): una subida con tests=262 de 279 s por UN fichero lento (253 s). Los que
+# tardaron > SUBE_LENTO_SEG (60) la última vez (~/.oficina/tiempos-tests.json) no bloquean: van a la suite en segundo plano tras el ff
+# (suite-fondo.sh, con vuelta atrás si sale en rojo). Si todos son lentos, se queda el más rápido. Tope por fichero: SUBE_TOPE_SEG (120).
+LENTOS=$(node -e 'let t={};try{t=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"))}catch(e){}
+  const z=process.argv[3].split(" ").filter(Boolean),lim=+process.argv[2]*1000,l=z.filter((f)=>(t[f]||0)>lim);
+  if(l.length===z.length)l.sort((a,b)=>t[a]-t[b]).shift();console.log(l.join(" "))' "${LOTES_TIEMPOS:-$HOME/.oficina/tiempos-tests.json}" "${SUBE_LENTO_SEG:-60}" "$ZONA" 2>/dev/null)
+for f in $LENTOS; do ZONA=" $ZONA "; ZONA="${ZONA/ $f / }"; done; ZONA=$(echo $ZONA)
+[ -n "$LENTOS" ] && echo "b) lentos a la suite en segundo plano: $LENTOS"
+LISTA="${ZONA// /,}"; echo "b) tests de zona: $LISTA"; TB0=$(date +%s)
 SAL="$(mktemp -d)"; VIGRES=""
 if [ "${SUBE_VIGILA:-1}" = "1" ]; then
   powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$(cygpath -w "$AQUI/vigila-ventanas.ps1")" \
@@ -169,7 +177,8 @@ if [ "${SUBE_VIGILA:-1}" = "1" ]; then
   VPID=$!; sleep 3
 fi
 if [ -n "${SUBE_TESTS+x}" ]; then (cd "$WT" && bash -c "$SUBE_TESTS") > "$SAL/tests.txt" 2>&1; RC=$?
-else ( cat /proc/$BASHPID/winpid > "$SAL/pid" 2>/dev/null; cd "$WT" && OFICINA_PRUEBAS_FICHEROS="$LISTA" node "$AQUI/correr-lotes.js" ) > "$SAL/tests.txt" 2>&1; RC=$?; fi
+else ( cat /proc/$BASHPID/winpid > "$SAL/pid" 2>/dev/null; cd "$WT" && OFICINA_PRUEBAS_FICHEROS="$LISTA" LOTES_TOPE_SEG="${SUBE_TOPE_SEG:-120}" node "$AQUI/correr-lotes.js" ) > "$SAL/tests.txt" 2>&1; RC=$?; fi
+echo "fase tests: $TB0→$(date +%s) ($(( $(date +%s) - TB0 )) s, en paralelo con correr-lotes.js; lentos: ${LENTOS:-ninguno})"
 TESTS="$(echo $ZONA | wc -w) ficheros $(grep -aoE '[0-9]+ bien, [0-9]+ mal' "$SAL/tests.txt" | tail -1 | tr -d ',' | tr ' ' '_')"
 LOTES=$(grep -aoE '[0-9]+ a la vez' "$SAL/tests.txt" | tail -1 | cut -d' ' -f1); [ -n "$LOTES" ] && TESTS="$TESTS en_${LOTES}_a_la_vez"
 REINT=$(grep -aoE 'reintento pasado: [^ ]+' "$SAL/tests.txt" | tail -1 | cut -d' ' -f3); [ -n "$REINT" ] && TESTS="$TESTS reintento_pasado=$REINT"
@@ -207,6 +216,11 @@ g merge --ff-only -q "$RAMA" || para "el ff de main a $RAMA falla"
 NUEVO=$(g rev-parse --short HEAD)
 g push -q "$REMOTO" main 2>&1 || aviso "push de main ($NUEVO) a $REMOTO falló: main local va por delante"
 paso ff_push
+# v781: la suite completa, DESPUÉS y en segundo plano (nohup): si sale en rojo, suite-fondo.sh hace sube.sh --deshacer y escalados.log
+if [ "${SUBE_SUITE_FONDO:-1}" = "1" ]; then
+  nohup bash "$AQUI/suite-fondo.sh" "$REPO" "$NUEVO" > "$REPO/.evidencia/suite-fondo-$NUEVO.log" 2>&1 < /dev/null &
+  echo "d2) suite completa en segundo plano (lentos: ${LENTOS:-ninguno}): .evidencia/suite-fondo-$NUEVO.log"; TESTS="$TESTS fondo=suite"
+fi
 
 # ---------- e) v780: SIN reinicio: la versión queda PREPARADA y PROD solo se reinicia con el botón «Actualizar ahora» ----------
 # (la oficina lee la marca, enseña «⬆ Versión nueva lista» aunque config diga «auto»; el clic lanza herramientas/actualizar-ahora.sh,
