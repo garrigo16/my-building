@@ -1,7 +1,7 @@
 {
  "notas": {},
  "recordatorios": [],
- "ver": 28,
+ "ver": 29,
  "ajustes": {
   "cumple": "",
   "aniversario": "",
@@ -35,7 +35,8 @@
    "Use any API auth": 1796116365236,
    "SFEI-1377 · Eventos SF en calendario personal": 1796123226134,
    "SFEI-1368 · Migrar login SOAP a OAuth": 1796124143926,
-   "SFEI-1248 · Boletín": 1796127307371
+   "SFEI-1248 · Boletín": 1796127307371,
+   "SFEI-1489 | Panel de requisitos de sincronización SAP en la ficha de Cuenta": 1796137864713
   },
   "quitados": {
    "Prueba para Geoffrey": {
