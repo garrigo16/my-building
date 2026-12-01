@@ -18,18 +18,18 @@ module.exports = async ({ prueba, igual }) => {
   console.log("v755: «Traer ya» en «Te tocan»: pide a Charla que traiga ya lo nuevo");
   await prueba("v755: POST dispara UNA vez con el texto y el antirrebote de 2 min responde «ya pedido hace X s»", async () => {
     if (typeof S.traerYa !== "function") throw new Error("no existe traerYa en server.js");
-    const llamadas = [], est = { t: 0 }, disparar = async (x) => { llamadas.push(x); return { ok: true }; };
-    const o = { conf: () => CONF, apagado: () => false, hiloFijo: () => ({ canal: "C0TRAERYA1", hilo: "1796000000.000100" }), disparar, est };
+    const llamadas = [], avisos = [], est = { t: 0 };
+    const publicar = async (x) => { llamadas.push(x); return "1796000000.000200"; }, lanzarAviso = async (x) => { avisos.push(x); return { code: 200 }; };
+    const o = { conf: () => CONF, apagado: () => false, hiloFijo: () => ({ canal: "C0TRAERYA1", hilo: "1796000000.000100" }), publicar, lanzarAviso, est };
     const a = await S.traerYa({ ...o, ahora: 1e12 });
     igual([a.code, a.body.ok, !!a.body.yaPedido], [200, true, false], "primera");
     const b = await S.traerYa({ ...o, ahora: 1e12 + 40e3 });
     igual([b.code, b.body.yaPedido, b.body.hace], [200, true, 40], "a los 40 s");
     igual(llamadas.length, 1, "llamadas al webhook");
-    igual(/Charla: trae ya los mensajes nuevos que le hayan llegado a Humano \(Google Chat, correo\) y enlázalos o crea su tema/.test(llamadas[0].cuerpo.instruccion), true, "texto del encargo");
-    igual([llamadas[0].cuerpo.tipo, llamadas[0].cuerpo.canal, llamadas[0].cuerpo.hilo], ["slack", "C0TRAERYA1", "1796000000.000100"], "mismo formato que avisar-coo.sh (modo Slack)");
+    igual(/Charla|Coo/.test(llamadas[0].texto) && /Google Chat/.test(llamadas[0].texto), true, "texto del encargo");
+    igual([llamadas[0].canal, llamadas[0].hilo, avisos[0].canal, avisos[0].hilo], ["C0TRAERYA1", "1796000000.000100", "C0TRAERYA1", "1796000000.000100"], "publica y avisa en el hilo");
     const sh = await S.traerYa({ ...o, hiloFijo: () => null, est: { t: 0 }, ahora: 1e12 }); igual([sh.code, sh.body.motivo], [409, "sin-hilo"], "sin hilo no llama");
-    igual(/<@/.test(JSON.stringify(llamadas[0].cuerpo)), false, "sin mencionar a nadie (nada con la cuenta de Humano)");
-    igual(llamadas[0].url, CONF.GROK_WEBHOOK_URL, "webhook de Grok");
+    igual(/<@/.test(JSON.stringify(llamadas[0]) + JSON.stringify(avisos[0])), false, "sin mencionar a nadie (nada con la cuenta de Humano)");
     await S.traerYa({ ...o, ahora: 1e12 + 121e3 }); igual(llamadas.length, 2, "pasados 2 min se puede otra vez");
   });
   await prueba("v755: sin hilo fijo usa el primero de «Te tocan», si no el último de Chat/Correo, y si no hay ninguno 409 sin llamar", async () => {
@@ -44,15 +44,15 @@ module.exports = async ({ prueba, igual }) => {
     igual(S.traerYaHilo({ ...sinConf, est: () => e3 }).hilo, "3.2", "sin «Te tocan»: el último de Chat/Correo");
     igual(S.traerYaHilo({ ...sinConf, est: () => ({ hilos: [H("4.1", "marcha", "Jira", 1)] }) }), null, "ninguno");
     igual(S.traerYaHilo({ leer: () => JSON.stringify({ traerYa: { canal: "C0FIJO0001", hilo: "9.9" } }), est: () => e1, canal: () => "C0IAS0001" }), { canal: "C0FIJO0001", hilo: "9.9" }, "traerYa.hilo configurado manda");
-    let n = 0; const r = await S.traerYa({ conf: () => CONF, apagado: () => false, hiloFijo: () => S.traerYaHilo({ ...sinConf, est: () => ({ hilos: [] }) }), disparar: async () => { n++; return { ok: true }; }, est: { t: 0 }, ahora: 1e12 });
+    let n = 0; const r = await S.traerYa({ conf: () => CONF, apagado: () => false, hiloFijo: () => S.traerYaHilo({ ...sinConf, est: () => ({ hilos: [] }) }), publicar: async () => { n++; return "1.1"; }, lanzarAviso: async () => { n++; return { code: 200 }; }, est: { t: 0 }, ahora: 1e12 });
     igual([r.code, r.body.motivo, n], [409, "sin-hilo", 0], "sin hilo: 409 y no llama");
   });
   await prueba("v755: sin webhook o con grok-apagado no dispara y lo dice", async () => {
     if (typeof S.traerYa !== "function") throw new Error("no existe traerYa en server.js");
-    let n = 0; const disparar = async () => { n++; return { ok: true }; };
-    const a = await S.traerYa({ conf: () => ({}), apagado: () => false, disparar, est: { t: 0 }, ahora: 1e12 });
+    let n = 0; const disparar = async () => { n++; return "1.1"; };
+    const a = await S.traerYa({ conf: () => ({}), apagado: () => false, publicar: disparar, lanzarAviso: disparar, est: { t: 0 }, ahora: 1e12 });
     igual([a.code, a.body.ok, a.body.motivo], [409, false, "sin-webhook"], "sin webhook");
-    const b = await S.traerYa({ conf: () => CONF, apagado: () => true, disparar, est: { t: 0 }, ahora: 1e12 });
+    const b = await S.traerYa({ conf: () => CONF, apagado: () => true, publicar: disparar, lanzarAviso: disparar, est: { t: 0 }, ahora: 1e12 });
     igual([b.code, b.body.ok, b.body.motivo], [409, false, "apagado"], "grok-apagado");
     igual(n, 0, "llamadas al webhook");
   });
@@ -74,7 +74,7 @@ module.exports = async ({ prueba, igual }) => {
         document.getElementById('pc-traer-ya').click(); await new Promise(r=>setTimeout(r,400)); window.fetch=f0;
         const p=ll.find(l=>/\\/api\\/traer-ya$/.test(l[0])); return {p:p?[p[1],JSON.parse(p[2]).k]:null,txt:document.getElementById('pc-traer-ya').innerText}; })()`);
       igual(r.p, ["POST", "clave-prueba"], "llamada");
-      igual(r.txt, "Pedido a Charla 12:50", "respuesta en la página");
+      igual(r.txt, "pedido 12:50 (hilo 600.1)", "respuesta en la página");
       const m = await ev(MIRA); if (solapa(m.ty, m.nt) || solapa(m.ty, m.b) || m.ty[0] < 0) throw new Error("con la respuesta se solapa o se sale: " + JSON.stringify(m));
     });
     await prueba("v755: sin webhook, el botón lo dice", async () => {

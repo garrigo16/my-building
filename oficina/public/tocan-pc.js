@@ -45,12 +45,18 @@ st.textContent+=`#pc-traer-ya{position:fixed;z-index:22;right:20px;bottom:20px;p
 #pc-traer-ya[hidden]{display:none}`;
 let tyVuelta=0;
 const hhmm=(t)=>new Date(t).toLocaleTimeString("es-ES",{hour:"2-digit",minute:"2-digit",timeZone:"Europe/Madrid"});
-function tyDice(txt){ ty.textContent=txt; ty.title=txt; clearTimeout(tyVuelta); tyVuelta=setTimeout(()=>{ ty.textContent="⚡ Traer ya"; ty.title=ty.getAttribute("aria-label"); pinta(); },15000); pinta(); }
+let tyPedido=null, tyHasta=0;   // v766: el último pedido (t, hilo) y hasta cuándo manda el mensaje de la respuesta
+function tyEstado(){ const p=((typeof J!=="undefined"&&J&&J.traerYa&&J.traerYa.t&&J.traerYa.hilo)?J.traerYa:null)||tyPedido; if(!p||!p.t) return "";
+  const h=((typeof J!=="undefined"&&J&&J.hilos)||[]).find(x=>x.ts===p.hilo);
+  if(h&&(h.msgs||[]).some(m=>m.quien==="Coo"&&m.t>p.t)) return "";
+  return Date.now()-p.t>240000?"sin respuesta de Coo desde "+hhmm(p.t):"pedido "+hhmm(p.t)+" (hilo "+p.hilo+")"; }
+function tyPon(txt){ if(ty.textContent!==txt){ ty.textContent=txt; ty.title=txt||ty.getAttribute("aria-label"); } }
+function tyDice(txt){ ty.textContent=txt; ty.title=txt; tyHasta=Date.now()+15000; clearTimeout(tyVuelta); tyVuelta=setTimeout(pinta,15100); pinta(); }
 ty.addEventListener("click",async()=>{ if(ty.disabled) return; ty.disabled=true;
   try{ const k=(typeof J!=="undefined"&&J&&J.envio&&J.envio.k)||"";
-    const r=await fetch("/api/traer-ya",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k})}); const j=await r.json().catch(()=>({}));
+    const hl=abiertoAhora()||(toca()[0]||{}).ts||""; const r=await fetch("/api/traer-ya",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({k,hilo:hl})}); const j=await r.json().catch(()=>({}));
     if(j&&j.ok&&j.yaPedido) tyDice(`Ya pedido a Charla hace ${j.hace} s`);
-    else if(j&&j.ok) tyDice("Pedido a Charla "+hhmm(j.t||Date.now()));
+    else if(j&&j.ok){ tyPedido={t:j.t||Date.now(),hilo:j.hilo||hl}; tyDice("pedido "+hhmm(tyPedido.t)+" (hilo "+tyPedido.hilo+")"); }
     else tyDice("No pedido: "+((j&&j.error)||("error "+r.status)));
   }catch(e){ tyDice("No pedido: sin conexión con la oficina"); } finally{ ty.disabled=false; } });
 // v749: «Nuevo tema» DEBAJO del botón naranja, con 10 px de aire, alineado a su derecha; el naranja se sube lo justo para dejarle sitio (nunca se solapan)
@@ -71,7 +77,7 @@ const abiertoAhora=()=>document.body.classList.contains("abierto")&&typeof abier
 // el siguiente: detrás del abierto si es uno de ellos; si no, el primero
 function siguiente(){ const t=toca(); if(!t.length) return null; const i=t.findIndex(h=>h.ts===abiertoAhora()); return t[i<0?0:(i+1)%t.length]; }
 const derecha=()=>{ const p=document.getElementById("panel"); return document.body.classList.contains("abierto")&&p?p.offsetWidth+20:20; };
-function pinta(){ pintaNuevo(derecha()); pintaB(); }
+function pinta(){ pintaNuevo(derecha()); pintaB(); if(Date.now()>=tyHasta||(typeof J!=="undefined"&&J&&J.traerYa&&J.traerYa.t&&J.traerYa.t!==(tyPedido&&tyPedido.t))) tyPon(tyEstado()||"⚡ Traer ya"); }
 function pintaB(){
   const n=enPC()?toca().length:0;
   if(!n){ if(!b.hidden) b.hidden=true; return; }

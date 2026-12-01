@@ -3760,7 +3760,7 @@ async function refrescar() {
       freno: { ultimaHora: L.lanz.length, max: 40,
         proximo: L.lanz.length ? Math.max(0, Math.min(...L.lanz.map((x) => x.t)) + 60 * MIN - Date.now()) : 0,
         porQuien: L.lanz.reduce((a, x) => { a[x.quien] = (a[x.quien] || 0) + 1; return a; }, {}) },
-      envio: { directo: !!tokenHumano(), k: CLAVE }, turno: { ...turno }, semana, historial, consumo: consumo.dias, gastoSes: gastoSesionesCada(Date.now(), gastoSesiones, gastoSesionesAsync),
+      envio: { directo: !!tokenHumano(), k: CLAVE }, traerYa: { t: traerYaEst.t, hilo: traerYaEst.hilo, code: traerYaEst.code }, turno: { ...turno }, semana, historial, consumo: consumo.dias, gastoSes: gastoSesionesCada(Date.now(), gastoSesiones, gastoSesionesAsync),
       cursorApagado: cursorApagado(undefined, true),   // true = herramientas/cursor-apagado puesto: la oficina no llama a la API de Cursor (sin bloquear)
       cursorCuenta: cursorPersonal() ? "personal" : "team",   // v580: con qué cuenta va Cursor en este equipo
       coordinador: COORDV.nombre(),   // v707: nombre visible del coordinador para index.html («Coo» por defecto)
@@ -5244,17 +5244,30 @@ async function mandaEnEllo(hilo, { hilos = estado.hilos || [], post = slackPost,
 // TEXTO_TRAER_YA. Como mucho una llamada cada 2 min (antes: «ya pedido hace X s»). Con grok-apagado o sin webhook no hace nada y lo dice.
 // No publica nada en Slack ni con el nombre de Humano: quien pide es «la oficina».
 const TEXTO_TRAER_YA = "Charla: trae ya los mensajes nuevos que le hayan llegado a Humano (Google Chat, correo) y enlázalos o crea su tema";
-const TRAER_YA_CADA = 120e3, traerYaEst = { t: 0 };
+const TRAER_YA_CADA = 120e3, traerYaEst = { t: 0, hilo: "", titulo: "", code: 0 };
+// v766: se publica EN el hilo con el bot (nunca etiqueta: «🤖 Oficina…» no cierra ni enciende luces; sin menciones) y a Coo se le despierta con ese mensaje (avisar-coo.sh, como los demás avisos)
+const TEXTO_TRAER_YA_HILO = "🤖 Oficina: Humano ha pulsado «Traer ya». Coo, que Charla traiga ya lo nuevo de Google Chat y del correo (enlazar o crear el tema) y contesta aquí una línea: qué ha traído o «nada nuevo».";
+async function publicaTraerYa({ canal, hilo, texto }) {
+  const tok = cfg().SLACK_BOT_TOKEN; if (!tok) throw new Error("falta SLACK_BOT_TOKEN");
+  const k = await slackPost({ channel: canal, thread_ts: hilo, text: texto }, tok); if (!k.ok) throw new Error("Slack: " + k.error); return k.ts;
+}
+function lanzaAvisoTraerYa({ canal, hilo, quien, ts }) {
+  return new Promise((ok) => { const BASH = require("../herramientas/git-bash.js").gitBash() || "bash", LOGF = path.join(process.env.HOME || require("os").homedir(), ".canal-logs", "avisar-coo.log");
+    require("child_process").execFile(BASH, [path.join(__dirname, "..", "herramientas", "avisar-coo.sh"), canal, hilo, quien, ts], { windowsHide: true, timeout: 60e3 }, () => {
+      let code = 0; try { const l = String(fs.readFileSync(LOGF, "utf8")).trimEnd().split(String.fromCharCode(10)).pop() || "", m = /hilo ([0-9.]+),.*: http ([0-9]+)$/.exec(l); if (m && m[1] === hilo) code = +m[2]; } catch (e) {}
+      ok({ code }); }); });
+}
 // El webhook de Grok solo tiene probado el cuerpo de avisar-coo.sh (tipo «slack» con canal e hilo: su «modo Slack»). Sin hilo fijo nuevo
 // (saldría como tema en la oficina): si config.local.json no trae { "traerYa": { "canal": "C…", "hilo": "ts" } }, va al tema de más arriba
 // en «Te tocan» (mismo orden que tocan-pc.js: el de J.deTi y luego el más nuevo) o, si no hay, al último con origen Chat/Correo. Sin ninguno: 409.
-function traerYaHilo({ leer = (f) => fs.readFileSync(f, "utf8"), dirs = [path.join(__dirname, ".."), __dirname], est = () => estado, canal = () => CH } = {}) {
+function traerYaHilo({ leer = (f) => fs.readFileSync(f, "utf8"), dirs = [path.join(__dirname, ".."), __dirname], est = () => estado, canal = () => CH, pedido = "" } = {}) {
   for (const d of dirs) {
     try { const x = JSON.parse(String(leer(path.join(d, "config.local.json"))).replace(/^﻿/, "")), t = x && x.traerYa;
       if (t && /^\d+\.\d+$/.test(String(t.hilo || ""))) return { canal: /^[CG][A-Z0-9]{6,}$/.test(String(t.canal || "")) ? String(t.canal) : canal(), hilo: String(t.hilo) };
     } catch (e) {}
   }
   const e = est() || {}, hs = Array.isArray(e.hilos) ? e.hilos : [], orden = (e.deTi || []).map((d) => d.hilo), ch = canal();
+  if (pedido) return ch && hs.some((h) => h && String(h.ts) === String(pedido)) ? { canal: ch, hilo: String(pedido) } : { desconocido: true };   // v766: el tema que Humano tiene delante
   if (!ch) return null;
   const fueraH = !!(e.horarioLaboral && e.horarioLaboral.fuera);
   const toca = hs.filter((h) => h && h.ts && h.caja === "toca" && !h.juntado && (!fueraH || h.urgenteProd))
@@ -5275,19 +5288,22 @@ async function disparaTraerYa({ url, key, cuerpo }) {
     body: JSON.stringify(cuerpo), signal: AbortSignal.timeout(30e3) });
   return r.ok ? { ok: true } : { ok: false, error: "webhook http " + r.status };
 }
-async function traerYa({ conf = () => cfg(), apagado = () => grokApagado(), hiloFijo = () => traerYaHilo(), disparar = disparaTraerYa, ahora = Date.now(), est = traerYaEst } = {}) {
+async function traerYa({ conf = () => cfg(), apagado = () => grokApagado(), hiloFijo = (p) => traerYaHilo({ pedido: p }), publicar = publicaTraerYa, lanzarAviso = lanzaAvisoTraerYa, ahora = Date.now(), est = traerYaEst, pedido = "" } = {}) {
   if (apagado()) return { code: 409, body: { ok: false, motivo: "apagado", error: "Grok (Coo y Charla) está apagado (grok-apagado): no se le pide nada." } };
   const c = conf() || {}, url = c.GROK_WEBHOOK_URL || c.COO_WEBHOOK_URL, key = c.GROK_WEBHOOK_KEY || c.COO_WEBHOOK_KEY;
   if (!url || !key) return { code: 409, body: { ok: false, motivo: "sin-webhook", error: "No hay webhook de Grok configurado: no se puede pedir a Charla." } };
-  const h = hiloFijo();
+  const h = hiloFijo(pedido);
+  if (h && h.desconocido) return { code: 404, body: { ok: false, motivo: "hilo-desconocido", error: "Ese tema ya no está en la oficina: no se puede pedir a Charla desde él." } };
   if (!h) return { code: 409, body: { ok: false, motivo: "sin-hilo", error: "No hay ningún tema en «Te tocan» ni de Chat/Correo donde pedírselo a Coo: no se puede pedir a Charla." } };
   if (est.t && ahora - est.t < TRAER_YA_CADA) return { code: 200, body: { ok: true, yaPedido: true, hace: Math.round((ahora - est.t) / 1000), t: est.t } };
   const prev = est.t; est.t = ahora;
-  try { const r = await disparar({ url, key, cuerpo: cuerpoTraerYa(h) });
-    if (!r || !r.ok) { est.t = prev; return { code: 502, body: { ok: false, error: limpiaErr((r && r.error) || "sin respuesta del webhook") } }; }
+  try { const ts = await publicar({ canal: h.canal, hilo: h.hilo, texto: TEXTO_TRAER_YA_HILO });
+    const r = await lanzarAviso({ canal: h.canal, hilo: h.hilo, quien: "Humano", ts });
+    est.hilo = h.hilo; est.code = (r && r.code) || 0;
+    if (!r || !/^2/.test(String(r.code))) { est.t = prev; return { code: 502, body: { ok: false, error: "el aviso a Coo falló (http " + ((r && r.code) || "?") + ")" } }; }
   } catch (e) { est.t = prev; return { code: 502, body: { ok: false, error: limpiaErr(String(e.message || e)) } }; }
-  try { anota("TRAER YA: la oficina le pide a Charla que traiga lo nuevo"); } catch (e) {}
-  return { code: 200, body: { ok: true, t: ahora } };
+  try { anota("TRAER YA: hilo " + h.hilo + " (" + ((((estado && estado.hilos) || []).find((x) => x && String(x.ts) === h.hilo) || {}).titulo || "?") + "), webhook http " + est.code); } catch (e) {}
+  return { code: 200, body: { ok: true, t: ahora, hilo: h.hilo, code: est.code } };
 }
 function traerYaRuta(req, res, { local = postLocal, ...o } = {}) {
   const fin = (code, x) => { res.writeHead(code, { "Content-Type": "application/json; charset=utf-8" }); res.end(JSON.stringify(x)); };
@@ -5296,7 +5312,7 @@ function traerYaRuta(req, res, { local = postLocal, ...o } = {}) {
   req.on("end", async () => {
     let j; try { j = JSON.parse(cuerpo || "{}"); } catch (e) { return fin(400, { ok: false, error: "json roto" }); }
     if (!j || j.k !== CLAVE) return fin(403, { ok: false, error: "clave" });
-    const r = await traerYa({ ...o, ahora: Date.now() }); fin(r.code, r.body);
+    const r = await traerYa({ ...o, pedido: /^\d+\.\d+$/.test(String(j.hilo || "")) ? String(j.hilo) : "", ahora: Date.now() }); fin(r.code, r.body);
   });
 }
 function enElloRuta(req, res, { mandar = (hilo) => mandaEnEllo(hilo), refresca = () => { tic(true).catch(() => {}); quizaSubirEstado(true); } } = {}) {
