@@ -39,6 +39,22 @@ const esAcuse = (m) => !RE_FINAL.test(txt(m)) && (RE_ACUSE.test(txt(m)) || RE_LI
 const deIA = (m) => m && IAS.includes(m.quien) && !esDeOficina(m);
 const tDe = (m) => +(m && m.t) || 0;
 
+// v710: «Encargo a Claude: sin novedad» o «rebase tras OK de Humano» sin ese OK contaban como espera a Claude.
+// Un encargo que dice «sin novedad», lleva «[espera: <persona>]» o es «tras (el) OK de <X>» sin un OK de X después
+// (mensaje suyo, no de la oficina, con «OK»/«adelante»/«dale») espera a esa persona, no a la IA. Pura: devuelve la persona o null.
+const RE_OK_DADO = /\b(ok|adelante|dale|aprobado|conforme)\b/i;
+function esperaPersona(texto, despues = []) {
+  const t = String(texto || "");
+  const esp = /\[\s*espera\s*:\s*[*_]*([A-ZÁÉÍÓÚÑ][\wáéíóúñ]+)/i.exec(t);
+  if (esp && !IAS.some((x) => x.toLowerCase() === esp[1].toLowerCase())) return esp[1];
+  if (/\bsin novedad\b/i.test(t)) return "Humano";
+  const ok = /\btras\s+(?:el\s+)?OK\s+(?:de\s+)?[*_]*([A-ZÁÉÍÓÚÑ][\wáéíóúñ]+)/i.exec(t);
+  if (ok && !IAS.includes(ok[1])) {
+    const quien = ok[1];
+    if (!(despues || []).some((x) => x && x.quien === quien && !esDeOficina(x) && RE_OK_DADO.test(txt(x)))) return quien;
+  }
+  return null;
+}
 // El último encargo abierto: { ia, t, texto } o null. Se cierra cuando esa IA escribe después algo que no es un acuse.
 // v669: «cierran» = otras respuestas de las IAs que solo sirven para cerrar (los bloques del canal git del hilo, h.git): no abren nada.
 const tras = (ms, i, cierran) => ms.slice(i + 1).concat((cierran || []).filter((x) => tDe(x) > tDe(ms[i])));
@@ -55,6 +71,7 @@ function encargoAbierto(msgs, cierran = []) {
     const propio = m.quien === ia && !esDeOficina(m);
     if (propio && !ms.slice(0, i).some((x) => IAS.some((o) => o !== ia && x.quien !== o && reEncargo(o).test(rtxt(x))))) continue;
     const cerrado = tras(ms, i, cierran).some((x) => x.quien === ia && !esDeOficina(x) && !esAcuse(x));
+    if (!cerrado && esperaPersona(txt(m), ms.slice(i + 1))) return null;   // v710: espera a una persona, no a la IA
     return cerrado ? null : { ia, t: tDe(m), texto: txt(m).slice(0, 200), ...(propio ? { propio: true } : {}) };
   }
   return null;
@@ -151,4 +168,4 @@ function comprobacionPendiente(h, { ahora = Date.now(), conj = {} } = {}) {
   return { falta: [...falta], hora, vencida: ahora > hora + AVISO_COMPROBACION };
 }
 const conPrefijo = (t) => RE_PREFIJO.test(String(t || "")) ? String(t) : `${PREFIJO_OFICINA} ${t}`;
-module.exports = { encargoAbierto, preguntaSinRespuesta, bloqueaTeToca, comprobacionPendiente, AVISO_COMPROBACION, vigilaEncargos, esperaPermiso, TEXTO_PERMISO, TEXTO_PERMISO_GROK, PLAZO_PERMISO, esDeOficina, conPrefijo, PREFIJO_OFICINA, RE_PREFIJO, RE_LINEA, PLAZO_ENCARGO };
+module.exports = { encargoAbierto, esperaPersona, preguntaSinRespuesta, bloqueaTeToca, comprobacionPendiente, AVISO_COMPROBACION, vigilaEncargos, esperaPermiso, TEXTO_PERMISO, TEXTO_PERMISO_GROK, PLAZO_PERMISO, esDeOficina, conPrefijo, PREFIJO_OFICINA, RE_PREFIJO, RE_LINEA, PLAZO_ENCARGO };
