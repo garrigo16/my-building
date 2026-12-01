@@ -128,7 +128,11 @@ rv.innerHTML=`<div class="rv-barra"><button type="button" class="rv-toca" id="rv
 <div class="rv-vista" id="rv-vista" role="group" tabindex="0" aria-label="Refugio: cada sala es un tema; pulsa una para abrir su hilo. Flechas para moverte, más y menos para acercar."><canvas id="rv-lienzo" aria-hidden="true"></canvas><div class="rv-salas-marco" id="rv-salas-marco"><div class="rv-salas" id="rv-salas"></div></div>
 </div>`;
 cab.insertAdjacentElement("afterend",rv);
-const vista=rv.querySelector("#rv-vista"), lienzo=rv.querySelector("#rv-lienzo"), capaSalas=rv.querySelector("#rv-salas"), g=lienzo.getContext("2d",{alpha:false});
+const vista=rv.querySelector("#rv-vista"), lienzo=rv.querySelector("#rv-lienzo"), capaSalas=rv.querySelector("#rv-salas");
+// v730: HDR y P3 automáticos: clases html.hdr / html.p3 (cambian solas si cambias de monitor); con P3 el lienzo va en display-p3 (si no, sRGB)
+const mqHdr=matchMedia("(dynamic-range: high)"), mqP3=matchMedia("(color-gamut: p3)"), marcaGama=()=>{ const h=document.documentElement.classList; h.toggle("hdr",mqHdr.matches); h.toggle("p3",mqP3.matches); };
+marcaGama(); for(const m of [mqHdr,mqP3]) m.addEventListener("change",marcaGama);
+const g=(mqP3.matches&&(()=>{ try{ return lienzo.getContext("2d",{alpha:false,colorSpace:"display-p3"}); }catch(e){ return null; } })())||lienzo.getContext("2d",{alpha:false});
 const menosMov=matchMedia("(prefers-reduced-motion: reduce)");
 
 /* ---------- utilidades del subsuelo ---------- */
@@ -947,7 +951,7 @@ function dibuja(t,mov){
     const grupos=camara?tramos(bandas,gente,def.vivas):null, Sx=camara?Scam:S; let hechoCam=false;
     if(camara){ const mapas=new Map(); hechoCam=grupos.every(r=>{ const b=capaCam(s,est,d,def,r,Scam); if(b) mapas.set(r,b); return !!b; });
       trabajo[hechoCam?"camSi":"camNo"]++;
-      if(hechoCam) for(const r of grupos){ hasta(r[0].p); const bu=r[r.length-1], fv=vivaDe(bu), cl=r.length===1?baseDe(s,est,d,bu):""; if(bu.luz&&r.length===1){ if(luzA>0&&est!=="cerrado"&&est!=="apagada"){ g.save(); g.globalCompositeOperation="lighter"; g.globalAlpha=luzA; planoF(cl,mapas.get(r),b=>Cp.planoInclinado(g,s,v,pLampara(def),bu.p,b),true); g.restore(); } } else planoF(cl,mapas.get(r),b=>Cp.plano(g,s,v,bu.p,b,vis)); if(fv) trabajo.vivas++, enMundo(g,v,bu.p,()=>fv(g,{s,H:s.h-5,t:mov?t:1.3,mov,lod:LOD_S,est,run:(d.gente||[]).some(p=>p.est==="trabaja"),fallo:est==="fallo"})); }   // v623: en vivo, con su reloj (antes, una foto quieta por gesto)
+      if(hechoCam) for(const r of grupos){ hasta(r[0].p); const bu=r[r.length-1], fv=vivaDe(bu), cl=r.length===1?baseDe(s,est,d,bu):""; if(bu.luz&&r.length===1){ if(luzA>0&&est!=="cerrado"&&est!=="apagada"){ g.save(); g.globalCompositeOperation="lighter"; g.globalAlpha=luzA; planoF(cl,mapas.get(r),b=>Cp.planoInclinado(g,s,v,pLampara(def),bu.p,b),true); if(mqHdr.matches){ g.globalAlpha=luzA*.4; planoF(cl,mapas.get(r),b=>Cp.planoInclinado(g,s,v,pLampara(def),bu.p,b),true); } g.restore(); } } else planoF(cl,mapas.get(r),b=>Cp.plano(g,s,v,bu.p,b,vis)); if(fv) trabajo.vivas++, enMundo(g,v,bu.p,()=>fv(g,{s,H:s.h-5,t:mov?t:1.3,mov,lod:LOD_S,est,run:(d.gente||[]).some(p=>p.est==="trabaja"),fallo:est==="fallo"})); }   // v623: en vivo, con su reloj (antes, una foto quieta por gesto)
     }
     if(!hechoCam) for(let bi=0;bi<bandas.length;bi++){
       let band=bandas[bi]; hasta(band.p);
@@ -955,7 +959,7 @@ function dibuja(t,mov){
       if(TRAMO_P>=0&&lod===0&&!band.luz){ let u=bi; while(u+1<bandas.length&&!bandas[u+1].luz&&!vivaDe(bandas[u])&&!gente.some(c=>c.a.p<bandas[u].p&&c.a.p>=bandas[u+1].p)) u++;
         if(u>bi){ Cp.plano(g,s,v,bandas[u].p,capaRun(s,est,d,bandas.slice(bi,u+1),Sx,moviendo),vis); bi=u; band=bandas[u]; const fv=vivaDe(band); if(fv) enMundo(g,v,band.p,()=>fv(g,{s,H:s.h-5,t:mov?t:1.3,mov,lod:LOD_S,est,run:(d.gente||[]).some(p=>p.est==="trabaja"),fallo:est==="fallo"})); continue; } }
       const bmp=capaDe(s,est,d,band,Sx,moviendo), cl=baseDe(s,est,d,band);
-      if(band.luz){ g.save(); g.globalCompositeOperation="lighter"; g.globalAlpha=luzA; planoF(cl,bmp,b=>Cp.planoInclinado(g,s,v,pLampara(def),band.p,b),true); g.restore(); } else planoF(cl,bmp,b=>Cp.plano(g,s,v,band.p,b,vis));
+      if(band.luz){ g.save(); g.globalCompositeOperation="lighter"; g.globalAlpha=luzA; planoF(cl,bmp,b=>Cp.planoInclinado(g,s,v,pLampara(def),band.p,b),true); if(mqHdr.matches){ g.globalAlpha=luzA*.4; planoF(cl,bmp,b=>Cp.planoInclinado(g,s,v,pLampara(def),band.p,b),true); } g.restore(); } else planoF(cl,bmp,b=>Cp.plano(g,s,v,band.p,b,vis));
       const f=def.vivas&&def.vivas[band.id]; if(f) trabajo.vivas++, enMundo(g,v,band.p,()=>f(g,{s,H:s.h-5,t:mov?t:1.3,mov,lod:LOD_S,est,run:(d.gente||[]).some(p=>p.est==="trabaja"),fallo:est==="fallo"}));
     }
     hasta(-9);

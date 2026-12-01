@@ -946,6 +946,15 @@ kbd{font:600 11.5px/1 var(--fuente);background:var(--panel);border:1px solid var
 @keyframes campana{0%,100%{transform:rotate(0)}20%{transform:rotate(16deg)}40%{transform:rotate(-12deg)}60%{transform:rotate(8deg)}80%{transform:rotate(-4deg)}}
 #aviso-btn.suena{animation:campana .8s ease-in-out 2}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+/* ---------- v730: HDR y P3 automáticos (refugio-vivo.js pone html.hdr / html.p3). En SDR nada de esto aplica ---------- */
+@media (color-gamut:p3){
+  :root{--humano:color(display-p3 .739 .246 .006);--parado:color(display-p3 .716 0 .049);--frenado:color(display-p3 .465 .081 .995);--marcha:color(display-p3 .166 .508 .227);--espera:color(display-p3 .618 .383 .008);--pausa:color(display-p3 .15 .342 .987);--coo:color(display-p3 .465 .081 .995);--claude:color(display-p3 .829 .465 .005);--cursor:color(display-p3 .134 .466 .437)}
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--humano:color(display-p3 .975 .561 .169);--parado:color(display-p3 .959 .422 .418);--frenado:color(display-p3 .64 .531 1);--marcha:color(display-p3 .379 .88 .486);--espera:color(display-p3 .974 .8 .022);--pausa:color(display-p3 .408 .637 .998);--coo:color(display-p3 .64 .531 1);--claude:color(display-p3 .979 .747 .014);--cursor:color(display-p3 .289 .838 .756)}}
+  :root[data-theme="dark"]{--humano:color(display-p3 .975 .561 .169);--parado:color(display-p3 .959 .422 .418);--frenado:color(display-p3 .64 .531 1);--marcha:color(display-p3 .379 .88 .486);--espera:color(display-p3 .974 .8 .022);--pausa:color(display-p3 .408 .637 .998);--coo:color(display-p3 .64 .531 1);--claude:color(display-p3 .979 .747 .014);--cursor:color(display-p3 .289 .838 .756)}
+}
+/* HDR: el texto no pasa del blanco normal; solo el lienzo (luces, conos y brillos) puede usar el margen del monitor */
+html.hdr body{dynamic-range-limit:standard}
+html.hdr #rv-lienzo{dynamic-range-limit:no-limit}
 </style>
 <style id="v162">
 :root{
