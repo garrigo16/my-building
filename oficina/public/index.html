@@ -7176,6 +7176,10 @@ function pintaEquipo(j){
   j.monis.forEach(m=>{ if(BASE.includes(m.id)||BOTS_GROK.includes(m.ia)||!/trabaja|pensando/.test(m.estado||"")) return; const h=hs.find(x=>x.titulo===m.tarea); add(m.ia,h&&h.ts,h?(h.tema||h.titulo):tareaLlana(m.tarea),m.desde); });
   const base={}; j.monis.forEach(m=>{ if(BASE.includes(m.id)) base[m.ia]=m; });
   const avisos=avisosGrok(j);
+  // v735: una IA con un encargo entre IAs (h.trabajan soloLuz, o de Grok sin su «⚙️ con ello») sale
+  // en su fila como avisada, no entre las libres (el edificio ya dice «Charla avisada»)
+  hs.forEach(h=>{ if(["cerrado","olvidado"].includes(h.estado)) return; (h.trabajan||[]).forEach(x=>{ if(!x||!x.ia||!tareas[x.ia]||tareas[x.ia].some(z=>z.ts===h.ts)) return; if(!(x.soloLuz||(BOTS_GROK.includes(x.ia)&&!x.senal))) return;
+    const l=avisos[x.ia]=avisos[x.ia]||[]; if(!l.some(z=>z.ts===h.ts)) l.push({ts:h.ts,tit:h.tema||h.titulo,t:x.desde||Date.now()}); }); });
   const habl={}; hs.forEach(h=>(h.msgs||[]).forEach(m=>{ if(EQUIPO.includes(m.quien)&&m.t>(habl[m.quien]||0)) habl[m.quien]=m.t; }));
   const temas=xs=>xs.slice(0,2).map(x=>x.ts?`<button type="button" data-abrir="${esc(x.ts)}">${esc(x.tit)}</button>`:`<b>${esc(x.tit)}</b>`).join(", ")+(xs.length>2?` y ${xs.length-2} más`:"");
   const puntos=`<span class="eq-puntos" aria-hidden="true"><i></i><i></i><i></i></span>`;
@@ -7203,7 +7207,7 @@ function pintaEquipo(j){
   const cols=act.length>3?"repeat(auto-fill,minmax(240px,1fr))":[...act.map(()=>"minmax(0,1fr)"),lib.length?(act.length?"auto":"1fr"):""].filter(Boolean).join(" ");
   if(html!==ultimoEquipo){ ultimoEquipo=html; el.innerHTML=html; el.style.setProperty("--eq-cols",cols); el.classList.toggle("eq-muchas",act.length>3); }
   // v596 (bug 2): cuenta los temas de las filas con señal real; lo avisado o delegado (caja «trabajando») sale en su ⏳ y no suma
-  const eh=document.getElementById("equipo-h"), nT=new Set((((j||{}).hilos)||[]).filter(h=>(h.trabajan||[]).length).map(h=>h.ts)).size||new Set(Object.values(tareas).flat().map(x=>x.ts||x.tit)).size, cabTxt=`⚙️ Trabajando${nT?` <span class="sec-n">· ${nT}</span>`:""}`;
+  const eh=document.getElementById("equipo-h"), nT=new Set(Object.values(tareas).flat().map(x=>x.ts||x.tit)).size   /* v735: los mismos temas que las filas que trabajan (sin la luz de un encargo entre IAs) */, cabTxt=`⚙️ Trabajando${nT?` <span class="sec-n">· ${nT}</span>`:""}`;
   if(eh&&eh.innerHTML!==cabTxt) eh.innerHTML=cabTxt;
 }
 
