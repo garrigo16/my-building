@@ -676,7 +676,7 @@ function paso(dt){
 }
 
 /* ---------- cámara (v2) ---------- */
-let vw=0, vh=0, dpr=1, encuadrada=false;
+let vw=0, vh=0, dpr=1, dprB=1, encuadrada=false;   // v748: dprB = la de mide (reposo); dpr = la de PINTADO (2/3 al mover la cámara)
 const cam={x:600,y:600,z:.6}, obj={x:600,y:600,z:.6};
 const EDIF_W=1200;
 // v602: el exterior llena siempre la pantalla; el tope de alejar es ver el edificio entero con su ladera y su cielo
@@ -733,7 +733,7 @@ function mide(){   // v637: a pantalla completa, sin la franja de arriba que dej
   const movil=innerWidth<=860, barra=rv.querySelector(".rv-barra"), alto=Math.round((ext?mundo.yEd1-mundo.yEd0:mundo.h)*ancho/(ext?EDIF_W:mundo.w)), tope=apaisado()?Math.max(160,innerHeight-barra.offsetHeight):movil?Math.max(340,innerHeight-150):Math.max(420,innerHeight-96), objetivo=(lleno||soloOn()?Math.max(apaisado()?160:200,innerHeight-barra.offsetHeight-(parseFloat(getComputedStyle(cajaT).paddingTop)||0)):movil||apaisado()?tope:Math.min(alto,tope))+"px";   // v625: apaisado, la caja cabe en la pantalla
   if(vista.style.height!==objetivo) vista.style.height=objetivo;
   const nw=vista.clientWidth, nh=vista.clientHeight, nd0=Math.min(2,devicePixelRatio||1), nd=window.PerfilPintado?window.PerfilPintado.dprEfectivo(nd0,nw,nh,perfilAct()):nd0; if(!nw||!nh) return;   // v745: en el portátil ≤1920x1080 px
-  if(nw!==vw||nh!==vh||nd!==dpr){ vw=nw; vh=nh; dpr=nd; lienzo.width=Math.round(vw*dpr); lienzo.height=Math.round(vh*dpr); }
+  if(nw!==vw||nh!==vh||nd!==dprB){ vw=nw; vh=nh; dprB=nd; dpr=nd; lienzo.width=Math.round(vw*dpr); lienzo.height=Math.round(vh*dpr); }
   if(!encuadrada&&salas.length){ vistaInicial(); encuadrada=true; } else { ajusta(obj); ajusta(cam); }
   colocaSalas(); despierta();
 }
@@ -824,7 +824,7 @@ const LUZ_Z0=Math.log(.44), LUZ_Z1=Math.log(.68);
 function modoCamara(t,mov){
   const a=ahoraMs(); if(camPrev&&(Math.abs(cam.x-camPrev.x)>.02||Math.abs(cam.y-camPrev.y)>.02||Math.abs(cam.z-camPrev.z)>.0005)) ultCam=a;
   camPrev={x:cam.x,y:cam.y,z:cam.z}; const on=mov&&a-ultCam<CAM_MS;
-  if(on&&!enCam){ tCam=t; gesto++; lodCam=Cp.nivel(cam.z); Scam=escS(cam.z*dpr); }
+  if(on&&!enCam){ tCam=t; gesto++; lodCam=Cp.nivel(cam.z); Scam=escS(cam.z*dprB); }
   // v623: sin fundido al parar. Fundía desde una foto del último fotograma en marcha y la gente, que sigue andando, dejaba su «sombra»
   // (Humano: «los personajitos a veces también tienen como una sombra»); con las animaciones ya vivas en marcha no hay salto que tapar.
   enCam=on; return on;
@@ -848,7 +848,7 @@ function capaCam(s,est,d,def,run,S,encarga,siCabe){
 // v636: una capa quieta (pared, muebles, texturas) que acaba de cambiar de mapa de bits entra fundida sobre la vieja en FUNDE_MS.
 // La normal: la vieja entera y la nueva encima con alfa creciente (sin hueco a media transición). La luz, que suma, se reparte.
 // v636: cuántas capas de las salas que se verían con zoom z (centrado donde mira la cámara) ya están hechas a la escala de ese zoom
-function precargado(z){ const S=escS(z*dpr), x0=cam.x-vw/2/z, x1=cam.x+vw/2/z, y0=cam.y-vh/2/z, y1=cam.y+vh/2/z; let si=0, no=0;
+function precargado(z){ const S=escS(z*dprB), x0=cam.x-vw/2/z, x1=cam.x+vw/2/z, y0=cam.y-vh/2/z, y1=cam.y+vh/2/z; let si=0, no=0;
   for(const s of salas){ if(s.x>x1||s.x+s.w<x0||s.y>y1||s.y+s.h<y0) continue; const d=datos[s.id]||{}, est=visV2(s,d), def=defDe(s,est); for(const b of def.capas) capas.hay(baseDe(s,est,d,b),S)?si++:no++; }
   return {S,lod:Cp.nivel(z),si,no}; }
 function planoF(clave,bmp,pinta,suma){ const f=capas.fundido(clave); if(!f){ pinta(bmp); return; } const a0=g.globalAlpha;
@@ -868,7 +868,7 @@ const franjaTitulo=z=>(5+2*18+2)*clampN(z,ROT_MIN,ROT_MAX)/z;
 // v737 (los nombres de los del comedor caían en la franja de la sala de abajo): la etiqueta (de y-6e
 // a y+4,5e) queda entera dentro de su sala: por los lados, bajo la franja del título y, ahora también, por encima del suelo de abajo
 function sitioEtiqueta(x,y,w,e,s,z){ return {x:Math.max(s.x+w/2+2,Math.min(s.x+s.w-w/2-2,x)),y:Math.min(s.y+s.h-4.5*e-1,Math.max(y,s.y+franjaTitulo(z)+6*e))}; }
-function etiqueta(x,y,t,c,s){ const e=Math.min(1,1.25/cam.z), o=rotulo(t,c,Math.min(4,Math.ceil(cam.z*e*dpr*2)/2)), w=o.w*e; if(s){ const p=sitioEtiqueta(x,y,w,e,s,cam.z); x=p.x; y=p.y; } g.drawImage(o.c,x-w/2,y-6*e,w,10.5*e); }
+function etiqueta(x,y,t,c,s){ const e=Math.min(1,1.25/cam.z), o=rotulo(t,c,Math.min(4,Math.ceil(cam.z*e*dprB*2)/2)), w=o.w*e; if(s){ const p=sitioEtiqueta(x,y,w,e,s,cam.z); x=p.x; y=p.y; } g.drawImage(o.c,x-w/2,y-6*e,w,10.5*e); }
 // El ambiente del subsuelo: agua por los tubos, pilotos de válvula y ventiladores del rellano. Va siempre, también con todo parado.
 function ambiente(q,s,t,mov){
   const {x,y,w}=s, h=hash(s.id), px=x+(((mov?t*34:12)+h)%Math.max(1,w-16));
@@ -923,20 +923,26 @@ function dibuja(t,mov){
   // v616: el modo cámara mira ANTES de borrar: al salir fotografía el último fotograma para el fundido. Antes lo hacía tras pintar el fondo
   // liso y el fundido empezaba desde un lienzo vacío (un destello color roca al acabar cada zoom o pellizco).
   const camara=modoCamara(t,mov), tAmb=t;   // v623: con la cámara en marcha todo sigue animado (antes el paisaje se quedaba en su instante y lo demás con mov apagado)
+  const z=cam.z; Cp.ponCamara(z); if(Math.abs(obj.z-zPrev)>1e-4||Math.abs(obj.z-cam.z)>.004){ ultZoom=ahoraMs(); zPrev=obj.z; } const moviendo=camara||ahoraMs()-ultZoom<220; 
+  // v748: mientras se ARRASTRA con un dedo/ratón y la cámara está en marcha (y el bucle vivo) se pinta a 2/3
+  // del dpr (mín. 1): ~44 % de los píxeles. Al soltar, o con el ratón quieto CAM_MS, vuelve a dprB. No con la rueda ni el pellizco: su
+  // frenada suave deja fotogramas «quietos» (<0,5 px) aún en marcha y el salto de nitidez caía en uno (lod-suave v636, quieto v660).
+  { const arr=!!raf&&camara&&punteros.size===1, dP=arr?Math.max(1,dprB*2/3):dprB;
+    if(dP!==dpr){ dpr=dP; lienzo.width=Math.round(vw*dpr); lienzo.height=Math.round(vh*dpr); } }
   g.setTransform(dpr,0,0,dpr,0,0); g.fillStyle=C.roca2; g.fillRect(0,0,vw,vh);
   const meteo=ext?ext.fondo(g,cam,vw,vh,dpr,tAmb,mov):null;
-  const z=cam.z; Cp.ponCamara(z); if(Math.abs(obj.z-zPrev)>1e-4||Math.abs(obj.z-cam.z)>.004){ ultZoom=ahoraMs(); zPrev=obj.z; } const moviendo=camara||ahoraMs()-ultZoom<220; g.setTransform(dpr*z,0,0,dpr*z,(vw/2-cam.x*z)*dpr,(vh/2-cam.y*z)*dpr); g.imageSmoothingEnabled=true;
+  g.setTransform(dpr*z,0,0,dpr*z,(vw/2-cam.x*z)*dpr,(vh/2-cam.y*z)*dpr); g.imageSmoothingEnabled=true;
   // v624 (Humano: «las luces siguen fallando»): la luz entra y sale con el zoom (fundido suave entre z 0,44 y 0,68, en escala logarítmica como el zoom), no con el nivel de detalle:
   // antes iba con el del principio del gesto y al parar se encendía o apagaba de golpe toda la luz del edificio
   { const u=clampN((Math.log(z)-LUZ_Z0)/(LUZ_Z1-LUZ_Z0),0,1); luzA=u*u*(3-2*u); }
-  const S=escS(z*dpr), lod=lodPintado=camara?lodCam:Cp.nivel(z), x0=cam.x-vw/2/z-4, x1=cam.x+vw/2/z+4, y0=cam.y-vh/2/z-4, y1=cam.y+vh/2/z+4;
+  const S=escS(z*dprB), lod=lodPintado=camara?lodCam:Cp.nivel(z), x0=cam.x-vw/2/z-4, x1=cam.x+vw/2/z+4, y0=cam.y-vh/2/z-4, y1=cam.y+vh/2/z+4;
   const T={a:dpr*z,ox:(vw/2-cam.x*z)*dpr,oy:(vh/2-cam.y*z)*dpr,W:lienzo.width,H:lienzo.height}, movL=moviendo&&!!raf; laminas.fotograma(movL?0:raf?(ivFrame<9?1:3):Infinity);   // v615: un dibujo suelto (menos movimiento, arrastre sin bucle) siempre exacto
   // v622: con la cámara en marcha no se rehace ninguna lámina: el ojo es el mismo para todas las salas y se mueve en cada fotograma, así que
   // una lámina rehecha ya no vale en el siguiente (pintar el casco en vivo es más barato que rehacerlo y copiarlo). Se rehacen al parar,
   // v623: unas pocas por fotograma (1 con monitor rápido, 3 a 60 Hz); las demás se pintan en vivo mientras tanto. Antes, al parar se
   // rehacían todas en el mismo fotograma: un tirón.
-  if(ext){ ext.tierra(g,z,dpr,x0,y0,x1,y1,moviendo,ahoraMs()); ext.veloFranja(g,x0,x1,z); }   // v639: con el zoom, para que el fundido de arriba mida ~40 px en pantalla
-  { const Sp=Math.min(2,Math.ceil(z*dpr)), cp=capaExt(Sp), py=pozoY(), a=Math.max(x0,0), b=Math.max(y0,py), c=Math.min(x1,ROCA+ASC+4), d=Math.min(y1,pisos[pisos.length-1]+16); if(c>a&&d>b) g.drawImage(cp,a*Sp,(b-py)*Sp,(c-a)*Sp,(d-b)*Sp,a,b,c-a,d-b); }
+  if(ext){ ext.tierra(g,z,dprB,x0,y0,x1,y1,moviendo,ahoraMs()); ext.veloFranja(g,x0,x1,z); }   // v639: con el zoom, para que el fundido de arriba mida ~40 px en pantalla
+  { const Sp=Math.min(2,Math.ceil(z*dprB)), cp=capaExt(Sp), py=pozoY(), a=Math.max(x0,0), b=Math.max(y0,py), c=Math.min(x1,ROCA+ASC+4), d=Math.min(y1,pisos[pisos.length-1]+16); if(c>a&&d>b) g.drawImage(cp,a*Sp,(b-py)*Sp,(c-a)*Sp,(d-b)*Sp,a,b,c-a,d-b); }
   if(ext){ const noche=meteo&&meteo.fr==="noche";   // v615: en modo cámara la boca, la polea y la veleta están quietas: una lámina
     ext.entradaAtras(g,tAmb,mov,asc.y,noche); }   // v623: la boca, la polea y la veleta siguen moviéndose también con la cámara en marcha
   // v623: el trabajo de fondo cabe en el fotograma del monitor (Humano tiene uno de 240 Hz: 4,2 ms por fotograma; 3 ms de capas más el
@@ -1251,7 +1257,7 @@ let tvAntes=document.body.classList.contains("tv");
 new MutationObserver(()=>{ const tv=document.body.classList.contains("tv"); if(tv!==tvAntes){ tvAntes=tv; aplicaModo(); } }).observe(document.body,{attributes:true,attributeFilter:["class"]});
 
 /* ---------- entrada: la llama pintaTorre al acabar; y cada 2 s se mira el estado (avisada, arrancando y sin señal no repintan el corte) ---------- */
-window.refugioVivo={ lleno:si=>ponLleno(si), fuera:()=>usaVivo()?hostFuera:null, manda:usaVivo, tieneGeo:()=>!!geoFuera, tomaGeo:()=>{ geoFuera=extraeSalas(hostFuera); hostFuera.innerHTML=""; }, motor:()=>({vivo:usaVivo(),raf:!!raf,dibujos:nDibujos,fotogramas:nBucle,camara:enCam,lod:lodPintado,capas:capas.info(),laminas:laminas.info(),trabajo:{...trabajo},lienzo:[lienzo.width,lienzo.height],nodosTorre:torre.querySelectorAll("*").length,lleno}), ajustes:abreAjustes, pinta:j=>{ setTimeout(()=>{ try{ if(perfilP&&perfilP.recibe(j)){ marcaGama(); mide(); }   /* v745 */ sincroniza(j); }catch(e){ console.error("refugio vivo:",e); } },0); }, censo:()=>actores.filter(e=>!e.yendo).map(e=>({ia:e.ia,sala:e.sala.titulo,salaId:e.sala.id,est:e.est,pose:e.q.length?(e.pose==="walk"?"anda":e.pose):e.pose,gesto:window.RefugioPersonajes?window.RefugioPersonajes.gestoDe(e.pose,{est:e.est,habla:e.habla,enAsc:e.enAsc},window.RefugioPersonajes.figura(e.ia)):"",enRuta:e.q.length>0,x:Math.round(e.x),fila:e.r,filaSala:e.sala.r,a:e.a||""})), salas:()=>salas.map(s=>({id:s.id,titulo:s.titulo,tipo:s.tipo,...(datos[s.id]||{})})), enfoca:id=>{ const s=salas.find(x=>x.id===id); if(!s) return false; obj.z=zMax(); obj.x=s.x+Math.min(s.w,vw/obj.z)/2; obj.y=s.y+s.h/2; ajusta(obj); ajustaYa(); return true; }, mueve:(dx,dy)=>{ obj.x+=dx/obj.z; obj.y+=dy/obj.z; ajusta(obj); ajustaYa(); }, lectura:genteDeHilos, fueraDeSalas, franjaTitulo, transito:()=>actores.filter(e=>e.q.length).map(e=>({ia:e.ia,puerta:e.puerta||null,enAsc:!!e.enAsc,carpeta:!!e.lleva,yendo:!!e.yendo,x:Math.round(e.x),y:Math.round(e.y)})), coste:()=>+costeMs.toFixed(2), precargado, sinGente:v=>(sinGente=!!v), relojFijo:ms=>{ ms=Math.max(0,+ms||0); if(ms&&!relojFijo){ tFijo=performance.now(); ult=tFijo; } else if(!ms&&relojFijo) ult=performance.now(); relojFijo=ms; return relojFijo; }, mira:(x,y,z)=>{ obj.z=z; obj.x=x; obj.y=y; ajusta(obj); Object.assign(cam,obj); colocaSalas(); despierta(); }, exterior:()=>ext&&{Y:ext.Y,X0:ext.X0,bordes:ext.bordes,alt:ext.alt,...ext.info()}, llegada:ia=>{ const e=actores.find(x=>x.ia===ia); return e?{r:e.r,x:Math.round(e.x),enRuta:e.q.length>0,est:e.est,sala:e.sala.id}:null; }, camara:()=>({cam:{...cam},obj:{...obj},zMin:zMin(),zMax:zMax(),vw,vh}), gato:()=>{ const s=salas.find(x=>x.kind==="comedor"), gt=bichos.gato; if(!s||!gt.x) return null; const c=Cp.pie(s,Cp.fuga(s,cam),gt.x,.16), [px,py]=aPantalla(c.x+3*gt.d*c.k,c.y-8*c.k), r=vista.getBoundingClientRect(); return {x:r.left+px,y:r.top+py,wx:c.x,wy:c.y,mimo:gt.mimo,sala:s.id}; }, /* v673: el gato en pantalla (pruebas) */ capas:()=>capas.info(), nav:()=>nav, simula:(seg,dt=.03)=>{ let mal=0, n=0; for(let i=0;i<seg/dt;i++){ paso(dt); n++; for(const a of actores){ if(a.enAsc||!nav) continue; const h=nav.enMuro(a.r,a.x); if(h&&(a.puerta!==h.id||puertaV(h.id).a<.5)) mal++; } } return {pasos:n,mal,actores:actores.length}; }, manda_a:(ia,id)=>{ const e=actores.find(x=>x.ia===ia), s=salas.find(x=>x.id===id); if(!e||!s) return false; suelta(e); e.q=plan(e,s.r,s.x+s.w/2); return e.q.length; }, ascensor:()=>({puerta:asc.puerta,estado:asc.estado,y:Math.round(asc.y),dentro:asc.dentro.length,cola:asc.q.length}), sitios:()=>salas.map(s=>{ const o=offDe(s); return {id:s.id,x:s.x,y:s.y,vx:s.x+(o?o[0]:0),vy:s.y+(o?o[1]:0)}; }), /* v666b: dónde se pinta cada sala (pruebas) */ puertas:()=>[...puertasV].map(([id,p])=>({id,a:+p.a.toFixed(3),uso:p.uso.size})) };   // v645: apertura de cada puerta (pruebas)
+window.refugioVivo={ lleno:si=>ponLleno(si), fuera:()=>usaVivo()?hostFuera:null, manda:usaVivo, tieneGeo:()=>!!geoFuera, tomaGeo:()=>{ geoFuera=extraeSalas(hostFuera); hostFuera.innerHTML=""; }, motor:()=>({lienzo,dprPinta:dpr,vivo:usaVivo(),raf:!!raf,dibujos:nDibujos,fotogramas:nBucle,camara:enCam,lod:lodPintado,capas:capas.info(),laminas:laminas.info(),trabajo:{...trabajo},lienzo:[lienzo.width,lienzo.height],nodosTorre:torre.querySelectorAll("*").length,lleno}), ajustes:abreAjustes, pinta:j=>{ setTimeout(()=>{ try{ if(perfilP&&perfilP.recibe(j)){ marcaGama(); mide(); }   /* v745 */ sincroniza(j); }catch(e){ console.error("refugio vivo:",e); } },0); }, censo:()=>actores.filter(e=>!e.yendo).map(e=>({ia:e.ia,sala:e.sala.titulo,salaId:e.sala.id,est:e.est,pose:e.q.length?(e.pose==="walk"?"anda":e.pose):e.pose,gesto:window.RefugioPersonajes?window.RefugioPersonajes.gestoDe(e.pose,{est:e.est,habla:e.habla,enAsc:e.enAsc},window.RefugioPersonajes.figura(e.ia)):"",enRuta:e.q.length>0,x:Math.round(e.x),fila:e.r,filaSala:e.sala.r,a:e.a||""})), salas:()=>salas.map(s=>({id:s.id,titulo:s.titulo,tipo:s.tipo,...(datos[s.id]||{})})), enfoca:id=>{ const s=salas.find(x=>x.id===id); if(!s) return false; obj.z=zMax(); obj.x=s.x+Math.min(s.w,vw/obj.z)/2; obj.y=s.y+s.h/2; ajusta(obj); ajustaYa(); return true; }, mueve:(dx,dy)=>{ obj.x+=dx/obj.z; obj.y+=dy/obj.z; ajusta(obj); ajustaYa(); }, lectura:genteDeHilos, fueraDeSalas, franjaTitulo, transito:()=>actores.filter(e=>e.q.length).map(e=>({ia:e.ia,puerta:e.puerta||null,enAsc:!!e.enAsc,carpeta:!!e.lleva,yendo:!!e.yendo,x:Math.round(e.x),y:Math.round(e.y)})), coste:()=>+costeMs.toFixed(2), precargado, sinGente:v=>(sinGente=!!v), relojFijo:ms=>{ ms=Math.max(0,+ms||0); if(ms&&!relojFijo){ tFijo=performance.now(); ult=tFijo; } else if(!ms&&relojFijo) ult=performance.now(); relojFijo=ms; return relojFijo; }, mira:(x,y,z)=>{ obj.z=z; obj.x=x; obj.y=y; ajusta(obj); Object.assign(cam,obj); colocaSalas(); despierta(); }, exterior:()=>ext&&{Y:ext.Y,X0:ext.X0,bordes:ext.bordes,alt:ext.alt,...ext.info()}, llegada:ia=>{ const e=actores.find(x=>x.ia===ia); return e?{r:e.r,x:Math.round(e.x),enRuta:e.q.length>0,est:e.est,sala:e.sala.id}:null; }, camara:()=>({cam:{...cam},obj:{...obj},zMin:zMin(),zMax:zMax(),vw,vh}), gato:()=>{ const s=salas.find(x=>x.kind==="comedor"), gt=bichos.gato; if(!s||!gt.x) return null; const c=Cp.pie(s,Cp.fuga(s,cam),gt.x,.16), [px,py]=aPantalla(c.x+3*gt.d*c.k,c.y-8*c.k), r=vista.getBoundingClientRect(); return {x:r.left+px,y:r.top+py,wx:c.x,wy:c.y,mimo:gt.mimo,sala:s.id}; }, /* v673: el gato en pantalla (pruebas) */ capas:()=>capas.info(), nav:()=>nav, simula:(seg,dt=.03)=>{ let mal=0, n=0; for(let i=0;i<seg/dt;i++){ paso(dt); n++; for(const a of actores){ if(a.enAsc||!nav) continue; const h=nav.enMuro(a.r,a.x); if(h&&(a.puerta!==h.id||puertaV(h.id).a<.5)) mal++; } } return {pasos:n,mal,actores:actores.length}; }, manda_a:(ia,id)=>{ const e=actores.find(x=>x.ia===ia), s=salas.find(x=>x.id===id); if(!e||!s) return false; suelta(e); e.q=plan(e,s.r,s.x+s.w/2); return e.q.length; }, ascensor:()=>({puerta:asc.puerta,estado:asc.estado,y:Math.round(asc.y),dentro:asc.dentro.length,cola:asc.q.length}), sitios:()=>salas.map(s=>{ const o=offDe(s); return {id:s.id,x:s.x,y:s.y,vx:s.x+(o?o[0]:0),vy:s.y+(o?o[1]:0)}; }), /* v666b: dónde se pinta cada sala (pruebas) */ puertas:()=>[...puertasV].map(([id,p])=>({id,a:+p.a.toFixed(3),uso:p.uso.size})) };   // v645: apertura de cada puerta (pruebas)
 setInterval(()=>{ if(!document.hidden&&activo()&&typeof J!=="undefined"&&J) sincroniza(J); },2000);
 addEventListener("oficina-apaisado",()=>setTimeout(()=>{ encuadrada=false; mide(); },80));   // v625: al girar el móvil, se encuadra de nuevo
 aplicaModo();
