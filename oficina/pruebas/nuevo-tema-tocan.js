@@ -16,7 +16,7 @@ function hilo(ts, titulo, caja) {
 }
 function estado() {
   const t = Real.now() + (++n);
-  const hilos = modo === "nada" ? [hilo("500.4", "Trabajando en algo", "trabajando")] : [hilo("500.1", "Credenciales del ERP", "toca"), hilo("500.2", "Ofertas del cliente", "toca"), hilo("500.3", "Carla por DM", "toca"), hilo("500.4", "Trabajando en algo", "trabajando")];
+  const hilos = modo === "nada" ? [hilo("500.4", "Trabajando en algo", "trabajando")] : [hilo("500.1", "Credenciales del ERP", "toca"), hilo("500.2", "Ofertas del cliente", "toca"), hilo("500.3", "Marta por DM", "toca"), hilo("500.4", "Trabajando en algo", "trabajando")];
   return { listo: true, t, hilos, monis: ["Claude", "Cursor", "Coo"].map((ia) => ({ id: "m" + ia, nombre: ia, rol: "", ia, estado: "libre", tarea: "", ult: t, url: null })), deTi: [], frenosHora: 0, relanzar: [], linea: [], git: [], errores: {}, alDia: {}, canalHoy: {}, entreIAs: {}, escucha: {}, freno: {}, envio: { k: "clave-prueba" }, turno: {}, semana: [], historial: {}, consumo: {}, gastoSes: {}, coordinadores: [], diarioOtro: {}, coordinacion: {}, reuniones: null, casa: "", version: 747, update: {}, rendimiento: {}, horarioLaboral: { fuera: false, hoy: "08:30-18:00" } };
 }
 const MIRA = `(()=>{ const e=document.getElementById('pc-nuevo-tema'), b=document.getElementById('pc-tocan');
