@@ -8255,7 +8255,7 @@ function estadoActualizar(j){
 }
 // v743: dentro de la app de escritorio (chrome.webview), ¿el servidor tiene otra versión de la app (appPc) que la del exe (oficinaApp)?
 function appNueva(j){ return !!(window.chrome&&window.chrome.webview&&window.oficinaApp&&window.oficinaApp.version&&j&&j.appPc&&j.appPc!==window.oficinaApp.version); }
-let actConfirma=false, actEnviando=false, actApp=false;
+let actConfirma=false, actEnviando=false;
 function pintaActualizar(j){
   const b=document.getElementById("act-btn"); if(b){ const e=estadoActualizar(j), p=b.querySelector(".act-punto"), hay=e.aplicar||appNueva(j);
     if(hay&&!p) b.insertAdjacentHTML("beforeend",'<span class="act-punto" aria-hidden="true"></span>'); else if(!hay&&p) p.remove();
@@ -8272,7 +8272,7 @@ function pintaHojaActualizar(){
       <div class="act-bots"><button type="button" class="btn act-pri" data-act="si">Sí, actualizar ahora</button><button type="button" class="btn" data-act="no">Cancelar</button></div>`
     :`<p class="act-est${e.que==="lista"?" lista":""}">${e.txt}</p>
       <div class="act-bots">${e.aplicar?`<button type="button" class="btn act-pri" data-act="aplicar"${sinClave?" disabled":""}>Aplicar la versión nueva…</button>`:""}
-      ${appNueva(J)?`<button type="button" class="btn act-pri" data-act="app"${actApp?" disabled":""}>${actApp?"Actualizando la app… se cierra y se vuelve a abrir sola":"🖥️ Actualizar la app de escritorio"}</button>`:""}
+      ${appNueva(J)?`<button type="button" class="btn act-pri" data-act="app">🖥️ Hay una app de escritorio nueva: cómo instalarla</button>`:""}
       <button type="button" class="btn" data-act="recargar">↻ Recargar la app</button></div>
       <p class="act-nota" style="margin:10px 0 0">Recargar trae la última página de la oficina sin cerrar la app.${e.aplicar&&sinClave?" Para aplicar la versión hace falta la oficina con turno (no en solo lectura).":""}</p>`;
   h.innerHTML=`<h3><span>↻ Actualizar la app</span><button type="button" class="act-x" data-act="cerrar" aria-label="Cerrar">×</button></h3>${cuerpo}`;
@@ -8297,7 +8297,7 @@ document.addEventListener("click",async ev=>{
   const b=t.closest("#act-hoja [data-act]"); if(!b||b.disabled) return;
   const a=b.dataset.act;
   if(a==="cerrar"||a==="no"){ if(a==="no"){ actConfirma=false; pintaHojaActualizar(); } else cierraActualizar(); return; }
-  if(a==="app"&&window.chrome&&window.chrome.webview){ actApp=true; pintaHojaActualizar(); window.chrome.webview.postMessage("actualizar-app"); setTimeout(()=>{ actApp=false; pintaHojaActualizar(); },240e3); return; }   // v743
+  if(a==="app"&&window.chrome&&window.chrome.webview){ window.chrome.webview.postMessage("actualizar-app"); return; }   // v743; v828: el exe solo avisa y abre la carpeta del instalador (no se recompila solo)
   if(a==="recargar"){ b.disabled=true; b.textContent="Recargando…"; return recargaApp(); }
   if(a==="aplicar"){ actConfirma=true; pintaHojaActualizar(); return; }
   if(a==="si"&&J&&J.envio&&J.envio.k){ actEnviando=true; b.disabled=true; b.textContent="Actualizando…";

@@ -38,13 +38,14 @@ module.exports = async ({ prueba, igual, casa }) => {
   });
 
   const puede = process.platform === "win32" && fs.existsSync(CSC);
-  await prueba("v721: app-ventana: construir.ps1 compila las dos fuentes sin ejecutar el exe" + (puede ? "" : " (sin csc: solo texto)"), async () => {
-    const c = lee("construir.ps1");
+  // v828: compila el instalador visible (instalar-oficina.cmd, sin PowerShell) a una carpeta temporal; construir.ps1 fuera
+  await prueba("v721: app-ventana: el instalador compila las dos fuentes sin ejecutar el exe" + (puede ? "" : " (sin csc: solo texto)"), async () => {
+    const c = lee("instalar-oficina.cmd");
     casa(c, /OficinaVentana\.cs/, "compila OficinaVentana.cs"); casa(c, /System\.Windows\.Forms\.dll/, "con WinForms");
     if (!puede) return;
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "app-ventana-")), exe = path.join(tmp, "Oficina.exe");
     try {
-      execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(DIR, "construir.ps1"), "-Salida", exe, "-SinAccesos"], { windowsHide: true, stdio: "pipe" });
+      execFileSync(process.env.ComSpec || "cmd.exe", ["/d", "/c", path.join(DIR, "instalar-oficina.cmd"), tmp], { windowsHide: true, stdio: "pipe", input: "", timeout: 180000 });
       igual(fs.existsSync(exe), true, "Oficina.exe compilado");
       igual(fs.readFileSync(exe).includes(Buffer.from("VentanaOficina")), true, "lleva la ventana propia");
     } finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {} }

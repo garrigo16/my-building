@@ -1,22 +1,26 @@
 // OficinaApp.cs - v622: «app ligera de PC». Oficina.exe abre la oficina (http://127.0.0.1:<puerto>/) en una ventana propia.
 // Por qué así: en este PC no hay SDK de .NET (solo runtimes) ni las DLL de WebView2 para .NET (vienen por NuGet), y no se instala
-// nada. Se compila con el csc.exe que trae Windows (.NET Framework 4.x, C# 5) y la ventana es Edge en modo app (el mismo motor que
+// nada. Se compila con el compilador de C# que trae Windows (.NET Framework 4.x, C# 5) y la ventana es Edge en modo app (el mismo motor que
 // WebView2) con un perfil propio en %USERPROFILE%\.oficina\app-pc\perfil-edge, sin extensiones ni pestañas.
 //   - Instancia única: si ya hay una ventana de la app abierta, la trae al frente (no abre otra). Un mutex evita dos a la vez.
 //   - Si la oficina no responde, abre la página de espera (espera.html, va dentro del exe): avisa y reintenta sola cada 3 s.
 //     No lanza ni reinicia la oficina. Si se cae con la ventana ya abierta, avisa la propia oficina («Sin conexión…»).
 //   - Tamaño y posición: Edge no los recuerda en modo app; los guarda la app en ~/.oficina/app-pc/ventana.txt (un Oficina.exe
 //     dormido mira cada segundo mientras la ventana está abierta y sale al cerrarla) y los repone al abrir. 1280x900 la 1ª vez.
-//   - Barra de tareas: pone a la ventana un AppUserModelID propio y el comando para relanzarla, igual que el acceso directo que
-//     crea construir.ps1; así, anclada, vuelve a abrir Oficina.exe (no un Edge suelto) y se agrupa con su icono.
+//   - Barra de tareas: pone a la ventana un AppUserModelID propio y el comando para relanzarla, igual que su acceso directo;
+//     así, anclada, vuelve a abrir Oficina.exe (no un Edge suelto) y se agrupa con su icono.
+//   - v828 (equipos con antivirus que vigila el comportamiento): se instala a la vista con instalar-oficina.cmd en %LOCALAPPDATA%\Programs\Oficina y ya no se
+//     compila ni se actualiza sola. Al abrirse crea (o corrige, si apunta a otro exe) su acceso «Oficina» en el menú Inicio del
+//     usuario (variable OFICINA_ACCESOS: otra carpeta, para las pruebas). Al frente solo con SetForegroundWindow (la 2.ª instancia
+//     viene de un clic, así que Windows le deja), y la ventana de Edge se busca por el AppUserModelID que le pone la app o por el
+//     proceso que lanza: sin consultas WMI de los procesos de Edge.
 // Uso:  Oficina.exe [--puerto N]      (o variable OFICINA_PORT; por defecto 4317). Solo 127.0.0.1: nada fuera del equipo.
-//       Oficina.exe --solo-decir      dice en JSON qué abriría (para las pruebas) y sale, sin abrir ni buscar ventanas.
-//       Oficina.exe --crear-acceso <ruta.lnk>   crea el acceso directo con el icono y el AppUserModelID de la app.
+//       Oficina.exe --solo-decir      dice en JSON qué abriría (para las pruebas) y sale, sin abrir ni buscar ventanas (si
+//                                     OFICINA_ACCESOS está puesta, antes crea o corrige el acceso en esa carpeta).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Management;
 using System.Net;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -44,11 +48,9 @@ static class OficinaApp
         string espera = Path.Combine(datos, "espera.html");
         string esperaUrl = new Uri(espera).AbsoluteUri + "?puerto=" + puerto;
 
-        int ia = Array.IndexOf(args, "--crear-acceso");
-        if (ia >= 0 && ia + 1 < args.Length) { CrearAcceso(args[ia + 1], Exe(), Relanzar(puerto)); return 0; }
-
         if (Array.IndexOf(args, "--solo-decir") >= 0)
         {
+            if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OFICINA_ACCESOS"))) AsegurarAcceso();
             bool r = Responde(oficina);
             Console.Out.Write("{\"puerto\":" + puerto + ",\"responde\":" + (r ? "true" : "false") + ",\"url\":" + Json(r ? oficina : esperaUrl) + ",\"datos\":" + Json(datos) + "," + Json("motor") + ":" + Json(OficinaVentana.Motor()) + "}\n");
             Console.Out.Flush();
@@ -63,9 +65,10 @@ static class OficinaApp
             if (!mio) return 0;   // otro Oficina.exe está abriendo la misma: ya la traerá él
             try
             {
+                AsegurarAcceso();
                 IntPtr hw = OficinaVentana.Abierta();
                 if (hw != IntPtr.Zero) { AlFrente(hw); return 0; }
-                hw = VentanaAbierta(perfil);
+                hw = VentanaAbierta(0, null);
                 if (hw != IntPtr.Zero) { AlFrente(hw); Marcar(hw, puerto); mutex.ReleaseMutex(); soltado = true; Vigilar(hw, sitio, puerto); return 0; }
 
                 Directory.CreateDirectory(datos);
@@ -83,13 +86,15 @@ static class OficinaApp
                 if (edge == null) { Aviso("No encuentro Microsoft Edge (msedge.exe). Abre la oficina en el navegador: " + oficina); return 1; }
                 string a = "--app=\"" + url + "\" --user-data-dir=\"" + perfil + "\" --no-first-run --no-default-browser-check --disable-extensions"
                          + " --disable-features=msEdgeSidebarV2,msHubApps" + (primera ? " --window-size=1280,900" : "");
-                Process.Start(new ProcessStartInfo(edge, a) { UseShellExecute = false });
+                var antes = new HashSet<IntPtr>(VentanasEdge());
+                uint lanzado = 0;
+                using (var pe = Process.Start(new ProcessStartInfo(edge, a) { UseShellExecute = false })) { if (pe != null) lanzado = (uint)pe.Id; }
 
                 // espera a que salga la ventana (hasta 20 s) para traerla al frente y marcarla como de la app
                 for (int i = 0; i < 80; i++)
                 {
                     Thread.Sleep(250);
-                    hw = VentanaAbierta(perfil);
+                    hw = VentanaAbierta(lanzado, antes);
                     if (hw != IntPtr.Zero) { Marcar(hw, puerto); Colocar(hw, sitio); AlFrente(hw); break; }
                 }
                 if (!soltado) { mutex.ReleaseMutex(); soltado = true; }
@@ -166,42 +171,65 @@ static class OficinaApp
         return null;
     }
 
-    // ---- ventana abierta: la del proceso principal de Edge que usa NUESTRO perfil (no la de otros Edge del usuario) ----
-    static IntPtr VentanaAbierta(string perfil)
+    // ---- ventana abierta de Edge (modo --app). v828: sin WMI. Ya abierta = la que lleva nuestro AppUserModelID (se lo pone Marcar al
+    // abrirla). Recién lanzada = la del proceso que se ha lanzado o, si Edge ha pasado el encargo a otro proceso suyo con el mismo
+    // perfil, una ventana de Edge que antes no estaba.
+    static List<IntPtr> VentanasEdge()
     {
-        var pids = new HashSet<uint>();
-        string marca = ("--user-data-dir=\"" + perfil + "\"").ToLowerInvariant();
-        try
-        {
-            using (var s = new ManagementObjectSearcher("SELECT ProcessId, CommandLine FROM Win32_Process WHERE Name='msedge.exe'"))
-            foreach (ManagementObject o in s.Get())
-            {
-                string cl = (o["CommandLine"] as string ?? "").ToLowerInvariant();
-                if (cl.Contains(marca) && !cl.Contains("--type=")) pids.Add((uint)o["ProcessId"]);
-            }
-        }
-        catch { }
-        if (pids.Count == 0) return IntPtr.Zero;
-        IntPtr hallada = IntPtr.Zero;
+        var hs = new List<IntPtr>();
         EnumWindows(delegate (IntPtr h, IntPtr l)
         {
-            uint pid; GetWindowThreadProcessId(h, out pid);
-            if (!pids.Contains(pid) || !IsWindowVisible(h) || GetWindowTextLength(h) == 0) return true;
+            if (!IsWindowVisible(h) || GetWindowTextLength(h) == 0) return true;
             var cls = new StringBuilder(64); GetClassName(h, cls, 64);
-            if (cls.ToString() != "Chrome_WidgetWin_1") return true;
-            hallada = h; return false;
+            if (cls.ToString() == "Chrome_WidgetWin_1") hs.Add(h);
+            return true;
         }, IntPtr.Zero);
-        return hallada;
+        return hs;
     }
 
+    static IntPtr VentanaAbierta(uint lanzado, HashSet<IntPtr> antes)
+    {
+        IntPtr nueva = IntPtr.Zero;
+        foreach (var h in VentanasEdge())
+        {
+            if (antes == null) { if (Aumid(h) == AUMID) return h; continue; }
+            uint pid; GetWindowThreadProcessId(h, out pid);
+            if (lanzado != 0 && pid == lanzado) return h;
+            if (nueva == IntPtr.Zero && !antes.Contains(h) && EsEdge(pid)) nueva = h;
+        }
+        return nueva;
+    }
+
+    static bool EsEdge(uint pid)
+    {
+        try { using (var p = Process.GetProcessById((int)pid)) return string.Equals(p.ProcessName, "msedge", StringComparison.OrdinalIgnoreCase); }
+        catch { return false; }
+    }
+
+    static string Aumid(IntPtr hw)
+    {
+        try
+        {
+            IPropertyStore ps; var iid = typeof(IPropertyStore).GUID;
+            if (SHGetPropertyStoreForWindow(hw, ref iid, out ps) != 0 || ps == null) return null;
+            try
+            {
+                var k = new PropertyKey { fmtid = PKEY_FMT, pid = PID_ID }; PropVariant v;
+                ps.GetValue(ref k, out v);
+                try { return v.vt == 31 /*VT_LPWSTR*/ ? Marshal.PtrToStringUni(v.p) : null; }
+                finally { PropVariantClear(ref v); }
+            }
+            finally { Marshal.ReleaseComObject(ps); }
+        }
+        catch { return null; }
+    }
+
+    // v828: solo ShowWindow + SetForegroundWindow (sin engancharse a la cola de otra ventana). La 2.ª instancia viene de un clic
+    // en el acceso o en la barra, así que Windows le deja pasar el primer plano.
     static void AlFrente(IntPtr hw)
     {
         if (IsIconic(hw)) ShowWindow(hw, 9 /*SW_RESTORE*/); else ShowWindow(hw, 5 /*SW_SHOW*/);
-        if (!SetForegroundWindow(hw))
-        {   // Windows a veces no deja robar el foco: se engancha un momento a la cola de la ventana de delante
-            uint yo = GetCurrentThreadId(), dummy, suyo = GetWindowThreadProcessId(GetForegroundWindow(), out dummy);
-            AttachThreadInput(yo, suyo, true); SetForegroundWindow(hw); BringWindowToTop(hw); AttachThreadInput(yo, suyo, false);
-        }
+        SetForegroundWindow(hw);
     }
 
     // ---- tamaño y posición: Edge no los guarda para --app, así que los guarda la app (ventana.txt en su carpeta de datos) ----
@@ -289,14 +317,42 @@ static class OficinaApp
         finally { Marshal.FreeCoTaskMem(v.p); }
     }
 
-    static void CrearAcceso(string lnk, string exe, string relanzar)
+    // ---- v828: el acceso «Oficina» del menú Inicio lo crea la propia app al abrirse (a la vista, sin otro proceso). Si ya hay uno
+    // que apunta a este exe, no se toca; si apunta a otro (p. ej. el Oficina.exe viejo del repo), se corrige. Nunca dos.
+    static void AsegurarAcceso()
+    {
+        try
+        {
+            string dir = Environment.GetEnvironmentVariable("OFICINA_ACCESOS");
+            if (string.IsNullOrEmpty(dir)) dir = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+            if (string.IsNullOrEmpty(dir)) return;
+            string lnk = Path.Combine(dir, "Oficina.lnk"), exe = Exe();
+            if (File.Exists(lnk) && string.Equals(DestinoAcceso(lnk), exe, StringComparison.OrdinalIgnoreCase)) return;
+            CrearAcceso(lnk, exe);
+        }
+        catch { }
+    }
+
+    static string DestinoAcceso(string lnk)
+    {
+        var sl = (IShellLinkW)new ShellLink();
+        try
+        {
+            ((IPersistFile)sl).Load(lnk, 0 /*STGM_READ*/);
+            var f = new StringBuilder(1024); sl.GetPath(f, f.Capacity, IntPtr.Zero, 0x4 /*SLGP_RAWPATH*/);
+            return Environment.ExpandEnvironmentVariables(f.ToString());
+        }
+        catch { return null; }
+        finally { Marshal.ReleaseComObject(sl); }
+    }
+
+    static void CrearAcceso(string lnk, string exe)
     {
         var sl = (IShellLinkW)new ShellLink();
         try
         {
             sl.SetPath(exe);
-            string args = relanzar.Substring(exe.Length + 2).Trim();
-            sl.SetArguments(args);
+            sl.SetArguments("");
             sl.SetWorkingDirectory(Path.GetDirectoryName(exe));
             sl.SetIconLocation(exe, 0);
             sl.SetDescription("La oficina de IAs en una ventana propia (127.0.0.1)");
@@ -320,10 +376,6 @@ static class OficinaApp
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
     [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int c);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr h);
-    [DllImport("user32.dll")] static extern bool BringWindowToTop(IntPtr h);
-    [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll")] static extern bool AttachThreadInput(uint a, uint b, bool f);
-    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
     [DllImport("kernel32.dll")] static extern bool SetProcessWorkingSetSize(IntPtr p, IntPtr min, IntPtr max);
     [DllImport("user32.dll")] static extern bool GetWindowPlacement(IntPtr h, ref WINDOWPLACEMENT wp);
@@ -333,6 +385,7 @@ static class OficinaApp
     [StructLayout(LayoutKind.Sequential)] struct POINT { public int X, Y; }
     [StructLayout(LayoutKind.Sequential)] struct WINDOWPLACEMENT { public int length, flags, showCmd; public POINT min, max; public RECT rcNormalPosition; }
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int MessageBox(IntPtr h, string t, string c, uint tipo);
+    [DllImport("ole32.dll")] static extern int PropVariantClear(ref PropVariant v);
     [DllImport("shell32.dll")] static extern int SHGetPropertyStoreForWindow(IntPtr h, ref Guid iid, [MarshalAs(UnmanagedType.Interface)] out IPropertyStore ps);
 
     [StructLayout(LayoutKind.Sequential, Pack = 4)] struct PropertyKey { public Guid fmtid; public int pid; }

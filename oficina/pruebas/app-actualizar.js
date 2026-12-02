@@ -1,23 +1,21 @@
 // app-actualizar.js - v743: botón para actualizar la app de escritorio cuando Humano quiera. La app de escritorio (Oficina.exe) no se
 // actualizaba nunca sola: había que compilar otra y abrirla a mano. Ahora:
-//  · construir.ps1 graba en el exe su versión (huella de las fuentes de app-pc, sin \r) y la carpeta de donde sale;
-//  · el servidor da en /api/estado «appPc», la huella de las fuentes que tiene ahora (misma cuenta);
-//  · dentro de la app (chrome.webview) el ↻ lleva el punto y la hoja ofrece «Actualizar la app de escritorio» si no coinciden;
-//  · al darle, el exe compila la nueva al lado, se cierra, la pone en su sitio y se vuelve a abrir. Nada sin el clic de Humano.
+//  · el instalador (instalar-oficina.cmd) graba en el exe su versión (app-pc/version.js: huella de las fuentes, sin \r) y la carpeta
+//    de donde sale (app.txt);
+//  · el servidor da en /api/estado «appPc», la versión que tienen ahora las fuentes (la misma cuenta: version.js);
+//  · dentro de la app (chrome.webview) el ↻ lleva el punto y la hoja avisa de que «Hay una app de escritorio nueva» si no coinciden;
+//  · v828 (un antivirus puede borrar el exe si se recompila solo con PowerShell oculto): al darle, el exe ya NO se
+//    recompila: solo avisa y, si Humano quiere, abre la carpeta con «Instalar Oficina» seleccionado (explorer /select). Nada oculto.
 "use strict";
-const fs = require("fs"), path = require("path"), os = require("os"), crypto = require("crypto"), { execFileSync } = require("child_process");
+const fs = require("fs"), path = require("path"), os = require("os"), { execFileSync } = require("child_process");
 
 const RAIZ = path.join(__dirname, ".."), DIR = path.join(RAIZ, "app-pc");
 const CSC = path.join(process.env.WINDIR || "C:\\Windows", "Microsoft.NET", "Framework64", "v4.0.30319", "csc.exe");
 const lee = (f) => fs.readFileSync(path.join(RAIZ, f), "utf8");
-const huella = () => {   // la misma cuenta que construir.ps1 y server.js: sha256 de las 4 fuentes seguidas, sin \r, 12 primeras
-  const h = crypto.createHash("sha256");
-  for (const f of ["OficinaApp.cs", "OficinaVentana.cs", "espera.html", "construir.ps1"]) h.update(fs.readFileSync(path.join(DIR, f)).filter((b) => b !== 13));
-  return h.digest("hex").slice(0, 12);
-};
+const huella = () => require(path.join(DIR, "version.js")).version();   // v828: una sola cuenta (server.js e instalador)
 
 module.exports = async ({ prueba, igual, casa }) => {
-  console.log("v743: botón para actualizar la app de escritorio cuando Humano quiera");
+  console.log("v743: botón para actualizar la app de escritorio cuando Humano quiera (v828: avisa y abre el instalador)");
 
   await prueba("v743: app-actualizar: el servidor da en /api/estado la versión de la app de escritorio (huella de app-pc)", async () => {
     const s = lee("server.js");
@@ -25,21 +23,25 @@ module.exports = async ({ prueba, igual, casa }) => {
     const m = require(path.join(RAIZ, "server.js"));
     igual(typeof m.versionAppPc, "function", "versionAppPc exportada en pruebas");
     igual(m.versionAppPc(), huella(), "misma huella que las fuentes");
+    igual(/^[0-9a-f]{12}$/.test(huella()), true, "12 hex");
   });
 
-  await prueba("v743: app-actualizar: el exe sabe su versión y la deja a la página (window.oficinaApp); actualiza solo al pedírselo", async () => {
-    const c = lee("app-pc/construir.ps1"), v = lee("app-pc/OficinaVentana.cs");
-    casa(c, /app\.txt/, "construir.ps1 graba app.txt (versión y carpeta) en el exe");
+  await prueba("v743: app-actualizar: el exe sabe su versión y la deja a la página (window.oficinaApp); al pedírselo solo avisa y abre la carpeta del instalador", async () => {
+    const c = lee("app-pc/instalar-oficina.cmd"), v = lee("app-pc/OficinaVentana.cs");
+    casa(c, /app\.txt/, "el instalador graba app.txt (versión y carpeta) en el exe");
     casa(v, /oficinaApp/, "la página sabe la versión del exe");
-    casa(v, /"actualizar-app"/, "solo actualiza cuando la página lo pide (el clic)");
-    casa(v, /-SinAccesos/, "compila sin tocar los accesos directos");
-    casa(v, /Wait-Process[\s\S]*Move-Item[\s\S]*Start-Process/, "espera a cerrarse, pone el nuevo en su sitio y lo abre");
+    casa(v, /"actualizar-app"/, "solo actúa cuando la página lo pide (el clic)");
+    casa(v, /MessageBox\.Show\([\s\S]*Instalar Oficina/, "avisa y dice que se abra «Instalar Oficina»");
+    casa(v, /"explorer\.exe",\s*"\/select,/, "si dice que sí, abre la carpeta con el instalador seleccionado");
+    igual(/powershell|Wait-Process|Move-Item|Start-Process|-SinAccesos|csc\.exe/i.test(v), false, "ni PowerShell ni recompilarse solo");
   });
 
-  await prueba("v743: app-actualizar: la hoja ↻ ofrece «Actualizar la app de escritorio» solo dentro de la app y con otra versión", async () => {
+  await prueba("v743: app-actualizar: la hoja ↻ avisa de la app de escritorio nueva solo dentro de la app y con otra versión", async () => {
     const h = lee("public/index.html");
     casa(h, /function appNueva\(j\)/, "appNueva decide si hay app nueva");
     casa(h, /data-act="app"/, "botón en la hoja");
+    casa(h, /data-act="app">[^<]*Hay una app de escritorio nueva/, "el botón dice que hay una nueva (v828: no promete cerrarse y abrirse sola)");
+    igual(/se cierra y se vuelve a abrir sola/.test(h), false, "sin el texto de antes");
     casa(h, /postMessage\("actualizar-app"\)/, "el botón se lo pide al exe");
     const f = h.match(/function appNueva\(j\)\{[^\n]*\}/);
     igual(!!f, true, "appNueva en una línea");
@@ -56,7 +58,7 @@ module.exports = async ({ prueba, igual, casa }) => {
     if (!puede) return;
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "app-act-")), exe = path.join(tmp, "Oficina.exe");
     try {
-      execFileSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(DIR, "construir.ps1"), "-Salida", exe, "-SinAccesos"], { windowsHide: true, stdio: "pipe" });
+      execFileSync(process.env.ComSpec || "cmd.exe", ["/d", "/c", path.join(DIR, "instalar-oficina.cmd"), tmp], { windowsHide: true, stdio: "pipe", input: "", timeout: 180000 });
       igual(fs.readFileSync(exe).includes(Buffer.from(huella())), true, "huella dentro del exe");
     } finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {} }
   });

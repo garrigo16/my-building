@@ -211,10 +211,11 @@ pon();document.addEventListener('DOMContentLoaded',pon);
         else if (a == "actualizar-app") Actualizar();
     }
 
-    // ---- v743: actualizar la app cuando Humano le da al botón (hoja ↻ de la página). construir.ps1 graba en el exe «app.txt»: la
-    // versión (huella de las fuentes) y la carpeta app-pc de donde sale. La página la recibe en window.oficinaApp y la compara con la
-    // que da el servidor (appPc); si no coinciden ofrece «Actualizar la app de escritorio». Al darle: compila la nueva al lado
-    // (Oficina.nuevo.exe, -SinAccesos), se cierra y un powershell oculto espera a que acabe, la pone en su sitio y la vuelve a abrir.
+    // ---- v743: avisar de una app nueva cuando Humano le da al botón (hoja ↻ de la página). El instalador graba en el exe «app.txt»:
+    // la versión (huella de las fuentes, app-pc/version.js) y la carpeta app-pc de donde sale. La página la recibe en window.oficinaApp
+    // y la compara con la que da el servidor (appPc); si no coinciden enseña «Hay una app de escritorio nueva».
+    // v828: la app ya no se compila ni se cambia sola (nada de procesos ocultos). Al darle, dice que se cierre
+    // la ventana y se vuelva a abrir «Instalar Oficina», y si quiere le abre la carpeta con el instalador señalado.
     static string[] App()
     {
         try
@@ -232,43 +233,29 @@ pon();document.addEventListener('DOMContentLoaded',pon);
         return v == "" ? "" : ";window.oficinaApp={version:'" + v + "'};";
     }
 
-    static string Q(string s) { return "'" + s.Replace("'", "''") + "'"; }
-
-    bool actualizando;
     void Actualizar()
     {
-        if (actualizando) return;
         string[] a = App(); string dir = a.Length > 1 ? a[1].Trim() : "";
-        string ps1 = dir == "" ? "" : Path.Combine(dir, "construir.ps1");
-        string exe = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
-        if (ps1 == "" || !File.Exists(ps1)) { MessageBox.Show(this, "No encuentro de dónde sale la app (" + ps1 + ").", TITULO); return; }
-        actualizando = true;
-        string nuevo = Path.Combine(Path.GetDirectoryName(exe), "Oficina.nuevo.exe");
-        var hilo = new System.Threading.Thread(delegate()
+        string inst = "";
+        try
         {
-            int rc = -1;
-            try
+            if (dir != "")
             {
-                var p = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell",
-                    "-NoProfile -ExecutionPolicy Bypass -File \"" + ps1 + "\" -Salida \"" + nuevo + "\" -SinAccesos") { UseShellExecute = false, CreateNoWindow = true });
-                if (p.WaitForExit(180000)) rc = p.ExitCode;
+                inst = Path.GetFullPath(Path.Combine(dir, "..", "..", "Instalar Oficina.cmd"));
+                if (!File.Exists(inst)) inst = Path.Combine(dir, "instalar-oficina.cmd");
             }
-            catch { }
-            try
-            {
-                BeginInvoke((Action)delegate
-                {
-                    if (rc != 0 || !File.Exists(nuevo)) { actualizando = false; MessageBox.Show(this, "No se ha podido compilar la app nueva (" + rc + "). Sigue la de antes.", TITULO); return; }
-                    string cmd = "Wait-Process -Id " + System.Diagnostics.Process.GetCurrentProcess().Id + " -Timeout 30 -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 1200; "
-                        + "Move-Item -Force -LiteralPath " + Q(nuevo) + " -Destination " + Q(exe) + "; Start-Process -FilePath " + Q(exe);
-                    System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("powershell",
-                        "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -Command \"" + cmd + "\"") { UseShellExecute = false, CreateNoWindow = true });
-                    Close();
-                });
-            }
-            catch { }
-        });
-        hilo.IsBackground = true; hilo.Start();
+        }
+        catch { inst = ""; }
+        if (inst == "" || !File.Exists(inst))
+        {
+            MessageBox.Show(this, "Hay una versión nueva de la app. Cierra esta ventana y vuelve a abrir «Instalar Oficina» (está en la carpeta de la oficina).", TITULO);
+            return;
+        }
+        var r = MessageBox.Show(this, "Hay una versión nueva de la app. Cierra esta ventana y vuelve a abrir «Instalar Oficina» (" + inst + ").\n\n¿Te abro la carpeta?",
+            TITULO, MessageBoxButtons.YesNo, MessageBoxIcon.Information);
+        if (r != DialogResult.Yes) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", "/select,\"" + inst + "\"") { UseShellExecute = true }); }
+        catch { }
     }
 
     protected override void OnResize(EventArgs e)

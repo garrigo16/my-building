@@ -1551,17 +1551,13 @@ const INDEX_HTML = path.join(__dirname, "public", "index.html");
 // no se enteraba y seguía con el Refugio viejo hasta darle a F5. Ahora es la fecha más nueva de TODO lo que sirve public/ (sin bloquear:
 // la lista de ficheros se relee en segundo plano cada 30 s y cada fecha con fechaSinBloqueo).
 const listasPag = new Map();
-// v743: versión de la app de escritorio que hay ahora en app-pc (la misma cuenta que construir.ps1: sha256 de las 4 fuentes
-// seguidas sin retornos de carro, 12 primeras). Dentro de la app, si no coincide con la del exe, la hoja ↻ ofrece actualizarla. Se calcula una vez:
-// las fuentes solo cambian con un estreno, y cada estreno es un proceso nuevo.
+// v743: versión de la app de escritorio que hay ahora en app-pc. Dentro de la app, si no coincide con la del exe, la hoja ↻ avisa de
+// que hay una nueva. Se calcula una vez: las fuentes solo cambian con un estreno, y cada estreno es un proceso nuevo.
+// v828: la cuenta es la de app-pc/version.js (la misma que mete el instalador en el exe; construir.ps1 ya no existe).
 let verAppPc;
 function versionAppPc() {
   if (verAppPc === undefined) {
-    try {
-      const h = require("crypto").createHash("sha256"), d = path.join(__dirname, "app-pc");
-      for (const f of ["OficinaApp.cs", "OficinaVentana.cs", "espera.html", "construir.ps1"]) h.update(fs.readFileSync(path.join(d, f)).filter((b) => b !== 13));
-      verAppPc = h.digest("hex").slice(0, 12);
-    } catch (e) { verAppPc = null; }
+    try { verAppPc = require("./app-pc/version.js").version(); } catch (e) { verAppPc = null; }
   }
   return verAppPc;
 }

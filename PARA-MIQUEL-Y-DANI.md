@@ -128,8 +128,10 @@ ficheros se reactivan borrándolos y no se suben a git.
 - **Móvil**: la oficina se instala como app (PWA), botón ↻ «Actualizar la app», en horizontal la respuesta queda a la vista con el
   teclado, ATRÁS cierra el tema en vez de salir y tres vistas del móvil (A, B, C) a elegir en Ajustes. Para usarla desde el móvil
   por Tailscale, ver el comentario de `leeMovil` en `oficina/server.js` (fichero `~/.config/oficina-movil.json`).
-- **App de PC**: `Oficina (app).cmd` compila y abre una ventana propia (`oficina/app-pc`); `Oficina (ventana).cmd` la abre en Edge
-  en modo app.
+- **App de PC** (v828): se instala una vez con doble clic en `Instalar Oficina.cmd` (a la vista, sin PowerShell ni permisos de
+  administrador, en `%LOCALAPPDATA%\Programs\Oficina`) y se abre con «Oficina» del menú Inicio o `Oficina (app).cmd`. Ya no se
+  compila sola: cuando hay una nueva, la hoja ↻ lo dice y basta con volver a ejecutar el instalador con la app cerrada.
+  `Oficina (ventana).cmd` la abre en Edge en modo app.
 - **Arreglos**: lo que quitas de «Te toca» no vuelve por un aviso que solo agradece; un encargo en marcha a una IA
   (`[lo hace: Charla — …]`) ya no es «te toca»; seguridad en PROD sin botón de sí; enlaces solo https/http/slack; textos de Slack
   escapados; la oficina no se bloquea leyendo del disco; un estreno automático no corta a una IA que está trabajando.
