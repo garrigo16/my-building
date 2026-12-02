@@ -1,7 +1,7 @@
 {
  "notas": {},
  "recordatorios": [],
- "ver": 31,
+ "ver": 32,
  "ajustes": {
   "cumple": "",
   "aniversario": "",
@@ -38,7 +38,8 @@
    "SFEI-1248 · Boletín": 1796127307371,
    "SFEI-1489 | Panel de requisitos de sincronización SAP en la ficha de Cuenta": 1796137864713,
    "SFEI-1482 · Aviso de error al crear pedido desde oferta ganada": 1796198938140,
-   "SFEI-1367 · Sincronizar líneas de pedido": 1796198944581
+   "SFEI-1367 · Sincronizar líneas de pedido": 1796198944581,
+   "Chat · DMS sin documentos de los perfiles internacionales (PROD)": 1796204378514
   },
   "quitados": {
    "Prueba para Geoffrey": {
