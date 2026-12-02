@@ -5,7 +5,8 @@ J=${1:?json}
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO=${CANAL_REPO:-"$HOME/Documents/TuEmpresa/tu-repo"}
 mkdir -p "$HOME/.canal-logs"
-leer() { J="$J" K="$1" node -e 'const j=JSON.parse(require("fs").readFileSync(process.env.J,"utf8"));process.stdout.write(String(j[process.env.K]||""))'; }
+JTXT=$(cat "$J")   # v829: el JSON se lee una vez; más abajo se borra el fichero y `leer` no puede volver a abrirlo (ENOENT)
+leer() { JTXT="$JTXT" K="$1" node -e 'const j=JSON.parse(process.env.JTXT);process.stdout.write(String(j[process.env.K]||""))'; }
 CH=$(leer channel); TS=$(leer ts); HILO=$(leer thread_ts); QUIEN=$(leer quien); QUIEN=${QUIEN:-Humano}
 SOLO_PR=$(leer solo_pr)
 SOLO_PRIV=$(leer solo_priv)   # v135: ídem para contestar por privado: solo responder-privado.sh
@@ -17,7 +18,7 @@ MIRADA=0; [ "$(leer mirada)" = "true" ] && [ "$(leer oficina)" = "true" ] && [ "
 NORMAL_TXT=""; [ "$MIRADA" = 1 ] && NORMAL_TXT=$(leer normal)
 CON_COO=0; leer text | grep -qiE "<@${SLACK_COO_ID:-UCOO0000001}>|(^|[^[:alnum:]_])@coo([^[:alnum:]_]|\$)" && CON_COO=1
 TXTF=$(mktemp)
-J="$J" node -e 'const j=JSON.parse(require("fs").readFileSync(process.env.J,"utf8"));
+JTXT="$JTXT" node -e 'const j=JSON.parse(process.env.JTXT);
   process.stdout.write(String(j.text||"").replace(/<@[A-Z0-9]+>/g,"").trim())' > "$TXTF"
 rm -f "$J"
 PRIMERA=$(grep -m1 -v '^[[:space:]]*$' "$TXTF" || true)
