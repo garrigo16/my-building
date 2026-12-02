@@ -17,6 +17,8 @@
 // Uso:  Oficina.exe [--puerto N]      (o variable OFICINA_PORT; por defecto 4317). Solo 127.0.0.1: nada fuera del equipo.
 //       Oficina.exe --solo-decir      dice en JSON qué abriría (para las pruebas) y sale, sin abrir ni buscar ventanas (si
 //                                     OFICINA_ACCESOS está puesta, antes crea o corrige el acceso en esa carpeta).
+//       v832 modo prueba (OFICINA_SIN_VENTANA=1, OFICINA_ACCESOS puesta o %USERPROFILE% en la carpeta temporal): hace el arranque
+//                                     hasta justo antes de abrir y dice en JSON qué abriría; nunca abre ni trae al frente ventanas.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -57,6 +59,9 @@ static class OficinaApp
             return 0;
         }
 
+        // v832: en las pruebas y en los arranques de comprobación, ninguna ventana (ni se busca ni se trae al frente la de verdad)
+        if (ModoPrueba(datos)) return Ensayo(args, puerto, datos, perfil, oficina, espera, esperaUrl);
+
         bool mio, soltado = false;
         string sitio = Path.Combine(datos, "ventana.txt");
         using (var mutex = new Mutex(false, "Local\\OficinaApp-" + puerto))
@@ -84,8 +89,7 @@ static class OficinaApp
                 }
                 string edge = Edge();
                 if (edge == null) { Aviso("No encuentro Microsoft Edge (msedge.exe). Abre la oficina en el navegador: " + oficina); return 1; }
-                string a = "--app=\"" + url + "\" --user-data-dir=\"" + perfil + "\" --no-first-run --no-default-browser-check --disable-extensions"
-                         + " --disable-features=msEdgeSidebarV2,msHubApps" + (primera ? " --window-size=1280,900" : "");
+                string a = ArgsEdge(url, perfil, primera);
                 var antes = new HashSet<IntPtr>(VentanasEdge());
                 uint lanzado = 0;
                 using (var pe = Process.Start(new ProcessStartInfo(edge, a) { UseShellExecute = false })) { if (pe != null) lanzado = (uint)pe.Id; }
@@ -105,6 +109,26 @@ static class OficinaApp
         }
     }
 
+    // v832 (un arranque de comprobación de v828 abrió Edge a la vista y con el foco): el arranque de verdad hasta
+    // justo antes de abrir (acceso solo en OFICINA_ACCESOS, espera.html, qué URL, qué motor y con qué argumentos) y lo dice en JSON.
+    // No lanza Edge (tampoco --headless: --headless=new deja una ventana oculta que sale en Alt+Tab), ni WebView2, ni avisos.
+    static int Ensayo(string[] args, int puerto, string datos, string perfil, string oficina, string espera, string esperaUrl)
+    {
+        string acc = Environment.GetEnvironmentVariable("OFICINA_ACCESOS"), lnk = null;
+        if (!string.IsNullOrEmpty(acc)) { AsegurarAcceso(); lnk = Path.Combine(acc, "Oficina.lnk"); }   // nunca el menú Inicio real
+        Directory.CreateDirectory(datos);
+        bool primera = !Directory.Exists(perfil);
+        File.WriteAllText(espera, Recurso("espera.html"), new UTF8Encoding(false));
+        bool r = Responde(oficina);
+        string url = r ? oficina : esperaUrl;
+        string motor = Array.IndexOf(args, "--edge") < 0 ? OficinaVentana.Motor() : "edge";
+        Console.Out.Write("{\"prueba\":true,\"puerto\":" + puerto + ",\"responde\":" + (r ? "true" : "false") + ",\"url\":" + Json(url)
+            + ",\"datos\":" + Json(datos) + ",\"motor\":" + Json(motor) + ",\"edge\":" + JsonONull(Edge())
+            + ",\"args\":" + Json(ArgsEdge(url, perfil, primera)) + ",\"acceso\":" + JsonONull(lnk) + "}\n");
+        Console.Out.Flush();
+        return 0;
+    }
+
     static int Puerto(string[] args)
     {
         int p;
@@ -120,6 +144,27 @@ static class OficinaApp
     {
         string u = Environment.GetEnvironmentVariable("USERPROFILE");
         return string.IsNullOrEmpty(u) ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) : u;
+    }
+
+    // v832: modo prueba = OFICINA_SIN_VENTANA (distinta de 0), OFICINA_ACCESOS puesta (solo la usan las pruebas) o la carpeta de
+    // datos dentro de la carpeta temporal (pruebas y scratchpads; una instalación de verdad nunca tiene ahí %USERPROFILE%)
+    static bool ModoPrueba(string datos)
+    {
+        string v = Environment.GetEnvironmentVariable("OFICINA_SIN_VENTANA");
+        if (!string.IsNullOrEmpty(v) && v.Trim() != "0") return true;
+        if (!string.IsNullOrEmpty(Environment.GetEnvironmentVariable("OFICINA_ACCESOS"))) return true;
+        try
+        {
+            string d = Path.GetFullPath(datos).TrimEnd('\\') + "\\", t = Path.GetFullPath(Path.GetTempPath()).TrimEnd('\\') + "\\";
+            return d.StartsWith(t, StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    static string ArgsEdge(string url, string perfil, bool primera)
+    {
+        return "--app=\"" + url + "\" --user-data-dir=\"" + perfil + "\" --no-first-run --no-default-browser-check --disable-extensions"
+             + " --disable-features=msEdgeSidebarV2,msHubApps" + (primera ? " --window-size=1280,900" : "");
     }
 
     static string Exe() { return Process.GetCurrentProcess().MainModule.FileName; }
@@ -145,6 +190,8 @@ static class OficinaApp
         foreach (char c in s) { if (c == '"' || c == '\\') b.Append('\\'); if (c < 32) b.Append("\\u" + ((int)c).ToString("x4")); else b.Append(c); }
         return b.Append('"').ToString();
     }
+
+    static string JsonONull(string s) { return s == null ? "null" : Json(s); }
 
     static string Recurso(string nombre)
     {
