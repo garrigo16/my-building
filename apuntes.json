@@ -1,7 +1,7 @@
 {
  "notas": {},
  "recordatorios": [],
- "ver": 40,
+ "ver": 41,
  "ajustes": {
   "cumple": "",
   "aniversario": "",
@@ -46,7 +46,8 @@
    "SFEI-1489 · Panel de requisitos de sincronización SAP en la ficha de Cuenta": 1796293909976,
    "Encargo a @Claude: que la Oficina reconozca a Charla y a Gus cuando publico yo (Nexo).…": 1796294128278,
    "[TR] - Semáforo sincronización albaranado OT (pedidos de obra)": 1796295383851,
-   "SFEI-1452 · Validar AccountNumber vacío de la delegación y revisar el caso fuera de FO en": 1796312373921
+   "SFEI-1452 · Validar AccountNumber vacío de la delegación y revisar el caso fuera de FO en": 1796312373921,
+   "SFEI-1277 · Error estado Presupuesto al generar documento": 1796312432055
   },
   "quitados": {
    "Prueba para Geoffrey": {
