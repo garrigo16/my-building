@@ -44,19 +44,26 @@ function despiertaP1({ texto, enHilo, msgs, idsIA }) {
   return DESPIERTA.includes(ia) ? ia : null;
 }
 
+// «💬 Charla: …» / «📧 Gus: …» (o «Origen: Chat/Correo») → "Charla" / "Gus"; si no, null. Lo usan quienSlack y quien() de server.js
+const RE_CHARLA = /^\s*(?:💬|:speech_balloon:)?\s*\*?Charla\*?\s*:/i;
+const RE_GUS = /^\s*(?:✉️?|📧|📨|:email:|:e-mail:|:envelope:|:incoming_envelope:)?\s*\*?Gus\*?\s*:/i;
+function grokDe(texto) {
+  const t = String(texto || "");
+  if (RE_CHARLA.test(t) || /Origen:\s*\*?Chat\b/i.test(t)) return "Charla";
+  if (RE_GUS.test(t) || /Origen:\s*\*?(Correo|Email|Mail)\b/i.test(t)) return "Gus";
+  return null;
+}
+
 // Para la escucha: un mensaje crudo de Slack → quién lo escribió (la misma regla que quien() de server.js)
 function quienSlack(m, c) {
   const t = String((m && m.text) || ""), J = c.SLACK_HUMANO_ID, APP_OFI = c.OFICINA_APP_ID || "AOFICINA001";
   const YO = c.SLACK_CLAUDE_ID || "UCLAUDE0001", COO = c.SLACK_COO_ID || "UCOO0000001", CUR = c.SLACK_CURSOR_ID || "UCURSOR0001";
   if (/^\s*\*?Cursor \(v[ií]a API\)/.test(t)) return "Cursor";
-  if (require("./ids-slack.js").esCooBot(m, c)) return "Coo";   // v704: bot propio de Coo
-  if (m.user === J && (m.app_id || m.bot_id) && m.app_id !== APP_OFI) {
-    if (/^\s*(?:💬|:speech_balloon:)?\s*\*?Charla\*?\s*:/i.test(t) || /Origen:\s*\*?Chat\b/i.test(t)) return "Charla";
-    if (/^\s*(?:✉️?|:email:|:envelope:)?\s*\*?Gus\*?\s*:/i.test(t) || /Origen:\s*\*?(Correo|Email|Mail)\b/i.test(t)) return "Gus";
-    return "Coo";
-  }
+  // Charla y Gus publican con la cuenta de Humano o con el bot de Coo (Nexo): el prefijo dice quién habla
+  const deCoo = require("./ids-slack.js").esCooBot(m, c) || m.user === COO;   // v704: bot propio de Coo
+  if (deCoo || (m.user === J && (m.app_id || m.bot_id) && m.app_id !== APP_OFI)) return grokDe(t) || "Coo";
   if (m.user === J) return "Humano";
   return { [YO]: "Claude", [COO]: "Coo", [CUR]: "Cursor" }[m.user] || (m.bot_id ? "Sistema" : "otra");
 }
 
-module.exports = { nombraIA, haceDe, llevaHilo, despiertaP1, quienSlack, IAS, DESPIERTA };
+module.exports = { nombraIA, haceDe, llevaHilo, despiertaP1, quienSlack, grokDe, IAS, DESPIERTA };

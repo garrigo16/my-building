@@ -963,12 +963,14 @@ function quien(m) {
   if (/^\s*\*?Cursor \(v[ií]a API\)/.test(m.text || "")) return "Cursor";
   // v704: el bot/app propios de Coo (config.local.json → slack.cooBotId / cooAppId) son Coo; la regla vieja queda de respaldo.
   // En pruebas cfg() no aplica config.local.json: los IDs se leen de ahí directamente
-  if ((m.bot_id || m.app_id) && m.app_id !== APP_OFICINA) { try { const IDS = require("../herramientas/ids-slack.js"); if (IDS.esCooBot(m, PRUEBAS ? IDS.leeIds().ids : cfg())) return "Coo"; } catch (e) {} }
-  if (m.user === HUMANO && (m.app_id || m.bot_id) && m.app_id !== APP_OFICINA) {
-    const t = m.text || "";
-    if (/^\s*(?:💬|:speech_balloon:)?\s*\*?Charla\*?\s*:/i.test(t) || /Origen:\s*\*?Chat\b/i.test(t)) return "Charla";
-    if (/^\s*(?:✉️?|:email:|:envelope:)?\s*\*?Gus\*?\s*:/i.test(t) || /Origen:\s*\*?(Correo|Email|Mail)\b/i.test(t)) return "Gus";
+  let deCoo = false;
+  if ((m.bot_id || m.app_id) && m.app_id !== APP_OFICINA) { try { const IDS = require("../herramientas/ids-slack.js"); deCoo = IDS.esCooBot(m, PRUEBAS ? IDS.leeIds().ids : cfg()); } catch (e) {} }
+  // Charla y Gus publican con la cuenta de Humano o con el bot de Coo (Nexo): el prefijo dice quién habla
+  if (deCoo || (m.user && ID[m.user] === "Coo") || (m.user === HUMANO && (m.app_id || m.bot_id) && m.app_id !== APP_OFICINA)) {
+    const g = require("../herramientas/lleva-hilo.js").grokDe(m.text);   // la misma regla que la escucha
+    if (g) return g;
   }
+  if (deCoo) return "Coo";
   if (m.user === HUMANO && m.app_id === APP_OFICINA) return "Humano";
   if (m.user === HUMANO) return (m.app_id || m.bot_id) ? "Coo" : "Humano";
   if (ID[m.user]) return ID[m.user];

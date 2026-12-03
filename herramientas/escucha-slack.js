@@ -169,10 +169,13 @@ async function conectar() {
     const esCooMsg = e.user === COO || esCooBotSeguro(e, c) || (e.user === c.SLACK_HUMANO_ID && e.app_id && e.app_id !== APP_OFI);
     const haceCursor = normal && esCooMsg && haceIA(txtM, "cursor");
     if (haceCursor) lanzar(e, "atender-cursor-slack.sh", "Coo", txt);
-    if (normal && (e.user === YO || e.user === CURSOR) && haceIA(txtM, "coo") && !vistos.has(`coo:${e.ts}`) && !yaRelanzado(hilo, e.ts)) {
+    // Charla y Gus viven en la rutina de Grok de Coo: «[lo hace: Charla|Gus — …]» despierta a Coo igual que «[lo hace: Coo — …]»
+    const haceCoo = haceIA(txtM, "(?:coo|charla|gus)");
+    if (normal && (e.user === YO || e.user === CURSOR) && haceCoo && !vistos.has(`coo:${e.ts}`) && !yaRelanzado(hilo, e.ts)) {
       vistos.add(`coo:${e.ts}`);
       const de = e.user === CURSOR || /^\s*[*_]*Cursor \(v[ií]a API\)/.test(txtM) ? "Cursor" : "Claude";
-      log(`${de} deja [lo hace: Coo] en el hilo ${hilo}: despierto a Coo por webhook`);
+      const para = (txtM.match(/\[\s*lo hace\s*:?\s*[*_]*(charla|gus)\b/i) || [])[1];
+      log(`${de} deja [lo hace: ${para ? para[0].toUpperCase() + para.slice(1).toLowerCase() : "Coo"}] en el hilo ${hilo}: despierto a Coo por webhook`);
       spawn(BASH, [path.join(AQUI, "avisar-coo.sh"), e.channel, hilo, de, e.ts], { detached: true, stdio: "ignore", windowsHide: true }).unref();
       toqueOficina({ hilo, ia: "Coo" });   // v506
     }
