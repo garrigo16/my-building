@@ -1,7 +1,7 @@
 {
  "notas": {},
  "recordatorios": [],
- "ver": 35,
+ "ver": 37,
  "ajustes": {
   "cumple": "",
   "aniversario": "",
@@ -41,7 +41,9 @@
    "SFEI-1367 · Sincronizar líneas de pedido": 1796198944581,
    "Chat · DMS sin documentos de los perfiles internacionales (PROD)": 1796204378514,
    "SFEI-1342 · Alerta consumo de licencias: activar Jira y destinatarios": 1796205414327,
-   "SFEI-1385 · Unificar sociedades y cálculo de ProfitCenter: choque con SFDTT-402 en la…": 1796223435713
+   "SFEI-1385 · Unificar sociedades y cálculo de ProfitCenter: choque con SFDTT-402 en la…": 1796223435713,
+   "SFEI-1482 · Validar pagador y perfil de facturación al ganar la oferta": 1796293900803,
+   "SFEI-1489 · Panel de requisitos de sincronización SAP en la ficha de Cuenta": 1796293909976
   },
   "quitados": {
    "Prueba para Geoffrey": {
