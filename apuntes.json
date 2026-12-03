@@ -1,7 +1,7 @@
 {
  "notas": {},
  "recordatorios": [],
- "ver": 37,
+ "ver": 38,
  "ajustes": {
   "cumple": "",
   "aniversario": "",
@@ -43,7 +43,8 @@
    "SFEI-1342 · Alerta consumo de licencias: activar Jira y destinatarios": 1796205414327,
    "SFEI-1385 · Unificar sociedades y cálculo de ProfitCenter: choque con SFDTT-402 en la…": 1796223435713,
    "SFEI-1482 · Validar pagador y perfil de facturación al ganar la oferta": 1796293900803,
-   "SFEI-1489 · Panel de requisitos de sincronización SAP en la ficha de Cuenta": 1796293909976
+   "SFEI-1489 · Panel de requisitos de sincronización SAP en la ficha de Cuenta": 1796293909976,
+   "Encargo a @Claude: que la Oficina reconozca a Charla y a Gus cuando publico yo (Nexo).…": 1796294128278
   },
   "quitados": {
    "Prueba para Geoffrey": {
