@@ -1,7 +1,7 @@
 {
  "notas": {},
  "recordatorios": [],
- "ver": 39,
+ "ver": 40,
  "ajustes": {
   "cumple": "",
   "aniversario": "",
@@ -45,7 +45,8 @@
    "SFEI-1482 · Validar pagador y perfil de facturación al ganar la oferta": 1796293900803,
    "SFEI-1489 · Panel de requisitos de sincronización SAP en la ficha de Cuenta": 1796293909976,
    "Encargo a @Claude: que la Oficina reconozca a Charla y a Gus cuando publico yo (Nexo).…": 1796294128278,
-   "[TR] - Semáforo sincronización albaranado OT (pedidos de obra)": 1796295383851
+   "[TR] - Semáforo sincronización albaranado OT (pedidos de obra)": 1796295383851,
+   "SFEI-1452 · Validar AccountNumber vacío de la delegación y revisar el caso fuera de FO en": 1796312373921
   },
   "quitados": {
    "Prueba para Geoffrey": {
